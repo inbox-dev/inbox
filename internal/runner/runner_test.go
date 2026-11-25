@@ -881,3 +881,93 @@ func TestAgentFinalCannotForgeUserReply(t *testing.T) {
 		})
 	}
 }
+
+func TestReplyStartsFromLaterDoneAndArchived(t *testing.T) {
+	p, _ := setup(t)
+	source := filepath.Join(p.Root, "compose.md")
+	if err := os.WriteFile(source, []byte("---\nproject: demo\n---\nWake from any status\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-2 * time.Second)
+	if err := os.Chtimes(source, past, past); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(context.Background(), p, true); err != nil {
+		t.Fatal(err)
+	}
+	task := p.Task(workspace.NewID("Wake from any status"))
+	receipt := filepath.Join(task, "receipt.md")
+
+	// Move to later, verify repeated later does not clobber PreviousStatus,
+	// then send a normal reply and verify it immediately runs round 2.
+	if err := workspace.QueueReply(task, "later"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(context.Background(), p, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.QueueReply(task, "later"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(context.Background(), p, true); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := workspace.ReadMeta(task)
+	if err != nil || meta.PreviousStatus == "later" {
+		t.Fatalf("repeated later overwrote previous status: %+v, %v", meta, err)
+	}
+	if err := workspace.QueueReply(task, "Continue from later"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(context.Background(), p, true); err != nil {
+		t.Fatal(err)
+	}
+	meta, err = workspace.ReadMeta(task)
+	if err != nil || meta.Round != 2 || meta.SessionID != "fake-thread-1" {
+		t.Fatalf("reply in later did not run round 2: %+v, %v", meta, err)
+	}
+	entries, _ := os.ReadDir(filepath.Join(task, ".run", "reply-inbox"))
+	if len(entries) != 0 {
+		t.Fatalf("reply-inbox not drained after later reply: %d", len(entries))
+	}
+
+	// Move to review (done) and send a direct-saved reply -> round 3.
+	if err := workspace.AtomicWrite(receipt, []byte(workspace.Document(map[string]string{"status": "review"}, "## Conclusion\nDone\n\n## Your reply\nContinue from done\n")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(receipt, past, past); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(context.Background(), p, true); err != nil {
+		t.Fatal(err)
+	}
+	meta, err = workspace.ReadMeta(task)
+	if err != nil || meta.Round != 3 || meta.SessionID != "fake-thread-1" {
+		t.Fatalf("reply in review did not run round 3: %+v, %v", meta, err)
+	}
+
+	// Move to closed (archive), simulate swept scratch directory, then send a
+	// normal reply -> immediately runs round 4 and recreates scratch/.
+	if err := workspace.QueueReply(task, "close"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(context.Background(), p, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(task, "scratch")); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.QueueReply(task, "Continue from archive"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(context.Background(), p, true); err != nil {
+		t.Fatal(err)
+	}
+	meta, err = workspace.ReadMeta(task)
+	if err != nil || meta.Round != 4 || meta.SessionID != "fake-thread-1" {
+		t.Fatalf("reply in closed did not run round 4: %+v, %v", meta, err)
+	}
+	if info, err := os.Stat(filepath.Join(task, "scratch")); err != nil || !info.IsDir() {
+		t.Fatalf("scratch was not recreated on archived task resume: %v", err)
+	}
+}

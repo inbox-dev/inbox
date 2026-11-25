@@ -906,9 +906,6 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 	}
 	if answer != "" && (fromMailbox || quiet(receiptPath, cfg.QuietSeconds)) {
 		command := strings.ToLower(strings.TrimSpace(answer))
-		if t.Status == "later" && !isOne(command, "now", "回来", "拿回来", "现在做") || t.Status == "closed" && !isOne(command, "restore", "恢复") {
-			return nil
-		}
 		if !fromMailbox && answer == meta.LastAnswer {
 			return nil
 		}
@@ -983,7 +980,9 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		}
 		if isOne(command, "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说") {
 			meta.Pending = priorPending
-			meta.PreviousStatus = t.Status
+			if t.Status != "later" {
+				meta.PreviousStatus = t.Status
+			}
 			if err := workspace.WriteMeta(taskPath, meta); err != nil {
 				return err
 			}
@@ -994,7 +993,11 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 			if err := workspace.WriteMeta(taskPath, meta); err != nil {
 				return err
 			}
-			return s.setStatus(taskPath, cfg, meta.PreviousStatus, local(cfg.Language, "Resumed.", "已恢复。"))
+			nextStatus := meta.PreviousStatus
+			if !isOne(nextStatus, "needs-you", "your-todo", "review", "closed") {
+				nextStatus = "needs-you"
+			}
+			return s.setStatus(taskPath, cfg, nextStatus, local(cfg.Language, "Resumed.", "已恢复。"))
 		}
 		if t.Status == "closed" && isOne(command, "restore", "恢复") {
 			meta.Pending = priorPending
@@ -1684,6 +1687,9 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		if !resume {
 			devInstructions = staticInboxProtocol(s.paths, cfg) + "\n" + taskBindingBlock(s.paths.Root, task, namingProject, cfg.Language)
 		}
+	}
+	if err := os.MkdirAll(filepath.Join(task, "scratch"), 0755); err != nil {
+		return err
 	}
 	prompt := s.buildPrompt(task, request, answer, resume, nativeProtocol, cfg)
 	runDir := filepath.Join(task, ".run")

@@ -326,7 +326,8 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 		projects = append(projects, project)
 	}
 	sort.Strings(projects)
-	prompt := fmt.Sprintf("Name and route this task. Return only one JSON object with keys slug and project. slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q; when no project applies, return an empty string so the configured default project can be used. Do not call tools or read files. Need slug: %t. Need project: %t. Task:\n<<<\n%s\n>>>", projects, needSlug, needProject, raw[:min(len(raw), 4000)])
+	taskText := cleanRequestForPrompt([]byte(raw))
+	prompt := fmt.Sprintf("Name and route this task. Return only one JSON object with keys slug and project. slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q; when no project applies, return an empty string so the configured default project can be used. Do not call tools or read files. Need slug: %t. Need project: %t. Task:\n<<<\n%s\n>>>", projects, needSlug, needProject, taskText[:min(len(taskText), 4000)])
 	args := []string{}
 	var outputPath string
 	switch cfg.DefaultExecutor {

@@ -54,12 +54,15 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 	return strings.TrimSpace(b.String()) + "\n"
 }
 
-func taskBindingBlock(root, task string, namingProject bool, lang string) string {
+func taskBindingBlock(root, task, goal string, namingProject bool, lang string) string {
 	var b strings.Builder
 	b.WriteString("[INBOX_TASK]\n")
 	b.WriteString("WORKSPACE=" + root + "\n")
 	b.WriteString("TASK=" + task + "\n")
 	b.WriteString("HANDOFF=" + filepath.Join(task, ".run", "next-receipt.md") + "\n")
+	if goal = strings.TrimSpace(goal); goal != "" {
+		b.WriteString("GOAL=" + goal + "\n")
+	}
 	if namingProject {
 		b.WriteString(local(lang,
 			"NOTE=Project identification is running in the background; confirm the actual repository from the request before editing code.\n",
@@ -174,7 +177,8 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 	switch event {
 	case "session-start":
 		namingProject := os.Getenv("INBOX_PROJECT_NAMING") == "1"
-		msg := taskBindingBlock(wsRoot, taskDir, namingProject, lang)
+		goal := strings.TrimSpace(os.Getenv("INBOX_GOAL"))
+		msg := taskBindingBlock(wsRoot, taskDir, goal, namingProject, lang)
 		// Safety net: if AGENTS.md is missing, include the static protocol inline.
 		if _, err := os.Stat(filepath.Join(wsRoot, "AGENTS.md")); errors.Is(err, os.ErrNotExist) {
 			cfg, err := settings.Load(workspace.New(wsRoot))
@@ -267,23 +271,10 @@ func validateHandoffDraft(draft, lang string) string {
 	return ""
 }
 
-// cleanRequestForPrompt strips all-empty frontmatter headers (e.g. goal: "" /
-// model: "" / project: "") so the user prompt stays clean in native harnesses,
-// while preserving any non-empty frontmatter fields such as goal or project.
+// cleanRequestForPrompt strips valid YAML frontmatter from request.md so the
+// prompt sent to the model contains only what the user actually wrote.
+// Malformed/unclosed frontmatter is preserved in the body by ReadDocument.
 func cleanRequestForPrompt(request []byte) string {
-	fm, body := workspace.ReadDocument(string(request))
-	body = strings.TrimSpace(body)
-	if len(fm) == 0 {
-		return body
-	}
-	nonEmpty := map[string]string{}
-	for k, v := range fm {
-		if strings.TrimSpace(v) != "" {
-			nonEmpty[k] = v
-		}
-	}
-	if len(nonEmpty) == 0 {
-		return body
-	}
-	return strings.TrimSpace(workspace.Document(nonEmpty, body+"\n"))
+	_, body := workspace.ReadDocument(string(request))
+	return strings.TrimSpace(body)
 }

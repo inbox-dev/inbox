@@ -90,6 +90,10 @@ var runNoticeCommand = func(ctx context.Context, name string, args, env []string
 	return cmd.Run()
 }
 
+var runPlaySound = func(ctx context.Context, path string) error {
+	return exec.CommandContext(ctx, "/usr/bin/afplay", path).Run()
+}
+
 func resolveNoticeTask(root, viewStyle, id, status string) (display, target string, fault bool) {
 	display = id
 	meta, err := workspace.ReadMeta(filepath.Join(root, "tasks", id))
@@ -107,11 +111,27 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 	if !cfg.Notifications {
 		return nil
 	}
-	sound, selected := cfg.NotificationSound[status]
+	if status == "running" || status == "later" || status == "closed" {
+		sound, selected := cfg.NotificationSound[status]
+		if !selected || !strings.HasPrefix(sound, "settings/sounds/") {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return playSound(ctx, filepath.Join(root, filepath.FromSlash(sound)))
+	}
+	display, target, fault := resolveNoticeTask(root, cfg.ViewStyle, id, status)
+	var sound string
+	var selected bool
+	if fault {
+		sound, selected = cfg.NotificationSound["error"]
+	}
+	if !selected {
+		sound, selected = cfg.NotificationSound[status]
+	}
 	if !selected {
 		sound, selected = cfg.NotificationSound["default"]
 	}
-	display, target, fault := resolveNoticeTask(root, cfg.ViewStyle, id, status)
 	options := noticeOptions{
 		brand: "Inbox", display: display, sound: sound,
 		editor: cfg.Editor,
@@ -169,7 +189,7 @@ func playSound(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	if err := exec.CommandContext(ctx, "/usr/bin/afplay", selected).Run(); err != nil {
+	if err := runPlaySound(ctx, selected); err != nil {
 		return fmt.Errorf("notification sound: %w", err)
 	}
 	return nil

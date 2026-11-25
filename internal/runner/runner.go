@@ -359,7 +359,7 @@ func (s *Service) tickLocked(ctx context.Context) error {
 }
 
 func notify(cfg settings.Config, root, id, status string) {
-	if !isOne(status, "needs-you", "your-todo", "review", "closed", "later") {
+	if !isOne(status, "running", "needs-you", "your-todo", "review", "closed", "later") {
 		return
 	}
 	desktop, ok := channels.Notifier("desktop")
@@ -1063,7 +1063,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 	}
 	if active == nil && t.Status == "review" && cfg.ReviewSeconds > 0 && meta.Updated != "" {
 		if when, err := time.Parse(time.RFC3339, meta.Updated); err == nil && time.Since(when) > time.Duration(cfg.ReviewSeconds)*time.Second {
-			return s.setStatus(taskPath, cfg, "closed", local(cfg.Language, "Completed and archived.", "已完成并归档。"))
+			return s.setStatus(taskPath, cfg, "closed", local(cfg.Language, "Completed and archived.", "已完成并归档。"), true)
 		}
 	}
 	return nil
@@ -2019,7 +2019,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 			fmt.Sprintf("Startup connection error (%s); retrying automatically (%d/%d).", reason, retry.Attempt, len(agyStartRetryDelays)),
 			fmt.Sprintf("启动连接异常（%s），自动重试（第 %d/%d 次）。", reason, retry.Attempt, len(agyStartRetryDelays)))
 	}
-	if err := s.setStatus(task, cfg, "running", runningNotice); err != nil {
+	if err := s.setStatus(task, cfg, "running", runningNotice, true); err != nil {
 		job.cancel()
 		_ = read.Close()
 		_ = cmd.Wait()
@@ -2034,6 +2034,9 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		return err
 	}
 	slog.Info("round dispatched", "task", id, "engine", selection, "model", model, "resume", resume, "pid", cmd.Process.Pid)
+	if retry == nil && meta.Schedule == "" {
+		notify(cfg, s.paths.Root, id, "running")
+	}
 	roundLabel := fmt.Sprintf("round %d started · %s", meta.Round, selection)
 	if model != "" {
 		roundLabel += "/" + model

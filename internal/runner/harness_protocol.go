@@ -55,11 +55,6 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 	if instruction := strings.TrimSpace(plugins.Instruction(p, cfg)); instruction != "" {
 		b.WriteString("- " + instruction + "\n")
 	}
-	if !cfg.BoxMode() {
-		b.WriteString(local(lang,
-			"- **Public progress updates**: Start assistant progress messages with `[progress]` briefly describing the current step; never include customer content, credentials, command arguments, or tool output.\n",
-			"- **公开阶段更新**：需要写入 `progress.log` 的阶段更新请在助手消息开头写 `[progress]` 简述当前步骤，不含客户正文、凭据、命令参数或工具输出。\n"))
-	}
 	if wordRule := boxWordStaticRule(cfg, p.Root); wordRule != "" {
 		b.WriteString(wordRule)
 	}

@@ -1830,9 +1830,6 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	}
 	requestFields, _ := workspace.ReadDocument(string(request))
 	computerUse := strings.EqualFold(requestFields["computer_use"], "true")
-	if resume {
-		syncExternalHarnessTurns(task, meta)
-	}
 	namingProject := meta.Naming != nil && meta.Naming.Project
 	namingVal := "0"
 	if namingProject {
@@ -2070,6 +2067,11 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		return err
 	}
 	slog.Info("round dispatched", "task", id, "engine", selection, "model", model, "resume", resume, "pid", cmd.Process.Pid)
+	roundLabel := fmt.Sprintf("round %d started · %s", meta.Round, selection)
+	if model != "" {
+		roundLabel += "/" + model
+	}
+	_ = writeProgressLog(task, []string{roundLabel})
 	if cfg.BoxMode() && selection == "agy" {
 		go s.collectAgyQuota(task, meta.RoundID, cfg, startAgyQuotaProbe(quotaCtx, cfg, model))
 	} else {
@@ -2200,14 +2202,8 @@ func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, r
 		cfg = configs[0]
 	}
 	reader := bufio.NewReaderSize(pipe, 64*1024)
-	var progress *os.File
-	if !cfg.BoxMode() {
-		progress, _ = os.OpenFile(filepath.Join(task, ".run", "progress.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	}
+	progState := newProgressState()
 	boxProgress := newBoxProgressState()
-	if progress != nil {
-		defer progress.Close()
-	}
 	adapter, ok := executors.Get(engine)
 	if !ok {
 		state.mu.Lock()
@@ -2267,12 +2263,20 @@ func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, r
 								persistOffset()
 							}
 						}
-					} else if !replaying {
-						if progress != nil && len(turn.ProgressLines) > 0 {
-							for _, summary := range turn.ProgressLines {
-								_, _ = fmt.Fprintf(progress, "%s %s\n", time.Now().Format(time.RFC3339), summary)
+					} else {
+						entries, chat := extractProgressEvents(engine, trimmed, turn, progState)
+						if !replaying {
+							if err := writeProgressLog(task, entries); err != nil {
+								slog.Warn("progress update failed", "task", filepath.Base(task), "error", err)
 							}
-							persistOffset()
+							for _, message := range chat {
+								if err := appendChat(task, "assistant", message); err != nil {
+									slog.Warn("chat update failed", "task", filepath.Base(task), "error", err)
+								}
+							}
+							if len(entries) > 0 || len(chat) > 0 {
+								persistOffset()
+							}
 						}
 					}
 				}
@@ -2517,7 +2521,6 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		meta.Quota, meta.QuotaAt = quotaMeta.Quota, quotaMeta.QuotaAt
 	}
 	_ = workspace.WriteMeta(task, meta)
-	syncExternalHarnessTurns(task, meta)
 	draft := filepath.Join(task, ".run", "next-receipt.md")
 	currentReceipt, readErr := os.ReadFile(filepath.Join(task, "receipt.md"))
 	if readErr != nil {

@@ -29,8 +29,21 @@ func TestSessionReceiptReplacesStaleInfoAndPreservesReply(t *testing.T) {
 	}
 	meta.Quota = nil
 	got = sessionReceipt(got, t.TempDir(), cfg, meta)
-	if strings.Contains(got, "75%") || !strings.Contains(got, "Unavailable for this round") {
+	if strings.Contains(got, "75%") || strings.Contains(got, "Quota:") || strings.Contains(got, "Unavailable for this round") {
 		t.Fatal(got)
+	}
+	// While running, hide terminal resume and session ID (pointless while active).
+	runningInput := workspace.Receipt("running", "en", "Running")
+	cfg.Projects = map[string]string{"demo": "/tmp/demo"}
+	meta.Project = "demo"
+	runningGot := sessionReceipt(runningInput, t.TempDir(), cfg, meta)
+	if strings.Contains(runningGot, "Terminal resume") || strings.Contains(runningGot, "Session ID") || strings.Contains(runningGot, "Quota:") {
+		t.Fatalf("running receipt should omit resume/session-id/empty-quota:\n%s", runningGot)
+	}
+	idleInput := workspace.Receipt("review", "en", "Done")
+	idleGot := sessionReceipt(idleInput, t.TempDir(), cfg, meta)
+	if !strings.Contains(idleGot, "Terminal resume:") || !strings.Contains(idleGot, "Session ID: `id`") {
+		t.Fatalf("idle receipt should include resume command and session id:\n%s", idleGot)
 	}
 }
 

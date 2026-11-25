@@ -48,6 +48,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 			return r
 		}, v)
 	}
+	isRunning := fm["status"] == "running"
 	section := "<!-- inbox-session:start -->\n" + local(cfg.Language, "## Session", "## 会话") + "\n\n"
 	section += fmt.Sprintf("- %s: `%s` · `%s`", local(cfg.Language, "Agent / model", "执行器 / 模型"), clean(meta.Engine), clean(model))
 	if effort != "" {
@@ -56,12 +57,15 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if meta.ServiceTier != "" {
 		section += " · " + local(cfg.Language, "service ", "服务 ") + clean(meta.ServiceTier)
 	}
-	section += "\n- " + local(cfg.Language, "Quota: ", "额度：") + quotaText(meta.Quota, cfg.Language) + "\n"
+	section += "\n"
+	if quota := quotaText(meta.Quota, cfg.Language); quota != "" {
+		section += "- " + local(cfg.Language, "Quota: ", "额度：") + quota + "\n"
+	}
 	if usage := usageText(meta.Usage); usage != "" {
 		section += "- " + local(cfg.Language, "This round: ", "本轮消耗：") + usage + "\n"
 	}
 	section += "\n" + local(cfg.Language, "Progress: ", "运行进度：") + workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task) + " · " + local(cfg.Language, "Conversation: ", "对话记录：") + workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task) + "\n"
-	if meta.SessionID != "" {
+	if !isRunning && meta.SessionID != "" {
 		section += "\n" + local(cfg.Language, "Session ID: ", "会话 ID：") + "`" + clean(meta.SessionID) + "`\n"
 		command := cfg.Engines[meta.Engine].Command
 		if command == "" {
@@ -70,7 +74,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		flag := map[string]string{"codex": "resume", "agy": "--conversation", "grok": "--session-id", "pi": "--session-id"}[meta.Engine]
 		if project := cfg.Projects[meta.Project]; flag != "" && project != "" {
 			quote := func(value string) string { return "'" + strings.ReplaceAll(clean(value), "'", "'\"'\"'") + "'" }
-			section += "\n" + local(cfg.Language, "Terminal resume (when the task is idle):", "终端续聊（任务空闲时使用）：") + "\n\n```sh\ncd " + quote(project) + " && " + quote(command) + " " + flag + " " + quote(meta.SessionID) + "\n```\n"
+			section += "\n" + local(cfg.Language, "Terminal resume:", "终端续聊：") + "\n\n```sh\ncd " + quote(project) + " && " + quote(command) + " " + flag + " " + quote(meta.SessionID) + "\n```\n"
 		}
 	}
 	section += "<!-- inbox-session:end -->\n"
@@ -131,7 +135,7 @@ func quotaText(raw json.RawMessage, lang string) string {
 		} `json:"credits"`
 	}
 	if json.Unmarshal(raw, &snapshot) != nil {
-		return local(lang, "Unavailable for this round", "本轮未获取")
+		return ""
 	}
 	var parts []string
 	for _, w := range []*quotaWindow{snapshot.Primary, snapshot.Secondary} {
@@ -159,7 +163,7 @@ func quotaText(raw json.RawMessage, lang string) string {
 		}
 	}
 	if len(parts) == 0 {
-		return local(lang, "Unavailable for this round", "本轮未获取")
+		return ""
 	}
 	return strings.Join(parts, " · ")
 }

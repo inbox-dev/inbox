@@ -101,7 +101,7 @@ func TestHotReloadPreservesRunningExecutorAcrossConsecutiveRestarts(t *testing.T
 		tasks, _ := workspace.List(p)
 		if len(tasks) == 1 && tasks[0].Meta.PID != 0 {
 			prog, _ := os.ReadFile(filepath.Join(tasks[0].Path, ".run", "progress.log"))
-			if strings.Contains(string(prog), "command_execution started") {
+			if strings.Contains(string(prog), "phase-one-marker") {
 				task = tasks[0]
 				break
 			}
@@ -171,11 +171,15 @@ func TestHotReloadPreservesRunningExecutorAcrossConsecutiveRestarts(t *testing.T
 		receipt, _ := os.ReadFile(filepath.Join(task.Path, "receipt.md"))
 		if meta.PID == 0 && workspace.Status(string(receipt)) == "review" && strings.Contains(string(receipt), "hot reload completed") {
 			prog, _ := os.ReadFile(filepath.Join(task.Path, ".run", "progress.log"))
-			if count := strings.Count(string(prog), "command_execution started"); count != 1 {
-				t.Fatalf("expected command_execution started once in progress.log (got %d):\n%s", count, prog)
+			text := string(prog)
+			if count := strings.Count(text, "phase-one-marker"); count != 1 {
+				t.Fatalf("expected phase-one-marker once in progress.log (got %d):\n%s", count, text)
 			}
-			if !strings.Contains(string(prog), "file_change completed") {
-				t.Fatalf("expected file_change completed in adopted progress.log:\n%s", prog)
+			if !strings.Contains(text, "phase-two-marker") || !strings.Contains(text, "done.go") {
+				t.Fatalf("expected phase-two-marker and done.go in adopted progress.log:\n%s", text)
+			}
+			if strings.Index(text, "phase-two-marker") > strings.Index(text, "phase-one-marker") {
+				t.Fatalf("expected newest entry (phase-two-marker) before older entry (phase-one-marker):\n%s", text)
 			}
 			return
 		}

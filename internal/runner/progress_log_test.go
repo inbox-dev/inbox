@@ -112,3 +112,48 @@ func TestExtractProgressEventsCodexAndPiAndSecretRedaction(t *testing.T) {
 		t.Fatalf("unexpected pi tool entry: %#v", piEntries)
 	}
 }
+
+func TestExtractProgressEventsNoTruncation(t *testing.T) {
+	longCmd := "echo " + strings.Repeat("x", 1200) + " TAIL_MARKER"
+	longErr := "error: " + strings.Repeat("e", 500) + " ERR_TAIL"
+
+	agyState := newProgressState()
+	agyLines := []string{
+		`{"event":"step_update","step_update":{"step_index":1,"step_type":"tool","state":"ACTIVE","tool_info":{"name":"run_command","parameters":{"toolSummary":"Long command","CommandLine":"` + longCmd + `"}}}}`,
+		`{"event":"step_update","step_update":{"step_index":1,"step_type":"tool","state":"DONE","duration_seconds":1.2,"tool_info":{"name":"run_command","output":"` + longErr + `"}}}`,
+	}
+	var agyEntries []string
+	for _, line := range agyLines {
+		e, _ := extractProgressEvents("agy", []byte(line), executor.TurnState{}, agyState)
+		agyEntries = append(agyEntries, e...)
+	}
+	agyJoined := strings.Join(agyEntries, "\n")
+	if !strings.Contains(agyJoined, "TAIL_MARKER") || !strings.Contains(agyJoined, "ERR_TAIL") || strings.Contains(agyJoined, "…") {
+		t.Fatalf("agy progress entry was truncated:\n%s", agyJoined)
+	}
+
+	codexState := newProgressState()
+	codexCmdLine := `{"type":"item.started","item":{"id":"c1","type":"command_execution","command":"` + longCmd + `"}}`
+	codexMcpLine := `{"type":"item.started","item":{"id":"m1","type":"mcp_tool_call","server":"srv","tool":"call","arguments":{"body":"` + strings.Repeat("m", 800) + ` MCP_TAIL"}}}`
+	var codexEntries []string
+	for _, line := range []string{codexCmdLine, codexMcpLine} {
+		e, _ := extractProgressEvents("codex", []byte(line), executor.TurnState{}, codexState)
+		codexEntries = append(codexEntries, e...)
+	}
+	codexJoined := strings.Join(codexEntries, "\n")
+	if !strings.Contains(codexJoined, "TAIL_MARKER") || !strings.Contains(codexJoined, "MCP_TAIL") || strings.Contains(codexJoined, "…") {
+		t.Fatalf("codex progress entry was truncated:\n%s", codexJoined)
+	}
+
+	piState := newProgressState()
+	piEntries, _ := extractProgressEvents("pi", []byte(`{"type":"tool_execution_start","toolName":"bash","args":{"cmd":"`+longCmd+`"}}`), executor.TurnState{}, piState)
+	if len(piEntries) != 1 || !strings.Contains(piEntries[0], "TAIL_MARKER") || strings.Contains(piEntries[0], "…") {
+		t.Fatalf("pi progress entry was truncated: %#v", piEntries)
+	}
+
+	grokState := newProgressState()
+	grokEntries, _ := extractProgressEvents("grok", []byte(`{"type":"tool_use","data":{"name":"bash","input":{"cmd":"`+longCmd+`"}}}`), executor.TurnState{}, grokState)
+	if len(grokEntries) != 1 || !strings.Contains(grokEntries[0], "TAIL_MARKER") || strings.Contains(grokEntries[0], "…") {
+		t.Fatalf("grok progress entry was truncated: %#v", grokEntries)
+	}
+}

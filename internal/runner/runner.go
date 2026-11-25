@@ -2446,7 +2446,9 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 			}
 		}
 		if engine == "agy" {
-			_ = writeProgressLog(task, []string{"agy error: " + truncateRunes(reason, 200)})
+			if block := formatLabeledBlock("agy error", reason); block != "" {
+				_ = writeProgressLog(task, []string{block})
+			}
 		}
 		slog.Error("round failed", "task", filepath.Base(task), "engine", engine, "reason", reason)
 		_ = s.fail(task, cfg, reason)

@@ -47,23 +47,16 @@ func sanitizeProgressText(raw string) string {
 	}, raw)
 }
 
-func compactOneLine(raw string, maxRunes int) string {
-	s := strings.Join(strings.Fields(sanitizeProgressText(raw)), " ")
-	if maxRunes > 0 {
-		r := []rune(s)
-		if len(r) > maxRunes {
-			return string(r[:maxRunes]) + "…"
-		}
-	}
-	return s
+func compactOneLine(raw string) string {
+	return strings.Join(strings.Fields(sanitizeProgressText(raw)), " ")
 }
 
 func formatToolLine(name, details string) string {
-	name = compactOneLine(name, 80)
+	name = compactOneLine(name)
 	if name == "" {
 		name = "tool"
 	}
-	details = compactOneLine(details, 300)
+	details = compactOneLine(details)
 	if details == "" {
 		return name
 	}
@@ -166,7 +159,7 @@ func formatAgyToolParams(name string, rawParams json.RawMessage) string {
 	}
 	var params map[string]json.RawMessage
 	if json.Unmarshal(rawParams, &params) != nil {
-		return compactOneLine(string(rawParams), 240)
+		return compactOneLine(string(rawParams))
 	}
 	str := func(keys ...string) string {
 		for _, k := range keys {
@@ -236,7 +229,7 @@ func formatAgyToolParams(name string, rawParams json.RawMessage) string {
 	if s := str("toolSummary", "url", "Path", "path", "CommandLine", "command", "query", "Query", "Action", "TaskId"); s != "" {
 		return s
 	}
-	return compactOneLine(string(rawParams), 240)
+	return compactOneLine(string(rawParams))
 }
 
 var nonZeroExitRE = regexp.MustCompile(`Command exited with code ([1-9]\d*)`)
@@ -252,7 +245,7 @@ func toolFailureSnippet(output string) string {
 	lower := strings.ToLower(trimmed)
 	if strings.HasPrefix(lower, "error:") || strings.HasPrefix(lower, "failed") || strings.Contains(lower, "permission denied") {
 		line, _, _ := strings.Cut(trimmed, "\n")
-		return compactOneLine(line, 160)
+		return compactOneLine(line)
 	}
 	return ""
 }
@@ -351,7 +344,7 @@ func extractProgressEvents(engine string, rawLine []byte, turn executor.TurnStat
 				}
 				delete(state.codexCmds, itemID)
 				if code != 0 {
-					line := fmt.Sprintf("command_execution [exit %d] · %s", code, compactOneLine(cmd, 240))
+					line := fmt.Sprintf("command_execution [exit %d] · %s", code, compactOneLine(cmd))
 					if out := sanitizeProgressText(jsonString(item["aggregated_output"])); out != "" {
 						line += "\n" + out
 					}
@@ -364,13 +357,13 @@ func extractProgressEvents(engine string, rawLine []byte, turn executor.TurnStat
 				if srv := jsonString(item["server"]); srv != "" && label != "" {
 					label = srv + "/" + label
 				}
-				args := compactOneLine(string(item["arguments"]), 220)
+				args := compactOneLine(string(item["arguments"]))
 				if args == "null" || args == "{}" {
 					args = ""
 				}
 				entries = append(entries, formatToolLine("mcp_tool_call", strings.TrimSpace(label+" "+args)))
 			case kind == "item.completed" && typ == "mcp_tool_call":
-				if errText := compactOneLine(jsonString(item["error"]), 240); errText != "" {
+				if errText := compactOneLine(jsonString(item["error"])); errText != "" {
 					entries = append(entries, formatToolLine("mcp_tool_call [error]", jsonString(item["tool"])+": "+errText))
 				}
 			case kind == "item.started" && typ == "web_search":
@@ -504,7 +497,7 @@ func extractProgressEvents(engine string, rawLine []byte, turn executor.TurnStat
 		kind := jsonString(event["type"])
 		switch kind {
 		case "tool_execution_start":
-			args := compactOneLine(string(event["args"]), 240)
+			args := compactOneLine(string(event["args"]))
 			if args == "null" || args == "{}" {
 				args = ""
 			}
@@ -512,7 +505,7 @@ func extractProgressEvents(engine string, rawLine []byte, turn executor.TurnStat
 		case "tool_execution_end":
 			var isErr bool
 			if json.Unmarshal(event["isError"], &isErr) == nil && isErr {
-				entries = append(entries, formatToolLine(jsonString(event["toolName"])+" [error]", compactOneLine(string(event["result"]), 240)))
+				entries = append(entries, formatToolLine(jsonString(event["toolName"])+" [error]", compactOneLine(string(event["result"]))))
 			}
 		case "message_update":
 			var message map[string]json.RawMessage
@@ -561,13 +554,13 @@ func extractProgressEvents(engine string, rawLine []byte, turn executor.TurnStat
 			if len(rawArgs) == 0 {
 				rawArgs = data["arguments"]
 			}
-			args := compactOneLine(string(rawArgs), 240)
+			args := compactOneLine(string(rawArgs))
 			if args == "null" || args == "{}" {
 				args = ""
 			}
 			entries = append(entries, formatToolLine(name, args))
 		case "tool_result":
-			if errMsg := compactOneLine(jsonString(data["error"]), 240); errMsg != "" {
+			if errMsg := compactOneLine(jsonString(data["error"])); errMsg != "" {
 				entries = append(entries, formatToolLine(jsonString(data["name"])+" [error]", errMsg))
 			}
 		case "text":

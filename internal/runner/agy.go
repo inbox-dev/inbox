@@ -147,7 +147,7 @@ func (s *Service) finishAgy(cfg settings.Config, task, engine, draft string, met
 			}
 			_ = workspace.WriteMeta(task, meta)
 			slog.Warn("agy startup retry scheduled", "task", filepath.Base(task), "attempt", attempt+1, "delay", delay, "error", truncateRunes(errSummary, 200))
-			_ = writeProgressLog(task, []string{fmt.Sprintf("agy startup retry scheduled (%s), retry in %ds (%d/%d)", short, int(delay.Seconds()), attempt+1, len(agyStartRetryDelays))})
+			_ = writeProgressLog(task, []string{fmt.Sprintf("agy startup retry scheduled (%s), retry in %ds (%d/%d)", compactOneLine(shortenAgyError(errSummary)), int(delay.Seconds()), attempt+1, len(agyStartRetryDelays))})
 			return true
 		}
 	}

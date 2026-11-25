@@ -597,3 +597,105 @@ test('symlinked view saves queue replies, session.json refreshes titles, and vsc
   assert.equal(state.shownDocs[0].uri.fsPath, fs.realpathSync(fx.notesA));
   assert.equal(state.shownDocs[0].options.viewColumn, vscode.ViewColumn.Two);
 });
+
+test('visual paste handles vscode.markdown.editor Cmd+V hook, Cmd+Option+V clipboard, and symlink-relative images', async t => {
+  const { fileResourcesToMarkdownLinks } = require('./clipboard');
+  const fx = createWorkspaceFixture(t);
+  const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'zh-cn', threshold: 100 });
+
+  const appliedEdits = [];
+  const executedCommands = [];
+  const openDocs = new Map();
+  class WorkspaceEdit {
+    constructor() { this.ops = []; }
+    insert(uri, position, text) { this.ops.push({ type: 'insert', uri, position, text }); }
+    replace(uri, range, text) { this.ops.push({ type: 'replace', uri, range, text }); }
+  }
+  class TabInputText {
+    constructor(uri) { this.uri = uri; }
+  }
+  class TabInputCustom {
+    constructor(uri, viewType) { this.uri = uri; this.viewType = viewType; }
+  }
+  vscode.WorkspaceEdit = WorkspaceEdit;
+  vscode.TabInputText = TabInputText;
+  vscode.TabInputCustom = TabInputCustom;
+  vscode.workspace.openTextDocument = async uri => {
+    if (!openDocs.has(uri.fsPath)) {
+      const doc = makeTextDocument(vscode, uri.fsPath, fs.readFileSync(uri.fsPath, 'utf8'));
+      doc.version = 1;
+      openDocs.set(uri.fsPath, doc);
+    }
+    return openDocs.get(uri.fsPath);
+  };
+  vscode.workspace.applyEdit = async edit => {
+    appliedEdits.push(edit);
+    return true;
+  };
+  vscode.commands.executeCommand = async (cmd, ...args) => {
+    executedCommands.push({ cmd, args });
+    return true;
+  };
+  const activeTabGroup = { activeTab: undefined };
+  vscode.window.tabGroups = { activeTabGroup };
+
+  let nextClipboard = { kind: 'empty' };
+  const context = { subscriptions: [] };
+  activate(context, vscode, {
+    home: fx.home,
+    clipboard: {
+      readClipboard: async dest => {
+        if (nextClipboard.kind === 'image') fs.writeFileSync(dest, Buffer.from([137, 80, 78, 71]));
+        return nextClipboard;
+      },
+    },
+  });
+
+  // 1. fileResourcesToMarkdownLinks encodes spaces and parentheses cleanly
+  const sampleWithParens = path.join(fx.base, 'doc (1).md');
+  const linked = fileResourcesToMarkdownLinks(pathToFileURL(sampleWithParens).href);
+  const escapedLabel = sampleWithParens.replace(/([\\`*_[\]<>])/g, '\\$1');
+  assert.equal(linked, `[${escapedLabel}](vscode://file${encodeURI(sampleWithParens).replace(/\(/g, '%28').replace(/\)/g, '%29')})`);
+
+  // 2. Custom markdown editor on new.md: Cmd+V hook handles files, images, long text, and yields on short text
+  activeTabGroup.activeTab = { input: new TabInputCustom(vscode.Uri.file(fx.newMd), 'vscode.markdown.editor') };
+  const tryPaste = state.commands.get('box.tryPasteAttachments');
+  assert.ok(tryPaste);
+
+  nextClipboard = { kind: 'files', resources: pathToFileURL(fx.notesA).href };
+  assert.equal(await tryPaste({ file: fx.newMd, version: 1 }), true);
+  assert.match(appliedEdits.at(-1).ops[0].text, /vscode:\/\/file.*notes\.md/);
+
+  nextClipboard = { kind: 'text', text: 'a'.repeat(101) };
+  assert.equal(await tryPaste({ file: fx.newMd, version: 1 }), true);
+  assert.match(appliedEdits.at(-1).ops[0].text, /\[pasted-text\.txt\]\(inbox\/\.attachments\/[0-9a-f-]+-pasted-text\.txt\)/);
+
+  nextClipboard = { kind: 'text', text: 'short text' };
+  assert.equal(await tryPaste({ file: fx.newMd, version: 1 }), false);
+
+  // 3. Symlink view (0-needs-you/Alpha Task.md) writes image relative to the symlink so preview renders
+  const viewDir = path.join(fx.workspace, '0-needs-you');
+  fs.mkdirSync(viewDir, { recursive: true });
+  const viewLink = path.join(viewDir, 'Alpha Task.md');
+  fs.symlinkSync(path.relative(viewDir, fx.receiptA), viewLink);
+  activeTabGroup.activeTab = { input: new TabInputCustom(vscode.Uri.file(viewLink), 'vscode.markdown.editor') };
+
+  nextClipboard = { kind: 'image', format: 'png' };
+  assert.equal(await tryPaste({ file: viewLink, version: 1 }), true);
+  assert.match(appliedEdits.at(-1).ops[0].text, /!\[image\.png\]\(\.\.\/tasks\/alpha\/attachments\/[0-9a-f-]+-image\.png\)/);
+
+  // 4. Native TextEditor Cmd+V (inbox.pasteVisual) inserts at cursor selection for long text, falls back for short text
+  const doc = makeTextDocument(vscode, fx.receiptA, fs.readFileSync(fx.receiptA, 'utf8'));
+  const selection = new vscode.Range(6, 0, 6, 0);
+  activeTabGroup.activeTab = { input: new TabInputText(vscode.Uri.file(fx.receiptA)) };
+  state.activeTextEditor = { document: doc, selection };
+
+  nextClipboard = { kind: 'text', text: 'b'.repeat(120) };
+  await state.commands.get('inbox.pasteVisual')();
+  assert.equal(appliedEdits.at(-1).ops[0].type, 'replace');
+  assert.match(appliedEdits.at(-1).ops[0].text, /^\[pasted-text\.txt\]\(attachments\/[0-9a-f-]+-pasted-text\.txt\)$/);
+
+  nextClipboard = { kind: 'text', text: 'short' };
+  await state.commands.get('inbox.pasteVisual')();
+  assert.equal(executedCommands.at(-1).cmd, 'editor.action.clipboardPasteAction');
+});

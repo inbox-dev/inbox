@@ -4,6 +4,8 @@
   "config.longTextThreshold": "Plain text longer than this many characters is saved as an attachment when pasted into a receipt or new request.",
   "view.tasks": "Tasks",
   "command.openLinkBeside": "Open link beside receipt",
+  "command.pasteVisual": "Paste into Inbox editor",
+  "command.pasteClipboard": "Paste screenshot, file paths, or long text",
   "command.refresh": "Refresh tasks",
   "command.newTask": "New task",
   "command.openReceipt": "Open receipt",

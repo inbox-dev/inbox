@@ -4,6 +4,8 @@
   "config.longTextThreshold": "在回执或新委托中粘贴超过此字符数的纯文本时，将其保存为附件。",
   "view.tasks": "任务",
   "command.openLinkBeside": "在回执右侧打开链接",
+  "command.pasteVisual": "粘贴到 Inbox 编辑器",
+  "command.pasteClipboard": "粘贴截图、文件路径或长文本",
   "command.refresh": "刷新任务",
   "command.newTask": "新委托",
   "command.openReceipt": "打开回执",

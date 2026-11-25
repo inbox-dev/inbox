@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const core = require('../sdk');
 const { createLinkProvider, openLinkBeside } = require('./links');
-const { createPasteProvider } = require('./paste');
+const { createPasteProvider, createVisualPaste, pasteContext } = require('./paste');
 const { label } = require('./labels');
 
 const STATUSES = ['needs-you', 'your-todo', 'running', 'review', 'later', 'closed'];
@@ -101,11 +101,27 @@ function activate(context, vscode = require('vscode'), options = {}) {
   const tree = createTaskTree(vscode, store, language);
   const progress = createProgressProvider(vscode, store);
   const pasteProvider = createPasteProvider(vscode, store, language, () => config().get('longTextThreshold', 100));
+  const visualPaste = createVisualPaste(
+    vscode,
+    store,
+    language,
+    () => config().get('longTextThreshold', 100),
+    options.clipboard ? { readClipboard: options.clipboard.readClipboard } : {},
+  );
   const lastAnswer = new Map();
   const register = disposable => context.subscriptions.push(disposable);
   const report = error => vscode.window.showErrorMessage(core.localizeError(error, language()));
   const run = handler => async (...args) => {
     try { return await handler(...args); } catch (error) { report(error); }
+  };
+  const updatePasteContext = () => {
+    const file = vscode.window.tabGroups?.activeTabGroup?.activeTab?.input?.uri?.fsPath
+      || vscode.window.activeTextEditor?.document?.uri?.fsPath;
+    const enabled = !!(file && pasteContext(file, store));
+    if (typeof vscode.commands?.executeCommand === 'function') {
+      Promise.resolve(vscode.commands.executeCommand('setContext', 'inbox.pasteEditor', enabled)).catch(() => {});
+    }
+    return enabled;
   };
   const taskFrom = item => {
     if (typeof item === 'string') return store.getTask(item);
@@ -143,9 +159,23 @@ function activate(context, vscode = require('vscode'), options = {}) {
   register(progress);
 
   register(vscode.commands.registerCommand('inbox.openLinkBeside', run(input => openLinkBeside(vscode, store, input))));
+  register(vscode.commands.registerCommand('inbox.pasteVisual', run(() => visualPaste.paste({ nativeFallback: true }))));
+  register(vscode.commands.registerCommand('inbox.pasteClipboard', run(() => visualPaste.paste())));
+  register(vscode.commands.registerCommand('box.tryPasteAttachments', async request => {
+    try {
+      return await visualPaste.paste({
+        attachmentsOnly: true,
+        file: request?.file,
+        version: request?.version,
+      }) === true;
+    } catch {
+      return false;
+    }
+  }));
   register(vscode.commands.registerCommand('inbox.refresh', () => {
     store.roots = configuredRoots();
     tree.provider.refresh();
+    updatePasteContext();
   }));
   register(vscode.commands.registerCommand('inbox.newTask', run(async () => {
     const workspaces = store.workspaces;
@@ -218,8 +248,19 @@ function activate(context, vscode = require('vscode'), options = {}) {
       if (!event?.affectsConfiguration?.('inbox')) return;
       store.roots = configuredRoots();
       tree.provider.refresh();
+      updatePasteContext();
     }));
   }
+  if (typeof vscode.window.tabGroups?.onDidChangeTabs === 'function') {
+    register(vscode.window.tabGroups.onDidChangeTabs(updatePasteContext));
+  }
+  if (typeof vscode.window.tabGroups?.onDidChangeTabGroups === 'function') {
+    register(vscode.window.tabGroups.onDidChangeTabGroups(updatePasteContext));
+  }
+  if (typeof vscode.window.onDidChangeActiveTextEditor === 'function') {
+    register(vscode.window.onDidChangeActiveTextEditor(updatePasteContext));
+  }
+  updatePasteContext();
 
   for (const workspace of store.workspaces) {
     const client = new core.InboxClient(workspace.root);

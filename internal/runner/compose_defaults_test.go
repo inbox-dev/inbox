@@ -148,6 +148,67 @@ func TestIntakeAutoProjectAndEngineSwitch(t *testing.T) {
 	if fm["project"] != "auto" || fm["engine"] != "agy" || fm["model"] != "model-alpha" || fm["effort"] != "high" {
 		t.Fatalf("reset new.md frontmatter mismatch: %+v", fm)
 	}
+	if !strings.Contains(string(reset), "Switch engine task") || !strings.Contains(string(reset), "tasks/"+tasks[0].ID+"/receipt.md") {
+		t.Fatalf("reset new.md missing accepted notice: %s", reset)
+	}
+}
+
+func TestCopyAttachmentsHandlesStagedAndViewRelativeLinks(t *testing.T) {
+	p, _ := setup(t)
+	taskDir := p.Task("demo-task")
+	if err := os.MkdirAll(filepath.Join(taskDir, "attachments"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	attachTray := filepath.Join(p.Root, "attach")
+	inboxStaged := filepath.Join(p.Root, "inbox", ".attachments")
+	if err := os.MkdirAll(attachTray, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(inboxStaged, 0700); err != nil {
+		t.Fatal(err)
+	}
+	trayFile := filepath.Join(attachTray, "123-shot.png")
+	stagedFile := filepath.Join(inboxStaged, "abc-note.txt")
+	existingTaskFile := filepath.Join(taskDir, "attachments", "existing.png")
+	for file, content := range map[string]string{
+		trayFile:         "PNG-TRAY",
+		stagedFile:       "LONG-TEXT",
+		existingTaskFile: "PNG-EXISTING",
+	} {
+		if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 1. new.md referencing inbox/.attachments/ copies into task attachments and cleans up staging file.
+	updatedNew, cleanupNew, err := copyAttachmentsWithCleanup(p.Root, filepath.Join(p.Root, "new.md"), taskDir, "[pasted-text.txt](inbox/.attachments/abc-note.txt)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updatedNew != "[pasted-text.txt](attachments/abc-note.txt)" {
+		t.Fatalf("unexpected new.md rewrite: %q", updatedNew)
+	}
+	if len(cleanupNew) != 1 || cleanupNew[0] != stagedFile {
+		t.Fatalf("expected inbox/.attachments cleanup, got %v", cleanupNew)
+	}
+
+	// 2. Reply from symlinked view referencing ../attach/ and ../tasks/<id>/attachments/
+	receipt := filepath.Join(taskDir, "receipt.md")
+	reply := "![shot](../attach/123-shot.png)\n![existing](../tasks/demo-task/attachments/existing.png)"
+	updatedReply, cleanupReply, err := copyAttachmentsWithCleanup(p.Root, receipt, taskDir, reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantReply := "![shot](attachments/123-shot.png)\n![existing](attachments/existing.png)"
+	if updatedReply != wantReply {
+		t.Fatalf("unexpected reply rewrite:\ngot:  %q\nwant: %q", updatedReply, wantReply)
+	}
+	if len(cleanupReply) != 1 || cleanupReply[0] != trayFile {
+		t.Fatalf("expected attach/ cleanup only, got %v", cleanupReply)
+	}
+	if _, err := os.Stat(existingTaskFile); err != nil {
+		t.Fatalf("existing task attachment must remain intact: %v", err)
+	}
 }
 
 func TestSyncComposeTemplateTracksConfigAndProtectsUserEdits(t *testing.T) {

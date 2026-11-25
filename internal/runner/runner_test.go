@@ -558,7 +558,7 @@ func TestFailedIntakeKeepsSourceWithoutBlockingNextRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err = os.ReadFile(compose)
-	if err != nil || string(data) != string(templates.ComposeForConfig(cfgAfter)) {
+	if err != nil || !strings.HasPrefix(string(data), string(templates.ComposeForConfig(cfgAfter))) || !strings.Contains(string(data), "Accepted.") || !strings.Contains(string(data), "Repairable request") {
 		t.Fatalf("repaired request not acknowledged: %q, %v", data, err)
 	}
 }

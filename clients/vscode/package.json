@@ -35,6 +35,8 @@
     "views": { "inbox": [{ "id": "inbox.tasks", "name": "%view.tasks%" }] },
     "commands": [
       { "command": "inbox.openLinkBeside", "title": "%command.openLinkBeside%" },
+      { "command": "inbox.pasteVisual", "title": "%command.pasteVisual%" },
+      { "command": "inbox.pasteClipboard", "title": "%command.pasteClipboard%", "icon": "$(clippy)" },
       { "command": "inbox.refresh", "title": "%command.refresh%", "icon": "$(refresh)" },
       { "command": "inbox.newTask", "title": "%command.newTask%", "icon": "$(add)" },
       { "command": "inbox.openReceipt", "title": "%command.openReceipt%" },
@@ -42,7 +44,24 @@
       { "command": "inbox.submitReply", "title": "%command.submitReply%" },
       { "command": "inbox.setStatus", "title": "%command.setStatus%" }
     ],
+    "keybindings": [
+      {
+        "command": "inbox.pasteVisual",
+        "key": "ctrl+v",
+        "mac": "cmd+v",
+        "when": "editorTextFocus && editorLangId == markdown && inbox.pasteEditor && activeCustomEditorId != 'vscode.markdown.editor'"
+      },
+      {
+        "command": "inbox.pasteClipboard",
+        "key": "ctrl+alt+v",
+        "mac": "cmd+alt+v",
+        "when": "inbox.pasteEditor"
+      }
+    ],
     "menus": {
+      "editor/title": [
+        { "command": "inbox.pasteClipboard", "when": "activeCustomEditorId == 'vscode.markdown.editor' && inbox.pasteEditor", "group": "navigation" }
+      ],
       "view/title": [
         { "command": "inbox.refresh", "when": "view == inbox.tasks", "group": "navigation" },
         { "command": "inbox.newTask", "when": "view == inbox.tasks", "group": "navigation" }

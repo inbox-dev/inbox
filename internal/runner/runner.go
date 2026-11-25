@@ -697,7 +697,11 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 	}
 	if compose {
 		baseTemplate := templates.ComposeForConfig(cfg)
-		if err := workspace.AtomicWrite(source, baseTemplate, 0644); err != nil {
+		next := append([]byte(nil), baseTemplate...)
+		if notice := composeAcceptedNotice(cfg, accepted, body); notice != "" {
+			next = append(next, []byte(notice)...)
+		}
+		if err := workspace.AtomicWrite(source, next, 0644); err != nil {
 			return err
 		}
 		_ = writeComposeFingerprint(s.paths.Root, composeTemplateFingerprint(baseTemplate))
@@ -705,6 +709,24 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 		return err
 	}
 	return nil
+}
+
+func composeAcceptedNotice(cfg settings.Config, accepted, body string) string {
+	if accepted == "" {
+		return ""
+	}
+	stamp := time.Now().Format("2006-01-02 15:04")
+	label := strings.TrimSpace(firstLine(body))
+	if chars := []rune(label); len(chars) > 36 {
+		label = string(chars[:36]) + "…"
+	}
+	if label == "" || label == "task" {
+		label = filepath.Base(accepted)
+	}
+	label = strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ", "\r", " ").Replace(label)
+	rel := filepath.ToSlash(filepath.Join("tasks", filepath.Base(accepted), "receipt.md"))
+	prefix := local(cfg.Language, "Accepted.", "已收下。")
+	return fmt.Sprintf("\n> %s %s [%s](%s)\n", stamp, prefix, label, rel)
 }
 
 var commentsRE = regexp.MustCompile(`(?s)<!--.*?-->`)
@@ -2648,6 +2670,9 @@ func isCleanupEligibleAttachment(root, source, original string) bool {
 		base := filepath.Base(cleanOrig)
 		return base != "new.md" && base != "compose.md" && !strings.HasPrefix(base, ".")
 	}
+	if dir == filepath.Join(cleanRoot, "inbox", ".attachments") || dir == filepath.Join(cleanRoot, "attach") {
+		return !strings.HasPrefix(filepath.Base(cleanOrig), ".")
+	}
 	for _, statusDir := range workspace.AllViewDirs() {
 		if dir == filepath.Join(cleanRoot, statusDir) {
 			return true
@@ -2687,19 +2712,54 @@ func copyAttachmentsWithCleanup(root, source, task, text string) (string, []stri
 		if strings.Contains(raw, "://") || filepath.IsAbs(raw) || strings.HasPrefix(raw, "#") {
 			return mark
 		}
-		rel, err := filepath.Rel(filepath.Dir(source), filepath.Join(filepath.Dir(source), raw))
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return mark
-		}
-		original := filepath.Join(filepath.Dir(source), raw)
-		info, err := os.Lstat(original)
-		if errors.Is(err, os.ErrNotExist) && root != "" && filepath.Base(raw) == raw {
-			// Also locate images dropped next to a status symlink (e.g. needs-you/image.png).
-			for _, statusDir := range workspace.AllViewDirs() {
-				candidate := filepath.Join(root, statusDir, raw)
-				if st, stErr := os.Lstat(candidate); stErr == nil && st.Mode().IsRegular() {
+		var original string
+		var info os.FileInfo
+		var err error
+		if root != "" {
+			cleanRoot := filepath.Clean(root)
+			cleanTask := filepath.Clean(task)
+			taskAttachDir := filepath.Join(cleanTask, "attachments")
+			for _, viewDir := range workspace.AllViewDirs() {
+				candidate := filepath.Clean(filepath.Join(cleanRoot, viewDir, raw))
+				if filepath.Dir(candidate) == taskAttachDir {
+					if st, stErr := os.Lstat(candidate); stErr == nil && st.Mode().IsRegular() {
+						return parts[1] + filepath.ToSlash(filepath.Join("attachments", filepath.Base(candidate))) + parts[3]
+					}
+				}
+			}
+			attachDir := filepath.Join(cleanRoot, "attach")
+			if candidate := filepath.Clean(filepath.Join(filepath.Dir(source), raw)); filepath.Dir(candidate) == attachDir {
+				if st, stErr := os.Lstat(candidate); stErr == nil {
 					original, info, err = candidate, st, nil
-					break
+				}
+			}
+			if original == "" {
+				for _, viewDir := range workspace.AllViewDirs() {
+					candidate := filepath.Clean(filepath.Join(cleanRoot, viewDir, raw))
+					if filepath.Dir(candidate) == attachDir {
+						if st, stErr := os.Lstat(candidate); stErr == nil {
+							original, info, err = candidate, st, nil
+							break
+						}
+					}
+				}
+			}
+		}
+		if original == "" {
+			rel, relErr := filepath.Rel(filepath.Dir(source), filepath.Join(filepath.Dir(source), raw))
+			if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return mark
+			}
+			original = filepath.Join(filepath.Dir(source), raw)
+			info, err = os.Lstat(original)
+			if errors.Is(err, os.ErrNotExist) && root != "" && filepath.Base(raw) == raw {
+				// Also locate images dropped next to a status symlink (e.g. needs-you/image.png).
+				for _, statusDir := range workspace.AllViewDirs() {
+					candidate := filepath.Join(root, statusDir, raw)
+					if st, stErr := os.Lstat(candidate); stErr == nil && st.Mode().IsRegular() {
+						original, info, err = candidate, st, nil
+						break
+					}
 				}
 			}
 		}

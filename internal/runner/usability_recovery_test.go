@@ -38,8 +38,8 @@ func TestComposeRestoredAfterEachSubmission(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(got) != string(templates.ComposeForConfig(cfg)) {
-			t.Fatalf("template not restored: %q", got)
+		if !strings.HasPrefix(string(got), string(templates.ComposeForConfig(cfg))) || !strings.Contains(string(got), body) || !strings.Contains(string(got), "receipt.md)") {
+			t.Fatalf("template or accepted notice not restored: %q", got)
 		}
 		if err := s.intakeSource(context.Background(), cfg, source, true); err != nil {
 			t.Fatal(err)

@@ -103,3 +103,41 @@ func TestPortableViewsConflictDoesNotBlockOtherTasks(t *testing.T) {
 		t.Fatalf("stale running/beta.md survived: %v", err)
 	}
 }
+
+func TestNumberedViewStyleAndCleanup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows navigation uses the editor tree")
+	}
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	receipt := filepath.Join(p.Task("pending-abc"), "receipt.md")
+	if err := AtomicWrite(receipt, []byte(Receipt("review", "en", "Done")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	meta := Meta{Title: "fix-login"}
+	if err := WriteMeta(p.Task("pending-abc"), meta); err != nil {
+		t.Fatal(err)
+	}
+	if err := SyncViews(p, "plain"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SyncViews(p, "numbered"); err != nil {
+		t.Fatal(err)
+	}
+	expected := filepath.Join(p.Root, "3-done", "fix-login.md")
+	if got := ViewTarget(p, "numbered", "pending-abc", "review", meta); got != expected {
+		t.Fatalf("ViewTarget = %q, want %q", got, expected)
+	}
+	for _, oldDir := range []string{"errors", "needs-you", "later", "running", "done"} {
+		if _, err := os.Lstat(filepath.Join(p.Root, oldDir)); !os.IsNotExist(err) {
+			t.Fatalf("inactive empty view dir %s should be cleaned up, err=%v", oldDir, err)
+		}
+	}
+	for _, newDir := range []string{"0-error", "0-needs-you", "1-later", "2-running", "3-done"} {
+		if info, err := os.Stat(filepath.Join(p.Root, newDir)); err != nil || !info.IsDir() {
+			t.Fatalf("numbered view dir %s missing: %v", newDir, err)
+		}
+	}
+}

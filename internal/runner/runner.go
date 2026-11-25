@@ -291,11 +291,18 @@ func (s *Service) stopAndDrain() {
 
 func Tick(ctx context.Context, p workspace.Paths) error { return instance(p).tick(ctx) }
 
+func (s *Service) currentViewStyle() string {
+	if cfg, err := settings.Load(s.paths); err == nil {
+		return cfg.ViewStyle
+	}
+	return ""
+}
+
 func (s *Service) tick(ctx context.Context) error {
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
 	defer func() {
-		if err := workspace.SyncViews(s.paths); err != nil {
+		if err := workspace.SyncViews(s.paths, s.currentViewStyle()); err != nil {
 			slog.Warn("navigation sync failed", "error", err)
 		}
 	}()
@@ -1529,6 +1536,9 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 		}
 		slog.Info("status change", "task", filepath.Base(task), "status", status)
 		if workspace.Status(string(current)) != status && (len(silent) == 0 || !silent[0]) {
+			if err := workspace.SyncViews(s.paths, cfg.ViewStyle); err != nil {
+				slog.Warn("navigation sync failed", "error", err)
+			}
 			notify(cfg, s.paths.Root, filepath.Base(task), status)
 		}
 		return nil
@@ -2265,7 +2275,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
 	defer func() {
-		if err := workspace.SyncViews(s.paths); err != nil {
+		if err := workspace.SyncViews(s.paths, s.currentViewStyle()); err != nil {
 			slog.Warn("navigation sync failed", "error", err)
 		}
 	}()
@@ -2507,6 +2517,9 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	meta.AgyStartRetry = nil
 	_ = workspace.WriteMeta(task, meta)
 	slog.Info("round accepted", "task", filepath.Base(task), "engine", engine, "status", status)
+	if err := workspace.SyncViews(s.paths, cfg.ViewStyle); err != nil {
+		slog.Warn("navigation sync failed", "error", err)
+	}
 	s.emit("receipt.published", filepath.Base(task), status, "", map[string]any{"engine": engine, "round": meta.Round})
 	notify(cfg, s.paths.Root, filepath.Base(task), status)
 	return true
@@ -2635,7 +2648,7 @@ func isCleanupEligibleAttachment(root, source, original string) bool {
 		base := filepath.Base(cleanOrig)
 		return base != "new.md" && base != "compose.md" && !strings.HasPrefix(base, ".")
 	}
-	for _, statusDir := range []string{"errors", "needs-you", "later", "running", "done"} {
+	for _, statusDir := range workspace.AllViewDirs() {
 		if dir == filepath.Join(cleanRoot, statusDir) {
 			return true
 		}
@@ -2682,7 +2695,7 @@ func copyAttachmentsWithCleanup(root, source, task, text string) (string, []stri
 		info, err := os.Lstat(original)
 		if errors.Is(err, os.ErrNotExist) && root != "" && filepath.Base(raw) == raw {
 			// Also locate images dropped next to a status symlink (e.g. needs-you/image.png).
-			for _, statusDir := range []string{"needs-you", "running", "done", "later", "errors"} {
+			for _, statusDir := range workspace.AllViewDirs() {
 				candidate := filepath.Join(root, statusDir, raw)
 				if st, stErr := os.Lstat(candidate); stErr == nil && st.Mode().IsRegular() {
 					original, info, err = candidate, st, nil

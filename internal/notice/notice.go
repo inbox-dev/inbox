@@ -90,48 +90,16 @@ var runNoticeCommand = func(ctx context.Context, name string, args, env []string
 	return cmd.Run()
 }
 
-func resolveNoticeTask(root, id, status string) (display, target string, fault bool) {
+func resolveNoticeTask(root, viewStyle, id, status string) (display, target string, fault bool) {
 	display = id
-	receipt := filepath.Join(root, "tasks", id, "receipt.md")
-	target = receipt
-	taskDir := filepath.Join(root, "tasks", id)
-	meta, err := workspace.ReadMeta(taskDir)
+	meta, err := workspace.ReadMeta(filepath.Join(root, "tasks", id))
 	if err == nil {
 		fault = meta.Fault != ""
 		if workspace.SafeID(meta.Title) {
 			display = meta.Title
 		}
 	}
-	var group string
-	switch status {
-	case "needs-you", "your-todo":
-		group = "needs-you"
-		if fault {
-			group = "errors"
-		}
-	case "review":
-		group = "done"
-	case "running":
-		group = "running"
-	case "later":
-		group = "later"
-	}
-	if group == "" {
-		return display, target, fault
-	}
-	realReceipt, err := filepath.EvalSymlinks(receipt)
-	if err != nil {
-		return display, target, fault
-	}
-	candidates := []string{filepath.Join(root, group, display+".md")}
-	if display != id {
-		candidates = append(candidates, filepath.Join(root, group, display+"-"+id+".md"))
-	}
-	for _, candidate := range candidates {
-		if resolved, err := filepath.EvalSymlinks(candidate); err == nil && resolved == realReceipt {
-			return display, candidate, fault
-		}
-	}
+	target = workspace.ViewTarget(workspace.New(root), viewStyle, id, status, meta)
 	return display, target, fault
 }
 
@@ -143,7 +111,7 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 	if !selected {
 		sound, selected = cfg.NotificationSound["default"]
 	}
-	display, target, fault := resolveNoticeTask(root, id, status)
+	display, target, fault := resolveNoticeTask(root, cfg.ViewStyle, id, status)
 	options := noticeOptions{
 		brand: "Inbox", display: display, sound: sound,
 		editor: cfg.Editor,

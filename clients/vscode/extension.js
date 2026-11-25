@@ -8,6 +8,8 @@ const { createPasteProvider } = require('./paste');
 const { label } = require('./labels');
 
 const STATUSES = ['needs-you', 'your-todo', 'running', 'review', 'later', 'closed'];
+const AUTO_EXPAND = new Set(['needs-you', 'your-todo', 'running', 'review']);
+const VIEW_DIRS = ['0-error', '0-needs-you', '1-later', '2-running', '3-done', 'errors', 'needs-you', 'later', 'running', 'done'];
 const ACTIONS = [
   { action: 'now', key: 'status.running' },
   { action: 'later', key: 'status.later' },
@@ -15,6 +17,24 @@ const ACTIONS = [
   { action: 'restore', key: 'status.needs-you' },
   { action: 'stop', key: 'stop' },
 ];
+
+function findViewPath(task) {
+  if (!task?.workspace?.root || !task?.receipt) return task?.receipt;
+  const names = [];
+  if (task.title) names.push(`${task.title}.md`, `${task.title}-${task.id}.md`);
+  if (task.id) names.push(`${task.id}.md`);
+  for (const dir of VIEW_DIRS) {
+    for (const name of names) {
+      const candidate = path.join(task.workspace.root, dir, name);
+      try {
+        if (fs.lstatSync(candidate).isSymbolicLink() && fs.realpathSync(candidate) === task.receipt) {
+          return candidate;
+        }
+      } catch { /* Ignore missing view links. */ }
+    }
+  }
+  return task.receipt;
+}
 
 function createTaskTree(vscode, store, language) {
   const changes = new vscode.EventEmitter();
@@ -24,9 +44,13 @@ function createTaskTree(vscode, store, language) {
     getTreeItem(item) { return item; },
     getChildren(parent) {
       if (!parent) return STATUSES.map(status => {
-        const item = new vscode.TreeItem(core.localize(language(), `status.${status}`), vscode.TreeItemCollapsibleState.Collapsed);
+        const count = store.tasks.filter(task => task.status === status).length;
+        const collapsible = AUTO_EXPAND.has(status) && count > 0
+          ? vscode.TreeItemCollapsibleState.Expanded
+          : vscode.TreeItemCollapsibleState.Collapsed;
+        const item = new vscode.TreeItem(core.localize(language(), `status.${status}`), collapsible);
         item.status = status;
-        item.description = String(store.tasks.filter(task => task.status === status).length);
+        item.description = String(count);
         return item;
       });
       return store.tasks.filter(task => task.status === parent.status).map(task => {
@@ -136,7 +160,7 @@ function activate(context, vscode = require('vscode'), options = {}) {
   })));
   register(vscode.commands.registerCommand('inbox.openReceipt', run(async item => {
     const task = taskFrom(item);
-    if (task) await openDocument(vscode.Uri.file(task.receipt), { viewColumn: vscode.ViewColumn.One, preview: false });
+    if (task) await openDocument(vscode.Uri.file(findViewPath(task)), { viewColumn: vscode.ViewColumn.One, preview: false });
   })));
   register(vscode.commands.registerCommand('inbox.openProgress', run(async item => {
     const task = taskFrom(item);
@@ -221,4 +245,4 @@ function activate(context, vscode = require('vscode'), options = {}) {
   return { store, tree, progress };
 }
 
-module.exports = { activate, createTaskTree, createProgressProvider, progressUri };
+module.exports = { activate, createTaskTree, createProgressProvider, progressUri, findViewPath };

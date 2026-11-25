@@ -236,6 +236,7 @@ function parseLink(href, sourcePath, store) {
     throw new CoreError('INVALID_LINK');
   }
   const source = /^file:/i.test(sourcePath || '') ? localFilePath(sourcePath) : sourcePath;
+  const physicalSource = source ? (real(source) || source) : source;
   let target;
   if (/^file:/i.test(value)) target = localFilePath(value);
   else {
@@ -246,8 +247,8 @@ function parseLink(href, sourcePath, store) {
     catch { throw new CoreError('INVALID_LINK'); }
     if (decoded.includes('\0')) throw new CoreError('INVALID_LINK');
     if (path.isAbsolute(decoded)) target = path.normalize(decoded);
-    else if (!source || !path.isAbsolute(source)) throw new CoreError('LINK_NEEDS_SOURCE');
-    else target = decoded ? path.resolve(path.dirname(source), decoded) : source;
+    else if (!physicalSource || !path.isAbsolute(physicalSource)) throw new CoreError('LINK_NEEDS_SOURCE');
+    else target = decoded ? path.resolve(path.dirname(physicalSource), decoded) : physicalSource;
   }
   const physical = real(target);
   if (!physical) throw new CoreError('FILE_NOT_FOUND', { path: target });

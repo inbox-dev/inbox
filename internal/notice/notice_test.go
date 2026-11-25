@@ -123,4 +123,20 @@ func TestSendUsesTaskTitleAndNamedViewTarget(t *testing.T) {
 	if !strings.Contains(joined, "-open\nvscode://file"+filepath.ToSlash(namedView)+"\n") {
 		t.Fatalf("notification did not open named view link: %q", joined)
 	}
+
+	// Verify numbered view style resolves 3-done/<title>.md.
+	p := workspace.New(root)
+	if err := workspace.SyncViews(p, "numbered"); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ViewStyle = "numbered"
+	gotArgs = nil
+	if err := Send(context.Background(), cfg, root, "pending-abc123", "review"); err != nil {
+		t.Fatal(err)
+	}
+	joined = strings.Join(gotArgs, "\n") + "\n"
+	numberedView := filepath.Join(root, "3-done", "fix-orders-api.md")
+	if !strings.Contains(joined, "-open\nvscode://file"+filepath.ToSlash(numberedView)+"\n") {
+		t.Fatalf("notification did not open numbered view link: %q", joined)
+	}
 }

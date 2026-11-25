@@ -26,6 +26,7 @@ type Config struct {
 	AutoClassify        bool                    `json:"auto_classify,omitempty"`
 	NativeConfigMode    string                  `json:"native_config_mode,omitempty"`
 	Editor              string                  `json:"editor,omitempty"`
+	ViewStyle           string                  `json:"view_style,omitempty"`
 	CodexSandbox        string                  `json:"codex_sandbox,omitempty"`
 	Projects            map[string]string       `json:"projects"`
 	Engines             map[string]Engine       `json:"engines"`
@@ -162,6 +163,9 @@ func Validate(c Config) error {
 	}
 	if strings.ContainsAny(c.Editor, "\r\n\x00") {
 		return fmt.Errorf("editor contains a control character")
+	}
+	if c.ViewStyle != "" && c.ViewStyle != "plain" && c.ViewStyle != "numbered" {
+		return fmt.Errorf("view_style must be plain or numbered")
 	}
 	if c.Engines == nil || c.Projects == nil {
 		return fmt.Errorf("engines and projects must be objects")

@@ -448,7 +448,7 @@ test('DocumentPasteEditProvider handles images, text/uri-list files, long text, 
   assert.equal(outsideEdits, undefined);
 });
 
-test('sidebar task tree renders localized status groups, task commands, and refreshes', t => {
+test('sidebar task tree renders localized status groups, task commands, and refreshes', async t => {
   const fx = createWorkspaceFixture(t);
   const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'zh-cn' });
   const context = { subscriptions: [] };
@@ -461,6 +461,9 @@ test('sidebar task tree renders localized status groups, task commands, and refr
   const needsYou = groups.find(item => item.status === 'needs-you');
   assert.equal(needsYou.label, '待处理');
   assert.equal(needsYou.description, '1');
+  assert.equal(needsYou.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
+  const later = groups.find(item => item.status === 'later');
+  assert.equal(later.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
 
   const tasks = tree.getChildren(needsYou);
   assert.equal(tasks.length, 1);
@@ -468,6 +471,16 @@ test('sidebar task tree renders localized status groups, task commands, and refr
   assert.equal(tasks[0].contextValue, 'inbox-task-needs-you');
   assert.equal(tasks[0].command.command, 'inbox.openReceipt');
   assert.equal(tasks[0].command.title, '打开回执');
+
+  // Opening a receipt prefers its named status view symlink and relative links still resolve.
+  const viewDir = path.join(fx.workspace, '0-needs-you');
+  fs.mkdirSync(viewDir, { recursive: true });
+  const viewLink = path.join(viewDir, 'Alpha Task.md');
+  fs.symlinkSync(path.relative(viewDir, fx.receiptA), viewLink);
+  await state.commands.get('inbox.openReceipt')(fx.receiptA);
+  assert.equal(state.shownDocs.at(-1).uri.fsPath, viewLink);
+  await openLinkBeside(vscode, { getTask: p => p === fx.receiptA ? { receipt: fx.receiptA } : undefined, workspaceFor: () => ({ root: fx.workspace }) }, { href: 'attachments/notes.md', source: viewLink });
+  assert.equal(state.shownDocs.at(-1).uri.fsPath, fx.notesA);
 
   const running = groups.find(item => item.status === 'running');
   assert.equal(running.description, '1');

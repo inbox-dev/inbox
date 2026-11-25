@@ -246,7 +246,16 @@ function parseLink(href, sourcePath, store) {
     try { decoded = decodeURIComponent(value).replace(/\\([() ])/g, '$1'); }
     catch { throw new CoreError('INVALID_LINK'); }
     if (decoded.includes('\0')) throw new CoreError('INVALID_LINK');
-    if (path.isAbsolute(decoded)) target = path.normalize(decoded);
+    if (path.isAbsolute(decoded)) {
+      target = path.normalize(decoded);
+      if (!real(target) && physicalSource && store) {
+        const workspace = store.workspaceFor(physicalSource);
+        if (workspace) {
+          const candidate = path.resolve(workspace.root, decoded.replace(/^\/+/, ''));
+          if (inside(candidate, workspace.root) && real(candidate)) target = candidate;
+        }
+      }
+    }
     else if (!physicalSource || !path.isAbsolute(physicalSource)) throw new CoreError('LINK_NEEDS_SOURCE');
     else target = decoded ? path.resolve(path.dirname(physicalSource), decoded) : physicalSource;
   }

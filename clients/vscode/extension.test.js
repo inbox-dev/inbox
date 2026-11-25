@@ -481,6 +481,8 @@ test('sidebar task tree renders localized status groups, task commands, and refr
   assert.equal(state.shownDocs.at(-1).uri.fsPath, viewLink);
   await openLinkBeside(vscode, { getTask: p => p === fx.receiptA ? { receipt: fx.receiptA } : undefined, workspaceFor: () => ({ root: fx.workspace }) }, { href: 'attachments/notes.md', source: viewLink });
   assert.equal(state.shownDocs.at(-1).uri.fsPath, fx.notesA);
+  await openLinkBeside(vscode, { getTask: p => p === fx.receiptA ? { receipt: fx.receiptA } : undefined, workspaceFor: () => ({ root: fx.workspace }) }, { href: '/tasks/alpha/attachments/notes.md', source: viewLink });
+  assert.equal(state.shownDocs.at(-1).uri.fsPath, fx.notesA);
 
   const running = groups.find(item => item.status === 'running');
   assert.equal(running.description, '1');

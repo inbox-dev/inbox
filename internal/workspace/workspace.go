@@ -207,8 +207,30 @@ func FileLink(path string, baseDir ...string) string {
 	return "[" + label + "](" + target + ")"
 }
 
-// ReceiptFileLink resolves relative links against the containing receipt.
+// ReceiptFileLink formats a Markdown link for a task-internal file shown in a
+// receipt. When receiptDir lives under <workspace>/tasks/<id>, it emits a
+// workspace-root-relative path (/tasks/<id>/...) so links resolve identically
+// whether the receipt is opened at tasks/<id>/receipt.md or through a
+// top-level status view symlink (such as 0-needs-you/<title>.md). Otherwise it
+// falls back to a path relative to receiptDir.
 func ReceiptFileLink(path, receiptDir string) string {
+	absPath, err := filepath.Abs(path)
+	if err == nil {
+		path = absPath
+	}
+	absDir, err := filepath.Abs(receiptDir)
+	if err == nil {
+		receiptDir = absDir
+	}
+	if filepath.Base(filepath.Dir(receiptDir)) == "tasks" {
+		root := filepath.Dir(filepath.Dir(receiptDir))
+		if rel, err := filepath.Rel(root, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			target := "/" + (&url.URL{Path: filepath.ToSlash(rel)}).String()
+			target = strings.ReplaceAll(strings.ReplaceAll(target, "(", "%28"), ")", "%29")
+			label := strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ").Replace(filepath.Base(path))
+			return "[" + label + "](" + target + ")"
+		}
+	}
 	return FileLink(path, receiptDir)
 }
 

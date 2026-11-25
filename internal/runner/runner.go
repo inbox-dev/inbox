@@ -337,6 +337,7 @@ func (s *Service) tickLocked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.reconcileStaleViewFiles(cfg, tasks)
 	for _, task := range tasks {
 		if err := s.nameTask(ctx, cfg, task); err != nil {
 			slog.Warn("background naming deferred", "task", task.ID, "error", err)

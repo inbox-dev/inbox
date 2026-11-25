@@ -105,20 +105,26 @@ func run(args []string, in io.Reader, out, errOut io.Writer) error {
 		defer cancel()
 		slog.SetDefault(slog.New(slog.NewJSONHandler(errOut, nil)))
 		var broker *api.Broker
+		var onLocked func() func()
 		if !*once {
 			broker = api.NewBroker()
-			srv, apiErr := api.Start(p, broker)
-			if apiErr != nil {
-				slog.Warn("client api server failed to start; continuing in pure-file mode", "error", apiErr)
-			} else {
-				defer func() {
+			// Start and tear down the local Client Interface server strictly
+			// inside watcher.lock ownership so a hot-reloading watcher never
+			// clobbers the incoming daemon's api.sock / api.json.
+			onLocked = func() func() {
+				srv, apiErr := api.Start(p, broker)
+				if apiErr != nil {
+					slog.Warn("client api server failed to start; continuing in pure-file mode", "error", apiErr)
+					return nil
+				}
+				return func() {
 					stopCtx, stopCancel := context.WithTimeout(context.Background(), 3*time.Second)
 					defer stopCancel()
 					_ = srv.Close(stopCtx)
-				}()
+				}
 			}
 		}
-		return runner.RunWithOptions(ctx, p, runner.RunOptions{Once: *once, Events: broker})
+		return runner.RunWithOptions(ctx, p, runner.RunOptions{Once: *once, Events: broker, OnLocked: onLocked})
 	case "api":
 		return apiCommand(p, args[1:], in, out)
 	case "list":

@@ -839,7 +839,7 @@ func TestNativeEngineStreamShapes(t *testing.T) {
 			w.Close()
 			defer r.Close()
 			var state eventState
-			(&Service{}).drain(task, tc.name, r, &state)
+			(&Service{}).drain(task, tc.name, r, &state, 0)
 			if state.session != tc.session || state.final != tc.final || (state.failed != "") != tc.failed {
 				t.Fatalf("unexpected state: session=%q final=%q failed=%q", state.session, state.final, state.failed)
 			}

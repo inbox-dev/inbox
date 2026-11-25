@@ -5,7 +5,6 @@ package runner
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"time"
 
 	"github.com/inbox-dev/inbox/internal/executor"
@@ -41,16 +40,11 @@ func (s *Service) recordWordUse(settings.Config, string, string, string)        
 func boxWordInstruction(settings.Config, string, string) string                 { return "" }
 func boxWordStaticRule(settings.Config, string) string                          { return "" }
 func (s *Service) withWordCues(_ settings.Config, _ string, text []byte) []byte { return text }
-func tailBoxStream(string, *os.File, <-chan struct{}) error                     { return nil }
-func watchAgyProgress(context.Context, string, *eventState)                     {}
+func watchAgyProgress(context.Context, string, string, *eventState, bool)       {}
 func truncateRunes(text string, _ int) string                                   { return text }
 func (s *Service) finishCompatibilityAgy(settings.Config, string, string, string, workspace.Meta, *eventState, error) bool {
 	return false
 }
-func (s *Service) adoptProcess(context.Context, settings.Config, workspace.Task, workspace.Meta) error {
-	return nil
-}
-func persistedEventState(string, workspace.Meta) *eventState                 { return nil }
 func compatibilityEvent(string, []byte) (string, map[string]json.RawMessage) { return "", nil }
 func (state *eventState) observeExecution(string, string, map[string]json.RawMessage) (bool, bool) {
 	return false, false

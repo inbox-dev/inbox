@@ -25,6 +25,11 @@ func TestServicePlans(t *testing.T) {
 		if strings.Contains(p.Body, "python") || !strings.Contains(p.Body, "inbox") {
 			t.Fatal("legacy dependency or missing inbox command")
 		}
+		if goos == "darwin" {
+			if !strings.Contains(p.Body, "<key>AbandonProcessGroup</key><true/>") || !strings.Contains(p.Body, "<key>ExitTimeOut</key><integer>15</integer>") {
+				t.Fatalf("darwin plist missing seamless reload keys: %s", p.Body)
+			}
+		}
 	}
 	if _, e := Build("darwin", "/work\nInjected", "/home", "/bin/app", 501); e == nil {
 		t.Fatal("accepted newline")

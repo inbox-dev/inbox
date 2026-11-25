@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -43,8 +44,9 @@ type EventSink interface {
 }
 
 type RunOptions struct {
-	Once   bool
-	Events EventSink
+	Once     bool
+	Events   EventSink
+	OnLocked func() func()
 }
 
 // Service owns only the commands it starts. A workspace lock prevents two
@@ -75,6 +77,39 @@ type process struct {
 	interrupted bool
 	state       *eventState
 	adopted     bool
+	detachOnce  sync.Once
+	detachCh    chan struct{}
+	done        chan struct{}
+}
+
+func (p *process) detach() {
+	if p == nil || p.detachCh == nil {
+		return
+	}
+	p.detachOnce.Do(func() { close(p.detachCh) })
+}
+
+func serviceStopRequested(root string) bool {
+	_, err := os.Stat(filepath.Join(root, ".state", "service-stop"))
+	return err == nil
+}
+
+func acquireWatcherLock(ctx context.Context, path string, wait time.Duration) (*lock.Lock, error) {
+	deadline := time.Now().Add(wait)
+	for {
+		guard, err := lock.Acquire(path)
+		if err == nil {
+			return guard, nil
+		}
+		if wait <= 0 || !time.Now().Before(deadline) {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 var executors = builtin.NewRegistry()
@@ -116,11 +151,23 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	guard, err := lock.Acquire(filepath.Join(p.Root, ".state", "watcher.lock"))
+	lockWait := time.Duration(0)
+	if !once {
+		lockWait = 5 * time.Second
+	}
+	guard, err := acquireWatcherLock(ctx, filepath.Join(p.Root, ".state", "watcher.lock"), lockWait)
 	if err != nil {
 		return fmt.Errorf("workspace already has a watcher: %w", err)
 	}
 	defer guard.Close()
+	if opts.OnLocked != nil {
+		if cleanup := opts.OnLocked(); cleanup != nil {
+			defer cleanup()
+		}
+	}
+	if err := os.Remove(filepath.Join(p.Root, ".state", "reload-handoff")); err == nil {
+		slog.Info("watcher started after hot handoff", "workspace", p.Root)
+	}
 	if err := recoverBoxCreatingAttachments(p.Root); err != nil {
 		return fmt.Errorf("recover staged attachments: %w", err)
 	}
@@ -128,12 +175,19 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 	s.events = opts.Events
 	ctx, cancel := context.WithCancel(ctx)
 	var receiverDone chan struct{}
+	shutdown := func() {
+		if !once && runtime.GOOS != "windows" && !serviceStopRequested(p.Root) {
+			s.detachAndDrain()
+			return
+		}
+		s.stopAndDrain()
+	}
 	defer func() {
 		cancel()
 		if receiverDone != nil {
 			<-receiverDone
 		}
-		s.stopAndDrain()
+		shutdown()
 	}()
 	if boxBuild && !once {
 		receiverDone = make(chan struct{})
@@ -186,7 +240,6 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 		}
 		select {
 		case <-ctx.Done():
-			s.stopAndDrain()
 			return nil
 		case <-time.After(delay):
 		case <-s.wake:
@@ -200,6 +253,33 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 			slog.Error("tick failed", "error", err)
 		}
 	}
+}
+
+func (s *Service) detachAndDrain() {
+	// Wait for any in-flight tick/finish critical section so metadata and
+	// receipts are never torn across a hot reload, then detach live executors
+	// without signaling or modifying their running state.
+	s.ioMu.Lock()
+	s.mu.Lock()
+	jobs := make([]*process, 0, len(s.active))
+	for _, job := range s.active {
+		job.detach()
+		jobs = append(jobs, job)
+	}
+	s.mu.Unlock()
+	s.ioMu.Unlock()
+	for _, job := range jobs {
+		if job.done != nil {
+			<-job.done
+		}
+	}
+	deadline := time.Now().Add(2500 * time.Millisecond)
+	for classificationsPending(s.paths.Root) > 0 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	s.ioMu.Lock()
+	s.ioMu.Unlock()
+	slog.Info("watcher detached for reload", "detached_jobs", len(jobs))
 }
 
 func (s *Service) stopAndDrain() {
@@ -890,7 +970,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 	active := s.active[t.ID]
 	s.mu.Unlock()
 	if active == nil && meta.PID != 0 && (t.Status == "running" || meta.HandedBack) {
-		if cfg.BoxMode() && meta.ProcessIdentity != "" {
+		if meta.ProcessIdentity != "" {
 			return s.adoptProcess(ctx, cfg, t, meta)
 		}
 		meta.PID = 0
@@ -1632,6 +1712,8 @@ func (s *Service) fail(task string, cfg settings.Config, reason string) error {
 	meta.Fault = reason
 	meta.PID = 0
 	meta.ProcessIdentity = ""
+	resetTailState(task)
+	_ = os.Remove(filepath.Join(task, ".run", "stdin.txt"))
 	meta.AgyStartRetry = nil
 	_ = workspace.WriteMeta(task, meta)
 	return s.setStatus(task, cfg, "needs-you", local(cfg.Language, "Round failed: ", "本轮失败：")+reason)
@@ -1824,7 +1906,9 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 			}
 		}
 	}
-	stream, err := os.OpenFile(filepath.Join(runDir, "stream.jsonl"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	resetTailState(task)
+	streamPath := filepath.Join(runDir, "stream.jsonl")
+	stream, err := os.OpenFile(streamPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
@@ -1852,33 +1936,63 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	if len(launch.Env) > 0 {
 		cmd.Env = append(os.Environ(), launch.Env...)
 	}
+	var stdinFile *os.File
 	if launch.Stdin != "" {
-		cmd.Stdin = strings.NewReader(launch.Stdin)
+		// Pass a real file descriptor rather than an in-process pipe so a hot
+		// reload immediately after launch cannot truncate the child's stdin.
+		stdinPath := filepath.Join(runDir, "stdin.txt")
+		if err := workspace.AtomicWrite(stdinPath, []byte(launch.Stdin), 0600); err != nil {
+			cancel()
+			read.Close()
+			write.Close()
+			stream.Close()
+			stderr.Close()
+			return err
+		}
+		stdinFile, err = os.Open(stdinPath)
+		if err != nil {
+			cancel()
+			read.Close()
+			write.Close()
+			stream.Close()
+			stderr.Close()
+			return err
+		}
+		cmd.Stdin = stdinFile
 	}
-	if cfg.BoxMode() {
-		// The executor owns a file descriptor to the durable stream. A watcher
-		// crash must not break its stdout and terminate an otherwise live run.
-		cmd.Stdout = stream
-	} else {
-		cmd.Stdout = io.MultiWriter(stream, write)
-	}
+	// The executor always owns a file descriptor to the durable stream so a
+	// watcher hot reload or crash never triggers SIGPIPE in a live child.
+	cmd.Stdout = stream
 	cmd.Stderr = stderr
 	// A child inherits only the user environment; credentials remain with its native login.
 	if err := cmd.Start(); err != nil {
 		cancel()
+		if stdinFile != nil {
+			_ = stdinFile.Close()
+		}
 		read.Close()
 		write.Close()
 		stream.Close()
 		stderr.Close()
 		return fmt.Errorf("start %s: %w", selection, err)
 	}
+	if stdinFile != nil {
+		_ = stdinFile.Close()
+	}
 	quotaCtx, cancelQuota := context.WithCancel(context.Background())
-	job := &process{cmd: cmd, cancel: func() {
-		cancelQuota()
-		stopCommand(cmd)
-		time.AfterFunc(1250*time.Millisecond, func() { _ = read.Close() })
-		time.AfterFunc(1500*time.Millisecond, cancel)
-	}}
+	watchCtx, cancelWatch := context.WithCancel(context.Background())
+	job := &process{
+		cmd:      cmd,
+		detachCh: make(chan struct{}),
+		done:     make(chan struct{}),
+		cancel: func() {
+			cancelQuota()
+			cancelWatch()
+			stopCommand(cmd)
+			time.AfterFunc(1250*time.Millisecond, func() { _ = read.Close() })
+			time.AfterFunc(1500*time.Millisecond, cancel)
+		},
+	}
 	s.mu.Lock()
 	s.active[id] = job
 	s.mu.Unlock()
@@ -1927,6 +2041,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		_ = stream.Close()
 		_ = stderr.Close()
 		cancel()
+		close(job.done)
 		s.mu.Lock()
 		delete(s.active, id)
 		s.mu.Unlock()
@@ -1948,6 +2063,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		_ = stream.Close()
 		_ = stderr.Close()
 		cancel()
+		close(job.done)
 		s.mu.Lock()
 		delete(s.active, id)
 		s.mu.Unlock()
@@ -1959,7 +2075,11 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	} else {
 		cancelQuota()
 	}
-	state := &eventState{session: meta.SessionID, roundID: meta.RoundID, answer: answer, resume: resume}
+	roundID := meta.RoundID
+	if roundID == "" {
+		roundID = meta.Started
+	}
+	state := &eventState{session: meta.SessionID, roundID: roundID, answer: answer, resume: resume}
 	if resume {
 		state.expectedSession = meta.SessionID
 	}
@@ -1967,35 +2087,50 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	var cliWatchDone chan struct{}
 	if cfg.BoxMode() && selection == "agy" {
 		cliWatchDone = make(chan struct{})
-		go func() { defer close(cliWatchDone); watchAgyProgress(ctx, task, state) }()
+		go func() { defer close(cliWatchDone); watchAgyProgress(watchCtx, task, roundID, state, false) }()
 	}
 	drained := make(chan struct{})
-	go func() { defer close(drained); s.drain(task, selection, read, state, cfg); _ = read.Close() }()
-	var exited chan struct{}
-	var tailErr chan error
-	if cfg.BoxMode() {
-		exited = make(chan struct{})
-		tailErr = make(chan error, 1)
-		go func() { tailErr <- tailBoxStream(filepath.Join(runDir, "stream.jsonl"), write, exited) }()
-	}
+	go func() { defer close(drained); s.drain(task, selection, read, state, 0, cfg); _ = read.Close() }()
+	exited := make(chan struct{})
+	tailErr := make(chan error, 1)
+	go func() { tailErr <- tailStreamFile(streamPath, write, exited, job.detachCh) }()
+	waitDone := make(chan error, 1)
+	go func() { waitDone <- cmd.Wait() }()
 	go func() {
-		waitErr := cmd.Wait()
-		if cfg.BoxMode() {
+		defer close(job.done)
+		select {
+		case waitErr := <-waitDone:
 			close(exited)
 			if err := <-tailErr; err != nil {
 				waitErr = errors.Join(waitErr, fmt.Errorf("read durable stream: %w", err))
 			}
-		} else {
-			_ = write.Close()
+			<-drained
+			_ = stream.Close()
+			_ = stderr.Close()
+			cancelQuota()
+			cancelWatch()
+			cancel()
+			if cliWatchDone != nil {
+				<-cliWatchDone
+			}
+			s.finish(parent, cfg, task, selection, state, waitErr, job)
+		case <-job.detachCh:
+			cancelQuota()
+			cancelWatch()
+			<-tailErr
+			<-drained
+			_ = stream.Close()
+			_ = stderr.Close()
+			if cliWatchDone != nil {
+				<-cliWatchDone
+			}
+			s.mu.Lock()
+			if s.active[id] == job {
+				delete(s.active, id)
+			}
+			s.mu.Unlock()
+			slog.Info("process detached for reload", "task", id, "pid", cmd.Process.Pid, "adopted", false)
 		}
-		<-drained
-		_ = stream.Close()
-		_ = stderr.Close()
-		cancel()
-		if cliWatchDone != nil {
-			<-cliWatchDone
-		}
-		s.finish(parent, cfg, task, selection, state, waitErr, job)
 	}()
 	return nil
 }
@@ -2059,13 +2194,12 @@ func (s *Service) buildPrompt(task string, request []byte, answer string, resume
 	}
 	return b.String()
 }
-func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, configs ...settings.Config) {
+func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, replayUntil int64, configs ...settings.Config) {
 	cfg := settings.Defaults()
 	if len(configs) > 0 {
 		cfg = configs[0]
 	}
-	scanner := bufio.NewScanner(pipe)
-	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
+	reader := bufio.NewReaderSize(pipe, 64*1024)
 	var progress *os.File
 	if !cfg.BoxMode() {
 		progress, _ = os.OpenFile(filepath.Join(task, ".run", "progress.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
@@ -2076,47 +2210,83 @@ func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, c
 	}
 	adapter, ok := executors.Get(engine)
 	if !ok {
+		state.mu.Lock()
 		state.failed = "unsupported executor " + engine
+		state.mu.Unlock()
 		return
 	}
 	turn := executor.TurnState{SessionID: state.session, Language: cfg.Language}
-	for scanner.Scan() {
-		turn.ProgressLines = turn.ProgressLines[:0]
-		if err := adapter.ParseStreamLine(scanner.Bytes(), &turn); err != nil {
-			continue
+	var offset int64
+	lastPersisted := replayUntil
+	persistOffset := func() {
+		if offset > lastPersisted {
+			curr := offset
+			updateTailState(task, state.roundID, func(ts *tailState) {
+				if curr > ts.StreamOffset {
+					ts.StreamOffset = curr
+				}
+			})
+			lastPersisted = curr
 		}
-		state.mu.Lock()
-		state.updateTurn(turn)
-		var event map[string]json.RawMessage
-		var kind string
-		confirmed, executionStarted := false, false
-		if cfg.BoxMode() {
-			kind, event = compatibilityEvent(engine, scanner.Bytes())
-			confirmed, executionStarted = state.observeExecution(engine, kind, event)
-		}
-		state.mu.Unlock()
-		if confirmed {
-			s.persistExecutionConfirmation(task, engine, state, cfg, executionStarted)
-		}
-		if cfg.BoxMode() {
-			entries, chat := boxProgressEvent(engine, kind, event, boxProgress)
-			if err := writeBoxProgress(task, entries); err != nil {
-				slog.Warn("progress update failed", "task", filepath.Base(task), "error", err)
-			}
-			for _, message := range chat {
-				if err := appendChat(task, "assistant", message); err != nil {
-					slog.Warn("chat update failed", "task", filepath.Base(task), "error", err)
+	}
+	defer persistOffset()
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		if len(line) > 0 {
+			if readErr == nil || line[len(line)-1] == '\n' {
+				offset += int64(len(line))
+				replaying := offset <= replayUntil
+				trimmed := bytes.TrimRight(line, "\r\n")
+				turn.ProgressLines = turn.ProgressLines[:0]
+				if err := adapter.ParseStreamLine(trimmed, &turn); err == nil {
+					state.mu.Lock()
+					state.updateTurn(turn)
+					var event map[string]json.RawMessage
+					var kind string
+					confirmed, executionStarted := false, false
+					if cfg.BoxMode() {
+						kind, event = compatibilityEvent(engine, trimmed)
+						confirmed, executionStarted = state.observeExecution(engine, kind, event)
+					}
+					state.mu.Unlock()
+					if cfg.BoxMode() {
+						entries, chat := boxProgressEvent(engine, kind, event, boxProgress)
+						if !replaying {
+							if confirmed {
+								s.persistExecutionConfirmation(task, engine, state, cfg, executionStarted)
+							}
+							if err := writeBoxProgress(task, entries); err != nil {
+								slog.Warn("progress update failed", "task", filepath.Base(task), "error", err)
+							}
+							for _, message := range chat {
+								if err := appendChat(task, "assistant", message); err != nil {
+									slog.Warn("chat update failed", "task", filepath.Base(task), "error", err)
+								}
+							}
+							if len(entries) > 0 || len(chat) > 0 || confirmed {
+								persistOffset()
+							}
+						}
+					} else if !replaying {
+						if progress != nil && len(turn.ProgressLines) > 0 {
+							for _, summary := range turn.ProgressLines {
+								_, _ = fmt.Fprintf(progress, "%s %s\n", time.Now().Format(time.RFC3339), summary)
+							}
+							persistOffset()
+						}
+					}
 				}
 			}
 		}
-		if progress != nil {
-			for _, summary := range turn.ProgressLines {
-				_, _ = fmt.Fprintf(progress, "%s %s\n", time.Now().Format(time.RFC3339), summary)
-			}
+		if readErr == io.EOF {
+			return
 		}
-	}
-	if err := scanner.Err(); err != nil {
-		state.failed = "stream read: " + err.Error()
+		if readErr != nil {
+			state.mu.Lock()
+			state.failed = "stream read: " + readErr.Error()
+			state.mu.Unlock()
+			return
+		}
 	}
 }
 
@@ -2236,6 +2406,7 @@ func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) err
 		job.state.mu.Lock()
 		job.state.session, job.state.completed, job.state.failed = fresh.session, fresh.completed, fresh.failed
 		job.state.usage, job.state.final = fresh.usage, fresh.final
+		job.state.agyRawStatus, job.state.agyTurnComplete, job.state.agyDenied = fresh.agyRawStatus, fresh.agyTurnComplete, fresh.agyDenied
 		job.state.executionSession, job.state.executionStartedAt, job.state.executionStartEvent = fresh.executionSession, fresh.executionStartedAt, fresh.executionStartEvent
 		job.state.mu.Unlock()
 		s.persistExecutionConfirmationLocked(t.Path, t.Meta.Engine, job.state, cfg, fresh.executionStartedAt != "")
@@ -2334,6 +2505,8 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	}
 	meta.PID = 0
 	meta.ProcessIdentity = ""
+	resetTailState(task)
+	_ = os.Remove(filepath.Join(task, ".run", "stdin.txt"))
 	if state.session != "" && meta.Engine == engine {
 		meta.SessionID = state.session
 	}

@@ -44,7 +44,7 @@ func Build(goos, root, home, exe string, uid int) (Plan, error) {
 		for _, a := range args {
 			body += "<string>" + xmlEscape(a) + "</string>"
 		}
-		body += `</array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>StandardOutPath</key><string>` + xmlEscape(filepath.Join(root, ".state", "service.log")) + `</string><key>StandardErrorPath</key><string>` + xmlEscape(filepath.Join(root, ".state", "service.err")) + `</string><key>EnvironmentVariables</key><dict><key>PATH</key><string>` + xmlEscape(os.Getenv("PATH")) + `</string></dict></dict></plist>`
+		body += `</array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>AbandonProcessGroup</key><true/><key>ExitTimeOut</key><integer>15</integer><key>StandardOutPath</key><string>` + xmlEscape(filepath.Join(root, ".state", "service.log")) + `</string><key>StandardErrorPath</key><string>` + xmlEscape(filepath.Join(root, ".state", "service.err")) + `</string><key>EnvironmentVariables</key><dict><key>PATH</key><string>` + xmlEscape(os.Getenv("PATH")) + `</string></dict></dict></plist>`
 		path := filepath.Join(home, "Library", "LaunchAgents", "local.inbox.plist")
 		domain := "gui/" + strconv.Itoa(uid)
 		return Plan{path, body, []Command{{"launchctl", []string{"bootstrap", domain, path}}}, []Command{{"launchctl", []string{"bootout", domain, path}}}}, nil

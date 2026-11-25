@@ -841,10 +841,10 @@ func TestNativeEngineStreamShapes(t *testing.T) {
 			var state eventState
 			(&Service{}).drain(task, tc.name, r, &state)
 			if state.session != tc.session || state.final != tc.final || (state.failed != "") != tc.failed {
-				t.Fatal(state)
+				t.Fatalf("unexpected state: session=%q final=%q failed=%q", state.session, state.final, state.failed)
 			}
 			if !tc.failed && (!state.completed || len(state.usage) == 0) {
-				t.Fatal("missing completion/usage", state)
+				t.Fatalf("missing completion/usage: completed=%t usage=%s", state.completed, state.usage)
 			}
 		})
 	}

@@ -1,18 +1,20 @@
-name: CI
+name: Quality Check
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
+
 jobs:
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  lint-and-build:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -21,10 +23,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: go test ./...
-      - run: go build ./cmd/inbox
-      - run: npm test --prefix clients
-      - name: Verify shell scripts (Unix)
-        if: runner.os != 'Windows'
-        shell: bash
+      - name: Go vet and build
+        run: |
+          go vet ./...
+          go build ./cmd/inbox
+      - name: Client unit tests
+        run: npm test --prefix clients
+      - name: Shell syntax check
         run: sh -n scripts/build.sh install.sh

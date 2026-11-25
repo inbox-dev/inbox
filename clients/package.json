@@ -1,0 +1,16 @@
+{
+  "devDependencies": {
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2"
+  },
+  "name": "inbox-clients",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Inbox Client Interface v1 SDK with thin VS Code and Obsidian adapters",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test",
+    "package:vscode": "npm run build && cd vscode && vsce package --no-dependencies",
+    "package:obsidian": "npm run build && node package-obsidian.js"
+  }
+}

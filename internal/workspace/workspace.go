@@ -1,0 +1,363 @@
+// Package workspace owns the portable on-disk format. Receipts are the state source.
+package workspace
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+type Paths struct{ Root string }
+
+func New(root string) Paths           { return Paths{Root: filepath.Clean(root)} }
+func (p Paths) Task(id string) string { return filepath.Join(p.Root, "tasks", id) }
+func (p Paths) Config() string        { return filepath.Join(p.Root, "settings", "config.json") }
+func (p Paths) Ensure() error {
+	for _, dir := range []string{"inbox", "tasks", "library/artifacts", "library/goals", "settings/skills", "settings/schedules", ".state"} {
+		if err := os.MkdirAll(filepath.Join(p.Root, filepath.FromSlash(dir)), 0700); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AtomicWrite replaces a complete file. It never deletes the previous version first.
+func AtomicWrite(path string, data []byte, mode os.FileMode) (err error) {
+	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".write-*")
+	if err != nil {
+		return err
+	}
+	defer func() { f.Close(); os.Remove(f.Name()) }()
+	if err = f.Chmod(mode); err != nil {
+		return err
+	}
+	if _, err = f.Write(data); err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
+// ReadDocument accepts the flat scalar frontmatter used in task templates.
+// Malformed/unclosed frontmatter stays in the body so user text is never discarded.
+func ReadDocument(text string) (map[string]string, string) {
+	fields := map[string]string{}
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	if !strings.HasPrefix(text, "---\n") {
+		return fields, text
+	}
+	end := strings.Index(text[4:], "\n---\n")
+	if end < 0 {
+		return fields, text
+	}
+	head := text[4 : 4+end]
+	for _, line := range strings.Split(head, "\n") {
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || strings.ContainsAny(key, " \t{}[]") {
+			return map[string]string{}, text
+		}
+		value = strings.TrimSpace(value)
+		if strings.HasPrefix(value, `"`) {
+			var decoded string
+			if json.Unmarshal([]byte(value), &decoded) == nil {
+				value = decoded
+			}
+		} else if strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'") {
+			value = strings.ReplaceAll(value[1:len(value)-1], "''", "'")
+		}
+		fields[strings.TrimSpace(key)] = value
+	}
+	return fields, text[4+end+5:]
+}
+
+func Document(fields map[string]string, body string) string {
+	keys := make([]string, 0, len(fields))
+	for key := range fields {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var out strings.Builder
+	out.WriteString("---\n")
+	for _, key := range keys {
+		value, _ := json.Marshal(fields[key])
+		fmt.Fprintf(&out, "%s: %s\n", key, value)
+	}
+	out.WriteString("---\n")
+	out.WriteString(body)
+	return out.String()
+}
+
+var idPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+func SafeID(id string) bool { return len(id) <= 120 && idPattern.MatchString(id) && !windowsDevice(id) }
+func windowsDevice(id string) bool {
+	for _, name := range []string{"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"} {
+		if id == name {
+			return true
+		}
+	}
+	return false
+}
+func NewID(title string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(title) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			dash = false
+		} else {
+			dash = true
+		}
+		if b.Len() >= 55 {
+			break
+		}
+	}
+	id := strings.Trim(b.String(), "-")
+	if id == "" || windowsDevice(id) {
+		id = "task"
+	}
+	return id
+}
+
+var comments = regexp.MustCompile(`(?s)<!--.*?-->`)
+
+func SplitAnswer(text string) (head, answer string) {
+	scan := bufio.NewScanner(strings.NewReader(text))
+	offset := 0
+	fenced := false
+	for scan.Scan() {
+		line := scan.Text()
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			fenced = !fenced
+		}
+		if !fenced && (trimmed == "## 你的答复" || trimmed == "## Your reply" || trimmed == "## Your Reply") {
+			start := offset + len(line)
+			if start < len(text) && text[start] == '\n' {
+				start++
+			}
+			answer = strings.TrimSpace(comments.ReplaceAllString(text[start:], ""))
+			answer = strings.TrimSpace(strings.ReplaceAll(answer, "&nbsp;", ""))
+			return text[:offset], answer
+		}
+		offset += len(line) + 1
+	}
+	return text, ""
+}
+
+func Status(text string) string { f, _ := ReadDocument(text); return f["status"] }
+func Receipt(status, language, conclusion string) string {
+	first, last := "结论", "你的答复"
+	if language == "en" {
+		first, last = "Conclusion", "Your reply"
+	}
+	body := fmt.Sprintf("## %s\n\n%s\n\n## %s\n", first, conclusion, last)
+	return Document(map[string]string{"status": status, "updated": time.Now().Format(time.RFC3339)}, body)
+}
+
+// FileLink formats a local Markdown link. A base directory produces a relative
+// link for files inside that directory; other files use a file URI.
+func FileLink(path string, baseDir ...string) string {
+	abs, err := filepath.Abs(path)
+	if err == nil {
+		path = abs
+	}
+	target := ""
+	if len(baseDir) > 0 {
+		if rel, err := filepath.Rel(baseDir[0], path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			target = filepath.ToSlash(rel)
+		}
+	}
+	if target == "" {
+		uriPath := filepath.ToSlash(path)
+		if !strings.HasPrefix(uriPath, "/") {
+			uriPath = "/" + uriPath
+		}
+		target = (&url.URL{Scheme: "file", Path: uriPath}).String()
+	} else {
+		target = (&url.URL{Path: target}).String()
+	}
+	target = strings.ReplaceAll(strings.ReplaceAll(target, "(", "%28"), ")", "%29")
+	label := strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ").Replace(filepath.Base(abs))
+	return "[" + label + "](" + target + ")"
+}
+
+// ReceiptFileLink resolves relative links against the containing receipt.
+func ReceiptFileLink(path, receiptDir string, _ ...bool) string {
+	return FileLink(path, receiptDir)
+}
+
+type Meta struct {
+	Title               string          `json:"title,omitempty"`
+	Naming              *PendingNaming  `json:"naming,omitempty"`
+	HandedBack          bool            `json:"handed_back,omitempty"`
+	HandoffStatus       string          `json:"handoff_status,omitempty"`
+	RoundID             string          `json:"round_id,omitempty"`
+	RoundStarted        string          `json:"round_started,omitempty"`
+	Runs                []ExecutionRun  `json:"runs,omitempty"`
+	ExecutionSessionID  string          `json:"execution_session_id,omitempty"`
+	ExecutionStartedAt  string          `json:"execution_started_at,omitempty"`
+	ExecutionStartEvent string          `json:"execution_start_event,omitempty"`
+	ProcessIdentity     string          `json:"process_identity,omitempty"`
+	ReceiptMode         string          `json:"receipt_mode,omitempty"`
+	ReceiptEngine       string          `json:"receipt_engine,omitempty"`
+	ReceiptModel        string          `json:"receipt_model,omitempty"`
+	ReceiptEffort       string          `json:"receipt_effort,omitempty"`
+	Quota               json.RawMessage `json:"quota,omitempty"`
+	QuotaAt             string          `json:"quota_at,omitempty"`
+	Engine              string          `json:"engine,omitempty"`
+	Model               string          `json:"model,omitempty"`
+	ActiveModel         string          `json:"active_model,omitempty"`
+	ActiveEffort        string          `json:"active_effort,omitempty"`
+	ServiceTier         string          `json:"service_tier,omitempty"`
+	Effort              string          `json:"reasoning_effort,omitempty"`
+	SessionID           string          `json:"session_id,omitempty"`
+	Project             string          `json:"project,omitempty"`
+	Goal                string          `json:"goal,omitempty"`
+	Round               int             `json:"round"`
+	Queued              bool            `json:"queued,omitempty"`
+	PID                 int             `json:"pid,omitempty"`
+	Started             string          `json:"started,omitempty"`
+	Updated             string          `json:"updated,omitempty"`
+	Pending             string          `json:"pending,omitempty"`
+	LastAnswer          string          `json:"last_answer,omitempty"`
+	Schedule            string          `json:"schedule,omitempty"`
+	PreviousStatus      string          `json:"previous_status,omitempty"`
+	Fault               string          `json:"fault,omitempty"`
+	Usage               json.RawMessage `json:"usage,omitempty"`
+	AgyStartRetry       *AgyStartRetry  `json:"agy_start_retry,omitempty"`
+}
+
+// AgyStartRetry schedules automatic re-dispatch after a zero-step transient startup failure.
+type AgyStartRetry struct {
+	Attempt int       `json:"attempt"`
+	RetryAt time.Time `json:"retry_at"`
+	Reason  string    `json:"reason,omitempty"`
+	Answer  string    `json:"answer,omitempty"`
+	Resume  bool      `json:"resume,omitempty"`
+}
+
+type ExecutionRun struct {
+	RoundID             string          `json:"round_id"`
+	Engine              string          `json:"engine,omitempty"`
+	Started             string          `json:"started,omitempty"`
+	SessionID           string          `json:"session_id,omitempty"`
+	SessionConfirmed    bool            `json:"session_confirmed,omitempty"`
+	ExecutionStartedAt  string          `json:"execution_started_at,omitempty"`
+	ExecutionStartEvent string          `json:"execution_start_event,omitempty"`
+	AgyQuota            json.RawMessage `json:"agy_quota,omitempty"`
+	QuotaAt             string          `json:"quota_at,omitempty"`
+}
+
+// PendingNaming survives restarts without delaying the task's first round.
+type PendingNaming struct {
+	Slug    bool `json:"slug"`
+	Project bool `json:"project"`
+}
+
+func ReadMeta(task string) (Meta, error) {
+	var m Meta
+	data, err := os.ReadFile(filepath.Join(task, ".run", "session.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return m, nil
+	}
+	if err != nil {
+		return m, err
+	}
+	err = json.Unmarshal(data, &m)
+	return m, err
+}
+func WriteMeta(task string, m Meta) error {
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return AtomicWrite(filepath.Join(task, ".run", "session.json"), append(data, '\n'), 0600)
+}
+
+type Task struct {
+	ID, Path, Status string
+	Meta             Meta
+}
+
+func List(p Paths) ([]Task, error) {
+	entries, err := os.ReadDir(filepath.Join(p.Root, "tasks"))
+	if err != nil {
+		return nil, err
+	}
+	out := []Task{}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		if !SafeID(entry.Name()) {
+			slog.Warn("skipping invalid task directory", "task", entry.Name())
+			continue
+		}
+		task := p.Task(entry.Name())
+		data, err := os.ReadFile(filepath.Join(task, "receipt.md"))
+		if err != nil {
+			out = append(out, Task{ID: entry.Name(), Path: task, Status: "needs-you", Meta: Meta{Fault: fmt.Sprintf("receipt unreadable: %v", err)}})
+			continue
+		}
+		meta, err := ReadMeta(task)
+		if err != nil {
+			out = append(out, Task{ID: entry.Name(), Path: task, Status: "needs-you", Meta: Meta{Fault: fmt.Sprintf("metadata unreadable: %v", err)}})
+			continue
+		}
+		out = append(out, Task{ID: entry.Name(), Path: task, Status: Status(string(data)), Meta: meta})
+	}
+	return out, nil
+}
+
+// QueueReply persists user intent independently of a receipt being replaced.
+// The content key deduplicates the same draft while it is still pending.
+func QueueReply(task, text string) error {
+	if strings.TrimSpace(text) == "" {
+		return fmt.Errorf("reply is empty")
+	}
+	if len(text) > 8<<20 {
+		return fmt.Errorf("reply exceeds 8 MiB")
+	}
+	if _, err := os.Stat(filepath.Join(task, "receipt.md")); err != nil {
+		return err
+	}
+	dir := filepath.Join(task, ".run", "reply-inbox")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	sum := sha256.Sum256([]byte(text))
+	name := hex.EncodeToString(sum[:]) + ".md"
+	path := filepath.Join(dir, name)
+	if _, err := os.Lstat(path); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return AtomicWrite(path, []byte(text), 0600)
+}

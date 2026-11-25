@@ -1,0 +1,215 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const core = require('../sdk');
+const { createLinkProvider, openLinkBeside } = require('./links');
+const { createPasteProvider } = require('./paste');
+const { label } = require('./labels');
+
+const STATUSES = ['needs-you', 'your-todo', 'running', 'review', 'later', 'closed'];
+const ACTIONS = [
+  { action: 'now', key: 'status.running' },
+  { action: 'later', key: 'status.later' },
+  { action: 'close', key: 'status.closed' },
+  { action: 'restore', key: 'status.needs-you' },
+  { action: 'stop', key: 'stop' },
+];
+
+function createTaskTree(vscode, store, language) {
+  const changes = new vscode.EventEmitter();
+  const provider = {
+    onDidChangeTreeData: changes.event,
+    refresh() { store.refresh(); changes.fire(); },
+    getTreeItem(item) { return item; },
+    getChildren(parent) {
+      if (!parent) return STATUSES.map(status => {
+        const item = new vscode.TreeItem(core.localize(language(), `status.${status}`), vscode.TreeItemCollapsibleState.Collapsed);
+        item.status = status;
+        item.description = String(store.tasks.filter(task => task.status === status).length);
+        return item;
+      });
+      return store.tasks.filter(task => task.status === parent.status).map(task => {
+        const item = new vscode.TreeItem(task.title || task.id, vscode.TreeItemCollapsibleState.None);
+        item.description = task.workspace.label || path.basename(task.workspace.root);
+        item.tooltip = task.receipt;
+        item.resourceUri = vscode.Uri.file(task.receipt);
+        item.contextValue = `inbox-task-${task.status}`;
+        item.command = { command: 'inbox.openReceipt', title: label(language(), 'openReceipt'), arguments: [task.key] };
+        item.taskKey = task.key;
+        return item;
+      });
+    },
+  };
+  return { provider, changes };
+}
+
+function progressUri(vscode, file) {
+  return vscode.Uri.from({ scheme: 'inbox-progress', path: file });
+}
+
+function createProgressProvider(vscode, store) {
+  const changes = new vscode.EventEmitter();
+  return {
+    onDidChange: changes.event,
+    refresh(file) { changes.fire(progressUri(vscode, file)); },
+    provideTextDocumentContent(uri) {
+      const target = uri.fsPath || uri.path;
+      const task = store.tasks.find(candidate => candidate.progress === target || candidate.progress === uri.path);
+      if (!task) return '';
+      return core.readProgressTail(task, 500);
+    },
+    dispose() { changes.dispose(); },
+  };
+}
+
+function activate(context, vscode = require('vscode'), options = {}) {
+  const config = () => vscode.workspace.getConfiguration('inbox');
+  const language = () => {
+    const chosen = config().get('language', 'auto');
+    return chosen === 'en' || chosen === 'zh' ? chosen : (/^zh(?:[-_]|$)/i.test(vscode.env.language || '') ? 'zh' : 'en');
+  };
+  const roots = config().get('workspaceRoots', []);
+  const store = new core.TaskStore(roots, options.home);
+  const tree = createTaskTree(vscode, store, language);
+  const progress = createProgressProvider(vscode, store);
+  const pasteProvider = createPasteProvider(vscode, store, language, () => config().get('longTextThreshold', 100));
+  const lastAnswer = new Map();
+  const register = disposable => context.subscriptions.push(disposable);
+  const report = error => vscode.window.showErrorMessage(core.localizeError(error, language()));
+  const run = handler => async (...args) => {
+    try { return await handler(...args); } catch (error) { report(error); }
+  };
+  const taskFrom = item => {
+    if (typeof item === 'string') return store.getTask(item);
+    if (item?.taskKey) return store.getTask(item.taskKey);
+    const file = item?.resourceUri?.fsPath || vscode.window.activeTextEditor?.document?.uri.fsPath;
+    return file ? store.getTask(file) : undefined;
+  };
+  const resolveReceiptTask = file => {
+    let task = store.getTask(file);
+    if (!task && path.basename(file) === 'receipt.md' && store.workspaceFor(file)) {
+      store.refresh();
+      task = store.getTask(file);
+    }
+    return task;
+  };
+
+  register(vscode.window.registerTreeDataProvider('inbox.tasks', tree.provider));
+  register(tree.changes);
+  register(vscode.languages.registerDocumentLinkProvider('markdown', createLinkProvider(vscode, store, language)));
+  register(vscode.languages.registerDocumentPasteEditProvider(
+    'markdown',
+    pasteProvider,
+    {
+      providedPasteEditKinds: [pasteProvider.kind],
+      pasteMimeTypes: ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/uri-list', 'text/plain'],
+    },
+  ));
+  register(vscode.workspace.registerTextDocumentContentProvider('inbox-progress', progress));
+  register(progress);
+
+  register(vscode.commands.registerCommand('inbox.openLinkBeside', run(input => openLinkBeside(vscode, store, input))));
+  register(vscode.commands.registerCommand('inbox.refresh', () => {
+    store.roots = config().get('workspaceRoots', []);
+    tree.provider.refresh();
+  }));
+  register(vscode.commands.registerCommand('inbox.newTask', run(async () => {
+    const workspaces = store.workspaces;
+    if (!workspaces.length) return;
+    const selected = workspaces.length === 1 ? workspaces[0] : await vscode.window.showQuickPick(
+      workspaces.map(workspace => ({ label: workspace.label || path.basename(workspace.root), workspace })),
+      { placeHolder: label(language(), 'newTask') },
+    );
+    const workspace = selected?.workspace || (workspaces.length === 1 ? selected : undefined);
+    if (!workspace) return;
+    await vscode.window.showTextDocument(vscode.Uri.file(path.join(workspace.root, 'new.md')));
+  })));
+  register(vscode.commands.registerCommand('inbox.openReceipt', run(async item => {
+    const task = taskFrom(item);
+    if (task) await vscode.window.showTextDocument(vscode.Uri.file(task.receipt));
+  })));
+  register(vscode.commands.registerCommand('inbox.openProgress', run(async item => {
+    const task = taskFrom(item);
+    if (task) await vscode.window.showTextDocument(progressUri(vscode, task.progress), { preview: true });
+  })));
+  register(vscode.commands.registerCommand('inbox.submitReply', run(async item => {
+    const task = taskFrom(item);
+    if (!task) return;
+    const active = vscode.window.activeTextEditor?.document;
+    const activeTask = active?.uri.scheme === 'file' ? store.getTask(active.uri.fsPath) : undefined;
+    const text = activeTask?.receipt === task.receipt ? active.getText() : fs.readFileSync(task.receipt, 'utf8');
+    const result = core.queueSavedReply(task, text);
+    if (result) {
+      lastAnswer.set(task.receipt, core.splitAnswer(text)?.answer || '');
+      vscode.window.showInformationMessage(label(language(), 'replyQueued'));
+    }
+  })));
+  register(vscode.commands.registerCommand('inbox.setStatus', run(async (item, selectedAction) => {
+    const task = taskFrom(item);
+    if (!task) return;
+    let action = selectedAction;
+    if (!action) {
+      const choice = await vscode.window.showQuickPick(ACTIONS.map(entry => ({ label: entry.key === 'stop' ? label(language(), 'stop') : core.localize(language(), entry.key), action: entry.action })));
+      action = choice?.action;
+    }
+    if (action) core.performAction(task, action);
+  })));
+
+  const remember = document => {
+    if (document.uri.scheme !== 'file') return;
+    const task = resolveReceiptTask(document.uri.fsPath);
+    if (task) lastAnswer.set(task.receipt, core.splitAnswer(document.getText())?.answer || '');
+  };
+  for (const document of vscode.workspace.textDocuments || []) remember(document);
+  register(vscode.workspace.onDidOpenTextDocument(remember));
+  register(vscode.workspace.onDidSaveTextDocument(document => {
+    if (document.uri.scheme !== 'file') return;
+    const task = resolveReceiptTask(document.uri.fsPath);
+    if (!task) return;
+    const text = document.getText();
+    const answer = core.splitAnswer(text)?.answer || '';
+    if (!answer) {
+      lastAnswer.set(task.receipt, '');
+      return;
+    }
+    if (answer === lastAnswer.get(task.receipt)) return;
+    try {
+      core.queueSavedReply(task, text);
+      lastAnswer.set(task.receipt, answer);
+    } catch (error) { report(error); }
+  }));
+
+  if (typeof vscode.workspace.onDidChangeConfiguration === 'function') {
+    register(vscode.workspace.onDidChangeConfiguration(event => {
+      if (!event?.affectsConfiguration?.('inbox')) return;
+      store.roots = config().get('workspaceRoots', []);
+      tree.provider.refresh();
+    }));
+  }
+
+  for (const workspace of store.workspaces) {
+    const client = new core.InboxClient(workspace.root);
+    const sse = client.subscribeEvents({
+      onEvent(ev) {
+        if (ev?.type === 'task.created' || ev?.type === 'task.submitted' || ev?.type === 'task.status_changed' || ev?.type === 'receipt.published') {
+          tree.provider.refresh();
+        }
+        if (ev?.type === 'progress.appended' && ev.task_id) {
+          progress.refresh(path.join(workspace.root, 'tasks', ev.task_id, '.run', 'progress.log'));
+        }
+      },
+      onError() { /* Fall back quietly to file-system watchers when daemon is offline. */ },
+    });
+    if (sse) register(sse);
+    const tasksWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(workspace.root, 'tasks/*/receipt.md'));
+    for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete']) register(tasksWatcher[event](() => tree.provider.refresh()));
+    register(tasksWatcher);
+    const progressWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(workspace.root, 'tasks/*/.run/progress.log'));
+    for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete']) register(progressWatcher[event](uri => progress.refresh(uri.fsPath)));
+    register(progressWatcher);
+  }
+  return { store, tree, progress };
+}
+
+module.exports = { activate, createTaskTree, createProgressProvider, progressUri };

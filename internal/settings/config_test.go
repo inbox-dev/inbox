@@ -1,0 +1,101 @@
+package settings
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/inbox-dev/inbox/internal/workspace"
+)
+
+func TestConfigRoundTripAndRejectsBadData(t *testing.T) {
+	root := workspace.New(t.TempDir())
+	if err := root.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	c := Defaults()
+	c.Language = "en"
+	c.DefaultProject = "sample"
+	c.Projects["sample"] = root.Root
+	c.NotificationSound["review"] = "Glass"
+	c.NativeConfigMode = "inherit"
+	c.CodexSandbox = "danger-full-access"
+	if err := Save(root, c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Language != "en" || got.Projects["sample"] != root.Root || got.NotificationSound["review"] != "Glass" || got.NativeConfigMode != "inherit" || got.CodexSandbox != "danger-full-access" {
+		t.Fatalf("round trip lost settings: %#v", got)
+	}
+	raw, err := os.ReadFile(root.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(root.Config(), append(raw, []byte(`{"extra":1}`)...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "trailing") {
+		t.Fatalf("expected trailing JSON error, got %v", err)
+	}
+	if err := os.WriteFile(root.Config(), []byte(`{"version":1,"language":"zh","surprise":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "unknown field") {
+		t.Fatalf("expected unknown field error, got %v", err)
+	}
+	if err := os.WriteFile(root.Config(), []byte(`{"version":1,"language":"zh","default_executor":"codex","projects":{},"engines":{},"poll_seconds":2,"quiet_seconds":5,"review_seconds":3600,"scratch_days":14}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "engine codex") {
+		t.Fatalf("expected missing engine error, got %v", err)
+	}
+}
+
+func TestValidateParallelExecutionModes(t *testing.T) {
+	c := Defaults()
+	for _, mode := range []string{"", "managed", "inherit"} {
+		c.NativeConfigMode = mode
+		if err := Validate(c); err != nil {
+			t.Fatalf("native mode %q rejected: %v", mode, err)
+		}
+	}
+	c.NativeConfigMode = "unsupported"
+	if err := Validate(c); err == nil {
+		t.Fatal("unsupported native mode accepted")
+	}
+	c.NativeConfigMode = ""
+	for _, mode := range []string{"", "workspace-write", "danger-full-access"} {
+		c.CodexSandbox = mode
+		if err := Validate(c); err != nil {
+			t.Fatalf("codex sandbox %q rejected: %v", mode, err)
+		}
+	}
+	c.CodexSandbox = "read-only"
+	if err := Validate(c); err == nil {
+		t.Fatal("unsupported codex sandbox accepted")
+	}
+}
+
+func TestValidateProjectAndCapabilityBoundary(t *testing.T) {
+	c := Defaults()
+	c.Projects["good"] = t.TempDir()
+	c.DefaultProject = "good"
+	if err := Validate(c); err != nil {
+		t.Fatal(err)
+	}
+	c.Projects["good"] = filepath.Join(t.TempDir(), "missing")
+	if err := Validate(c); err == nil {
+		t.Fatal("missing project directory accepted")
+	}
+	c.Projects["good"] = t.TempDir()
+	e := c.Engines["codex"]
+	e.MCP = []string{"safe", "../escape"}
+	c.Engines["codex"] = e
+	if err := Validate(c); err == nil {
+		t.Fatal("unsafe capability accepted")
+	}
+}

@@ -1,0 +1,12 @@
+.inbox-panel { display: flex; flex-direction: column; gap: 8px; padding: 12px; height: 100%; overflow: auto; }
+.inbox-panel__row { display: flex; align-items: center; gap: 6px; }
+.inbox-panel__row button { flex: 0 0 auto; }
+.inbox-panel__task { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-panel__group { margin-top: 12px; font-weight: 600; }
+.inbox-panel__hint { color: var(--text-muted); font-size: var(--font-smaller); }
+.inbox-receipt { display: flex; flex-direction: column; gap: 10px; padding: 16px; height: 100%; overflow: auto; }
+.inbox-receipt__body { flex: 1; overflow: auto; }
+.inbox-receipt__reply { min-height: 120px; width: 100%; resize: vertical; }
+.inbox-receipt__toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+.inbox-preview { padding: 16px; overflow: auto; }
+.inbox-preview__line { background: var(--text-highlight-bg); border-radius: 2px; }

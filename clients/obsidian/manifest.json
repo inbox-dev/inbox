@@ -1,0 +1,9 @@
+{
+  "id": "inbox",
+  "name": "Inbox",
+  "version": "1.0.0",
+  "minAppVersion": "1.0.0",
+  "description": "Work with Inbox tasks from Obsidian.",
+  "author": "Inbox contributors",
+  "isDesktopOnly": true
+}

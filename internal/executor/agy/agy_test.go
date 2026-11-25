@@ -1,0 +1,153 @@
+package agy
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/inbox-dev/inbox/internal/executor"
+)
+
+func writeFakeCLI(t *testing.T, name, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fake CLI helper")
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestDetectChecksVersionAndAuth(t *testing.T) {
+	bin := writeFakeCLI(t, "fake-agy", `if [ "$1" = "--version" ]; then echo "agy 2.0.0"; exit 0; fi; exit 1`)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("AGY_HOME", filepath.Join(home, ".agy"))
+
+	e := Executor{}
+	res := e.Detect(context.Background(), bin)
+	if !res.Installed || res.Version != "agy 2.0.0" || res.AuthState != "unknown" {
+		t.Fatalf("unexpected probe without auth: %+v", res)
+	}
+
+	t.Setenv("GEMINI_API_KEY", "test-key")
+	res = e.Detect(context.Background(), bin)
+	if res.AuthState != "likely_ready" {
+		t.Fatalf("expected likely_ready with GEMINI_API_KEY: %+v", res)
+	}
+}
+
+func TestBuildCommandAllowsEmptyModelAndResume(t *testing.T) {
+	e := Executor{}
+	for _, effort := range []string{"", "low", "medium", "high", "xhigh", "max"} {
+		if err := e.ValidateConfig(executor.Config{Effort: effort}); err != nil {
+			t.Fatalf("valid effort %q rejected: %v", effort, err)
+		}
+	}
+	if err := e.ValidateConfig(executor.Config{Effort: "invalid"}); err == nil {
+		t.Fatal("invalid effort accepted")
+	}
+	if _, err := e.BuildCommand(context.Background(), executor.Config{}, executor.RunSpec{Effort: "invalid"}); err == nil {
+		t.Fatal("invalid run effort accepted")
+	}
+	cmd, err := e.BuildCommand(context.Background(), executor.Config{}, executor.RunSpec{
+		WorkspaceRoot: "/ws",
+		Prompt:        "inspect repo",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(cmd.Args, "--model") || slices.Contains(cmd.Args, "--effort") || slices.Contains(cmd.Args, "--conversation") {
+		t.Fatalf("unexpected optional flags for empty spec: %v", cmd.Args)
+	}
+
+	cmd, err = e.BuildCommand(context.Background(), executor.Config{Model: "gemini-2.5-pro", Effort: "high"}, executor.RunSpec{
+		WorkspaceRoot: "/ws",
+		Prompt:        "continue",
+		SessionID:     "conv-7",
+		Resume:        true,
+		Unattended:    true,
+		ExtraOptions:  []string{"--log-file", "/tmp/agy.log"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(cmd.Args, " ")
+	for _, want := range []string{
+		"-p continue",
+		"--output-format stream-json",
+		"--add-dir /ws",
+		"--model gemini-2.5-pro",
+		"--effort high",
+		"--dangerously-skip-permissions",
+		"--conversation conv-7",
+		"--log-file /tmp/agy.log",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in args: %s", want, joined)
+		}
+	}
+}
+
+func TestParseStreamLineQuotaTransientAndResumeHint(t *testing.T) {
+	e := Executor{}
+	state := executor.TurnState{Language: "zh"}
+	lines := []string{
+		`{"event":"init","conversation_id":"conv-1","init":{}}`,
+		`{"event":"step_update","step_update":{"state":"ACTIVE","step_type":"tool"}}`,
+		`{"event":"step_update","step_update":{"state":"DONE","step_type":"agent_response"}}`,
+		`{"event":"result","conversation_id":"conv-1","result":{"status":"SUCCESS","response":"Completed","stats":{"total_tokens":42},"denied_actions":[{"display_name":"shell"}]}}`,
+	}
+	for _, line := range lines {
+		if err := e.ParseStreamLine([]byte(line), &state); err != nil {
+			t.Fatalf("parse %s: %v", line, err)
+		}
+	}
+	if state.SessionID != "conv-1" || state.ExecutionStartedAt == "" || state.ExecutionStartEvent != "step_update" {
+		t.Fatalf("unexpected execution state: %+v", state)
+	}
+	if !state.Completed || !state.AgyTurnComplete || state.AgyRawStatus != "SUCCESS" || state.FinalMessage != "Completed" {
+		t.Fatalf("unexpected result state: %+v", state)
+	}
+	if !strings.Contains(string(state.Usage), `"total_tokens":42`) || !slices.Equal(state.AgyDenied, []string{"shell"}) {
+		t.Fatalf("unexpected usage/denied: %+v", state)
+	}
+	if len(state.ProgressLines) != 2 || state.ProgressLines[0] != "会话状态更新" {
+		t.Fatalf("unexpected localized progress: %v", state.ProgressLines)
+	}
+
+	var failed executor.TurnState
+	if err := e.ParseStreamLine([]byte(`{"event":"result","result":{"status":"ERROR","error":"rate limited"}}`), &failed); err != nil {
+		t.Fatal(err)
+	}
+	if failed.Completed || failed.FailedReason != "rate limited" {
+		t.Fatalf("unexpected error state: %+v", failed)
+	}
+
+	if !e.IsTransient(errors.New("EOF")) || !e.IsTransient(errors.New("503 service unavailable")) || e.IsTransient(errors.New("401 unauthorized")) {
+		t.Fatal("IsTransient classification wrong")
+	}
+
+	if !slices.Equal(UsageCommand(), []string{"-p", "/usage", "--output-format", "json"}) {
+		t.Fatalf("unexpected UsageCommand: %v", UsageCommand())
+	}
+	quota, err := ParseQuota([]byte(`{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[]}}}`))
+	if err != nil || string(quota) != `{"groups":[]}` {
+		t.Fatalf("ParseQuota failed: %s %v", quota, err)
+	}
+	if _, err := ParseQuota([]byte(`{"status":"ERROR"}`)); err == nil {
+		t.Fatal("invalid quota accepted")
+	}
+
+	if hint := e.ResumeHint("", "/work/dir", "conv-1"); hint != "cd '/work/dir' && 'agy' --conversation 'conv-1'" {
+		t.Fatalf("unexpected resume hint: %s", hint)
+	}
+}

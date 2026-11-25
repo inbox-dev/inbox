@@ -1,0 +1,13 @@
+{
+  "config.workspaceRoots": "Inbox 工作区目录。已有的 ~/inbox 工作区会自动发现。",
+  "config.language": "界面语言。自动模式跟随编辑器语言。",
+  "config.longTextThreshold": "在回执或新委托中粘贴超过此字符数的纯文本时，将其保存为附件。",
+  "view.tasks": "任务",
+  "command.openLinkBeside": "在回执右侧打开链接",
+  "command.refresh": "刷新任务",
+  "command.newTask": "新委托",
+  "command.openReceipt": "打开回执",
+  "command.openProgress": "打开实时进度",
+  "command.submitReply": "提交答复",
+  "command.setStatus": "设置任务状态"
+}

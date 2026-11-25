@@ -1,0 +1,106 @@
+package workspace
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestDocumentsAndReplies(t *testing.T) {
+	text := Document(map[string]string{"status": "needs-you", "project": "C:\\work\\a:b"}, "## 结论\nhello\n\n## 你的答复\n<!-- hint -->\n\n&nbsp;\n继续\n")
+	f, body := ReadDocument(text)
+	if f["project"] != "C:\\work\\a:b" || !strings.HasPrefix(body, "## 结论") {
+		t.Fatal(f, body)
+	}
+	_, answer := SplitAnswer(text)
+	if answer != "继续" {
+		t.Fatal(answer)
+	}
+	_, answer = SplitAnswer(Receipt("review", "en", "done") + "go\n")
+	if answer != "go" {
+		t.Fatal(answer)
+	}
+	bad := "---\nnot closed\nhello"
+	_, body = ReadDocument(bad)
+	if body != bad {
+		t.Fatal("lost user text")
+	}
+	_, answer = SplitAnswer("```md\n## Your reply\nexample\n```\n## Your reply\nactual")
+	if answer != "actual" {
+		t.Fatal(answer)
+	}
+}
+func TestStablePathsAndWrites(t *testing.T) {
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	id := NewID("Write a report!")
+	if !SafeID(id) || SafeID("../oops") || SafeID("con") {
+		t.Fatal(id)
+	}
+	file := filepath.Join(p.Task(id), "receipt.md")
+	if err := AtomicWrite(file, []byte(Receipt("review", "zh", "完成")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteMeta(p.Task(id), Meta{Engine: "codex", SessionID: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := List(p)
+	if err != nil || len(tasks) != 1 || tasks[0].Meta.SessionID != "one" {
+		t.Fatal(tasks, err)
+	}
+	before, _ := os.ReadFile(file)
+	if err := AtomicWrite(file, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(file)
+	if string(before) == string(after) {
+		t.Fatal("not replaced")
+	}
+	if got := FileLink(filepath.Join(p.Root, "a (1).md")); !strings.Contains(got, "%28") || !strings.Contains(got, "file:///") {
+		t.Fatal(got)
+	}
+	if got := FileLink(filepath.Join(p.Root, "a (1).md"), p.Root); !strings.Contains(got, "a%20%281%29.md") || strings.Contains(got, "file://") {
+		t.Fatal(got)
+	}
+	if got := FileLink(filepath.Join(t.TempDir(), "outside.md"), p.Root); !strings.Contains(got, "file:///") {
+		t.Fatal(got)
+	}
+}
+
+func TestReplyMailboxAndBrokenTaskIsolation(t *testing.T) {
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	receipt := Receipt("needs-you", "en", "Original result")
+	if err := AtomicWrite(filepath.Join(p.Task("healthy"), "receipt.md"), []byte(receipt), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := QueueReply(p.Task("healthy"), "Continue"); err != nil {
+		t.Fatal(err)
+	}
+	if err := QueueReply(p.Task("healthy"), "Continue"); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(p.Task("healthy"), ".run", "reply-inbox"))
+	if err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+	current, _ := os.ReadFile(filepath.Join(p.Task("healthy"), "receipt.md"))
+	if string(current) != receipt {
+		t.Fatal("queue overwrote receipt")
+	}
+	if err := os.MkdirAll(p.Task("broken"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := List(p)
+	if err != nil || len(tasks) != 2 {
+		t.Fatal(tasks, err)
+	}
+	if tasks[0].ID != "broken" || tasks[0].Meta.Fault == "" {
+		t.Fatal("broken task not exposed", tasks)
+	}
+}

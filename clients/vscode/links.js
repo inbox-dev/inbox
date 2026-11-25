@@ -1,0 +1,50 @@
+'use strict';
+
+const core = require('../sdk');
+const { label } = require('./labels');
+
+function createLinkProvider(vscode, store, language) {
+  return {
+    provideDocumentLinks(document) {
+      if (document.uri.scheme !== 'file' || !store.workspaceFor(document.uri.fsPath)) return [];
+      const text = document.getText();
+      const links = [];
+      const markdownLink = /!?\[[^\]\n]*\]\((<[^>\n]+>|[^\s)]+)(?:\s+"[^"]*")?\)/g;
+      let match;
+      while ((match = markdownLink.exec(text))) {
+        const raw = match[1];
+        const href = raw.startsWith('<') ? raw.slice(1, -1) : raw;
+        if (!href || href.startsWith('#') || /^https?:\/\//i.test(href) || (/^[a-z][a-z\d+.-]*:/i.test(href) && !/^file:/i.test(href))) continue;
+        const openParen = match[0].indexOf('](') + 2;
+        const offset = match[0].indexOf(raw, openParen);
+        const start = document.positionAt(match.index + offset);
+        const end = document.positionAt(match.index + offset + raw.length);
+        const args = [{ href, source: document.uri.fsPath }];
+        const target = vscode.Uri.parse(`command:inbox.openLinkBeside?${encodeURIComponent(JSON.stringify(args))}`);
+        const link = new vscode.DocumentLink(new vscode.Range(start, end), target);
+        link.tooltip = label(language(), 'openLinkBeside');
+        links.push(link);
+      }
+      return links;
+    },
+  };
+}
+
+async function openLinkBeside(vscode, store, input) {
+  if (!input || typeof input.href !== 'string' || typeof input.source !== 'string') return;
+  if (!store.workspaceFor(input.source)) return;
+  const link = core.parseLink(input.href, input.source, store);
+  if (link.kind === 'web') return vscode.env.openExternal(vscode.Uri.parse(link.target));
+  const line = link.line ? Math.max(0, link.line - 1) : 0;
+  const column = link.column ? Math.max(0, link.column - 1) : 0;
+  const endLine = link.endLine ? Math.max(line, link.endLine - 1) : line;
+  const endColumn = endLine === line ? column : 0;
+  const selection = link.line ? new vscode.Range(line, column, endLine, endColumn) : undefined;
+  const options = { viewColumn: vscode.ViewColumn.Two || vscode.ViewColumn.Beside, preserveFocus: true, preview: true };
+  if (selection) options.selection = selection;
+  const editor = await vscode.window.showTextDocument(vscode.Uri.file(link.target), options);
+  if (selection && editor?.revealRange) editor.revealRange(selection, vscode.TextEditorRevealType.InCenter);
+  return editor;
+}
+
+module.exports = { createLinkProvider, openLinkBeside };

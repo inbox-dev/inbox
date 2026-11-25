@@ -1,0 +1,57 @@
+{
+  "name": "inbox",
+  "publisher": "inbox-dev",
+  "displayName": "Inbox",
+  "description": "Local Inbox tasks, receipts, attachments, and progress in VS Code.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "repository": "https://github.com/inbox-dev/inbox",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "main": "./dist/extension.js",
+  "files": ["dist/extension.js", "icons/inbox.svg", "package.nls.json", "package.nls.zh-cn.json", "README.md", "LICENSE"],
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "configuration": {
+      "title": "Inbox",
+      "properties": {
+        "inbox.workspaceRoots": {
+          "type": "array", "items": { "type": "string" }, "default": [],
+          "description": "%config.workspaceRoots%"
+        },
+        "inbox.language": {
+          "type": "string", "enum": ["auto", "en", "zh"], "default": "auto",
+          "description": "%config.language%"
+        },
+        "inbox.longTextThreshold": {
+          "type": "integer", "minimum": 1, "default": 100,
+          "description": "%config.longTextThreshold%"
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [{ "id": "inbox", "title": "Inbox", "icon": "icons/inbox.svg" }]
+    },
+    "views": { "inbox": [{ "id": "inbox.tasks", "name": "%view.tasks%" }] },
+    "commands": [
+      { "command": "inbox.openLinkBeside", "title": "%command.openLinkBeside%" },
+      { "command": "inbox.refresh", "title": "%command.refresh%", "icon": "$(refresh)" },
+      { "command": "inbox.newTask", "title": "%command.newTask%", "icon": "$(add)" },
+      { "command": "inbox.openReceipt", "title": "%command.openReceipt%" },
+      { "command": "inbox.openProgress", "title": "%command.openProgress%" },
+      { "command": "inbox.submitReply", "title": "%command.submitReply%" },
+      { "command": "inbox.setStatus", "title": "%command.setStatus%" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "inbox.refresh", "when": "view == inbox.tasks", "group": "navigation" },
+        { "command": "inbox.newTask", "when": "view == inbox.tasks", "group": "navigation" }
+      ],
+      "view/item/context": [
+        { "command": "inbox.openProgress", "when": "viewItem == inbox-task-running", "group": "navigation" },
+        { "command": "inbox.submitReply", "when": "viewItem == inbox-task-needs-you || viewItem == inbox-task-your-todo", "group": "navigation" },
+        { "command": "inbox.setStatus", "when": "viewItem =~ /inbox-task-.*/", "group": "navigation" }
+      ]
+    }
+  }
+}

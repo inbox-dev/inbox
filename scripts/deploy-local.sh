@@ -1,0 +1,185 @@
+#!/bin/sh
+set -eu
+
+usage() {
+  cat <<'HELP'
+Usage: sh scripts/deploy-local.sh [OPTIONS]
+
+Build the local Inbox binary, sign it on macOS with a stable identity so TCC
+permissions survive upgrades, atomically replace <workspace>/.state/bin/inbox,
+and hot-reload the local LaunchAgent.
+
+Options:
+  --workspace DIR         Target workspace (default: $INBOX_WORKSPACE or ~/inbox)
+  --tags TAGS             Optional Go build tags (default: $INBOX_BUILD_TAGS or none)
+  --sign-identity ID      macOS codesign identity (default: $INBOX_CODESIGN_IDENTITY or auto-detect single Developer ID Application cert)
+  --sign-identifier ID    macOS codesign identifier (default: $INBOX_CODESIGN_IDENTIFIER, existing binary Identifier, or local.inbox)
+  --no-sign               Skip macOS codesigning
+  --no-restart            Do not restart the local.inbox LaunchAgent after replacing the binary
+  --reload-plist          Update LaunchAgent plist (AbandonProcessGroup + ExitTimeOut) and reload via bootout + bootstrap
+  --help, -h              Show this help
+HELP
+}
+
+fail() {
+  echo "deploy-local.sh: $*" >&2
+  exit 1
+}
+
+detect_macos_identity() {
+  identities=$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p')
+  count=$(printf '%s\n' "$identities" | sed '/^$/d' | wc -l | tr -d ' ')
+  if [ "$count" -eq 1 ]; then
+    printf '%s\n' "$identities" | sed '/^$/d'
+    return 0
+  elif [ "$count" -gt 1 ]; then
+    fail 'multiple Developer ID Application certificates found; pass --sign-identity or set INBOX_CODESIGN_IDENTITY'
+  fi
+  return 1
+}
+
+detect_existing_identifier() {
+  [ -f "$1" ] || return 1
+  existing=$(codesign -dv "$1" 2>&1 | sed -n 's/^Identifier=//p' | head -n 1)
+  case $existing in
+    ''|a.out) return 1 ;;
+    *) printf '%s\n' "$existing"; return 0 ;;
+  esac
+}
+
+workspace=${INBOX_WORKSPACE:-"$HOME/inbox"}
+tags=${INBOX_BUILD_TAGS:-}
+sign_identity=${INBOX_CODESIGN_IDENTITY:-}
+sign_identifier=${INBOX_CODESIGN_IDENTIFIER:-}
+do_sign=true
+do_restart=true
+do_reload_plist=false
+
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    --workspace|--tags|--sign-identity|--sign-identifier)
+      [ "$#" -ge 2 ] || fail "$1 requires a value"
+      case $1 in
+        --workspace) workspace=$2 ;;
+        --tags) tags=$2 ;;
+        --sign-identity) sign_identity=$2 ;;
+        --sign-identifier) sign_identifier=$2 ;;
+      esac
+      shift 2
+      ;;
+    --no-sign) do_sign=false; shift ;;
+    --no-restart) do_restart=false; shift ;;
+    --reload-plist) do_reload_plist=true; shift ;;
+    --help|-h) usage; exit 0 ;;
+    *) fail "unknown option '$1' (see --help)" ;;
+  esac
+done
+
+command -v go >/dev/null 2>&1 || fail 'Go is required.'
+repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+[ -f "$repo/go.mod" ] && [ -d "$repo/cmd/inbox" ] || fail 'must be run from an Inbox source checkout.'
+
+bin_dir="$workspace/.state/bin"
+target="$bin_dir/inbox"
+mkdir -p "$bin_dir"
+pending=$(mktemp "$bin_dir/.inbox.XXXXXX")
+trap 'if [ -n "${pending:-}" ]; then rm -f "$pending"; fi' 0
+trap 'exit 1' HUP INT TERM
+
+echo "Building inbox (tags=${tags:-none})..."
+if [ -n "$tags" ]; then
+  (cd "$repo" && CGO_ENABLED=0 go build -trimpath -tags "$tags" -o "$pending" ./cmd/inbox)
+else
+  (cd "$repo" && CGO_ENABLED=0 go build -trimpath -o "$pending" ./cmd/inbox)
+fi
+
+if [ "$(uname -s)" = Darwin ] && "$do_sign"; then
+  command -v codesign >/dev/null 2>&1 || fail 'codesign not found.'
+  if [ -z "$sign_identity" ]; then
+    sign_identity=$(detect_macos_identity) || fail 'no Developer ID Application certificate found; pass --sign-identity or --no-sign.'
+  fi
+  if [ -z "$sign_identifier" ]; then
+    sign_identifier=$(detect_existing_identifier "$target" || printf '%s\n' 'local.inbox')
+  fi
+  echo "Signing with identity: $sign_identity (identifier: $sign_identifier)..."
+  codesign --force --sign "$sign_identity" --identifier "$sign_identifier" --options runtime "$pending"
+  codesign --verify --strict "$pending"
+fi
+
+chmod 755 "$pending"
+mv -f "$pending" "$target"
+pending=''
+
+echo "Installed: $target"
+if [ "$(uname -s)" = Darwin ] && "$do_sign"; then
+  codesign -dv "$target" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier)=' || true
+  codesign -dr - "$target" 2>&1 | grep -E '^#? ?designated' || true
+fi
+
+launchagent_pid() {
+  launchctl print "gui/$1/local.inbox" 2>/dev/null | sed -n 's/^[[:space:]]*pid = \([0-9][0-9]*\)$/\1/p' | head -n 1
+}
+
+ensure_plist_seamless_keys() {
+  plist=$1
+  [ -f "$plist" ] || fail "LaunchAgent plist not found: $plist"
+  /usr/libexec/PlistBuddy -c 'Set :AbandonProcessGroup true' "$plist" 2>/dev/null || \
+    /usr/libexec/PlistBuddy -c 'Add :AbandonProcessGroup bool true' "$plist"
+  /usr/libexec/PlistBuddy -c 'Set :ExitTimeOut 15' "$plist" 2>/dev/null || \
+    /usr/libexec/PlistBuddy -c 'Add :ExitTimeOut integer 15' "$plist"
+  plutil -lint "$plist" >/dev/null
+}
+
+if [ "$(uname -s)" = Darwin ] && { "$do_restart" || "$do_reload_plist"; }; then
+  uid=$(id -u)
+  plist="$HOME/Library/LaunchAgents/local.inbox.plist"
+  if "$do_reload_plist"; then
+    echo "Updating LaunchAgent plist with AbandonProcessGroup=true and ExitTimeOut=15..."
+    ensure_plist_seamless_keys "$plist"
+    printf 'reload\n' > "$workspace/.state/reload-handoff"
+    old_pid=$(launchagent_pid "$uid" || true)
+    launchctl bootout "gui/$uid/local.inbox" >/dev/null 2>&1 || true
+    if [ -n "$old_pid" ]; then
+      i=0
+      while [ "$i" -lt 40 ] && kill -0 "$old_pid" 2>/dev/null; do
+        sleep 0.1
+        i=$((i + 1))
+      done
+    fi
+    launchctl bootstrap "gui/$uid" "$plist"
+    new_pid=$(launchagent_pid "$uid" || true)
+    echo "Reloaded LaunchAgent gui/$uid/local.inbox from updated plist (pid=${new_pid:-starting})."
+  elif launchctl print "gui/$uid/local.inbox" >/dev/null 2>&1; then
+    if [ -f "$plist" ] && ! grep -q '<key>AbandonProcessGroup</key>' "$plist"; then
+      echo "Note: $plist does not yet have AbandonProcessGroup=true; run once with --reload-plist when idle to enable full macOS launchd handoff." >&2
+    fi
+    old_pid=$(launchagent_pid "$uid" || true)
+    if [ -n "$old_pid" ]; then
+      echo "Hot-reloading LaunchAgent gui/$uid/local.inbox (sending SIGTERM to pid=$old_pid)..."
+      printf 'reload\n' > "$workspace/.state/reload-handoff"
+      kill -TERM "$old_pid" 2>/dev/null || true
+      new_pid=''
+      i=0
+      while [ "$i" -lt 40 ]; do
+        cand=$(launchagent_pid "$uid" || true)
+        if [ -n "$cand" ] && [ "$cand" != "$old_pid" ]; then
+          new_pid=$cand
+          break
+        fi
+        sleep 0.2
+        i=$((i + 1))
+      done
+      if [ -n "$new_pid" ]; then
+        echo "Hot-reloaded gui/$uid/local.inbox (old pid=$old_pid -> new pid=$new_pid)."
+      else
+        echo "Waiting for KeepAlive respawn timed out; starting gui/$uid/local.inbox via launchctl kickstart..."
+        launchctl kickstart "gui/$uid/local.inbox"
+      fi
+    else
+      echo "Starting LaunchAgent gui/$uid/local.inbox..."
+      launchctl kickstart "gui/$uid/local.inbox"
+    fi
+  else
+    echo "LaunchAgent gui/$uid/local.inbox is not loaded; skipping restart."
+  fi
+fi

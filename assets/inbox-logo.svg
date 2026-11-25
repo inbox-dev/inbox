@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Inbox</title>
+  <desc id="desc">An incoming arrow settles into a task inbox tray.</desc>
+  <rect width="256" height="256" rx="56" fill="#19303A"/>
+  <path d="M55 139h43l16 23h28l16-23h43l-16 53H71z" fill="none" stroke="#E8F3EE" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M128 57v75m-26-27 26 27 26-27" fill="none" stroke="#69C2AD" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

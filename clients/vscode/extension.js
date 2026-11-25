@@ -5,6 +5,7 @@ const path = require('node:path');
 const core = require('../sdk');
 const { createLinkProvider, openLinkBeside } = require('./links');
 const { createPasteProvider, createVisualPaste, pasteContext } = require('./paste');
+const { createSplitLayout } = require('./layout');
 const { label } = require('./labels');
 
 const STATUSES = ['needs-you', 'your-todo', 'running', 'review', 'later', 'closed'];
@@ -194,7 +195,13 @@ function activate(context, vscode = require('vscode'), options = {}) {
   })));
   register(vscode.commands.registerCommand('inbox.openProgress', run(async item => {
     const task = taskFrom(item);
-    if (task) await vscode.window.showTextDocument(progressUri(vscode, task.progress), { preview: true });
+    if (task) {
+      await vscode.window.showTextDocument(progressUri(vscode, task.progress), {
+        viewColumn: vscode.ViewColumn.Two,
+        preserveFocus: true,
+        preview: true,
+      });
+    }
   })));
   register(vscode.commands.registerCommand('inbox.submitReply', run(async item => {
     const task = taskFrom(item);
@@ -260,6 +267,7 @@ function activate(context, vscode = require('vscode'), options = {}) {
   if (typeof vscode.window.onDidChangeActiveTextEditor === 'function') {
     register(vscode.window.onDidChangeActiveTextEditor(updatePasteContext));
   }
+  register(createSplitLayout(vscode, store));
   updatePasteContext();
 
   for (const workspace of store.workspaces) {

@@ -701,3 +701,104 @@ test('visual paste handles vscode.markdown.editor Cmd+V hook, Cmd+Option+V clipb
   await state.commands.get('inbox.pasteVisual')();
   assert.equal(executedCommands.at(-1).cmd, 'editor.action.clipboardPasteAction');
 });
+
+test('split layout keeps receipts in Column One and moves opened artifacts to Column Two', async t => {
+  const { createSplitLayout } = require('./layout');
+  const fx = createWorkspaceFixture(t);
+  const { vscode } = createMockVscode({ roots: [fx.workspace], language: 'zh-cn' });
+  const core = require('../sdk');
+  const store = new core.TaskStore([fx.workspace], fx.home);
+
+  const commands = [];
+  vscode.commands.executeCommand = async (cmd, ...args) => {
+    commands.push({ cmd, args });
+    return true;
+  };
+
+  const tabChanges = new vscode.EventEmitter();
+  const groupChanges = new vscode.EventEmitter();
+  const group1 = { viewColumn: vscode.ViewColumn.One, tabs: [], activeTab: undefined };
+  const group2 = { viewColumn: vscode.ViewColumn.Two, tabs: [], activeTab: undefined };
+  const tabGroups = {
+    all: [group1],
+    activeTabGroup: group1,
+    onDidChangeTabs: tabChanges.event,
+    onDidChangeTabGroups: groupChanges.event,
+  };
+  vscode.window.tabGroups = tabGroups;
+
+  const receiptTab = { input: { uri: vscode.Uri.file(fx.receiptA) }, isPreview: true };
+  group1.tabs = [receiptTab];
+  group1.activeTab = receiptTab;
+
+  const layout = createSplitLayout(vscode, store);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands.map(c => c.cmd), ['workbench.action.keepEditor']);
+  receiptTab.isPreview = false;
+
+  // 1. Artifact opened in Column One when only 1 group exists -> moveEditorToRightGroup + focusFirstEditorGroup
+  commands.length = 0;
+  const artifactTab1 = { input: { uri: vscode.Uri.file(fx.notesA) }, isPreview: false };
+  group1.tabs = [receiptTab, artifactTab1];
+  group1.activeTab = artifactTab1;
+  await layout.handleChange({ opened: [artifactTab1], closed: [], changed: [] });
+  assert.deepEqual(commands.map(c => c.cmd), [
+    'workbench.action.moveEditorToRightGroup',
+    'workbench.action.focusFirstEditorGroup',
+  ]);
+
+  // Simulate Group 2 now existing with artifactTab1, receipt active again in Group 1
+  tabGroups.all = [group1, group2];
+  group1.tabs = [receiptTab];
+  group1.activeTab = receiptTab;
+  group2.tabs = [artifactTab1];
+  group2.activeTab = artifactTab1;
+  tabGroups.activeTabGroup = group1;
+
+  // 2. Second artifact opened in Column One (even when opened and activated across two events) -> moveActiveEditor to Group 2
+  commands.length = 0;
+  const externalFile = path.join(fx.base, 'code.go');
+  fs.writeFileSync(externalFile, 'package main\n');
+  const artifactTab2 = { input: { uri: vscode.Uri.file(externalFile) }, isPreview: false };
+  group1.tabs = [receiptTab, artifactTab2];
+  // First event: opened while receipt is still active
+  await layout.handleChange({ opened: [artifactTab2], closed: [], changed: [] });
+  assert.deepEqual(commands, []);
+  // Second event: artifactTab2 becomes active
+  group1.activeTab = artifactTab2;
+  await layout.handleChange({ opened: [], closed: [], changed: [artifactTab2] });
+  assert.equal(commands.length, 2);
+  assert.equal(commands[0].cmd, 'moveActiveEditor');
+  assert.deepEqual(commands[0].args[0], { to: 'position', by: 'group', value: vscode.ViewColumn.Two });
+  assert.equal(commands[1].cmd, 'workbench.action.focusFirstEditorGroup');
+
+  // 3. Receipt opened in Column Two -> moved back to Column One
+  commands.length = 0;
+  const receiptBTab = { input: { uri: vscode.Uri.file(fx.receiptB) }, isPreview: false };
+  group2.tabs = [artifactTab1, receiptBTab];
+  group2.activeTab = receiptBTab;
+  tabGroups.activeTabGroup = group2;
+  await layout.handleChange({ opened: [receiptBTab], closed: [], changed: [] });
+  assert.equal(commands.length, 1);
+  assert.equal(commands[0].cmd, 'moveActiveEditor');
+  assert.deepEqual(commands[0].args[0], { to: 'position', by: 'group', value: vscode.ViewColumn.One });
+
+  // 4. Manual drag of artifact from Group 2 to Group 1 (same URI in closed & opened) -> untouched
+  commands.length = 0;
+  const draggedTab = { input: { uri: vscode.Uri.file(fx.notesA) }, isPreview: false };
+  group1.tabs = [receiptTab, draggedTab];
+  group1.activeTab = draggedTab;
+  tabGroups.activeTabGroup = group1;
+  await layout.handleChange({ opened: [draggedTab], closed: [artifactTab1], changed: [] });
+  assert.deepEqual(commands, []);
+
+  // 5. Clicking a non-receipt tab inside Group 2 -> untouched
+  commands.length = 0;
+  group2.tabs = [artifactTab2];
+  group2.activeTab = artifactTab2;
+  tabGroups.activeTabGroup = group2;
+  await layout.handleChange({ opened: [], closed: [], changed: [artifactTab2] });
+  assert.deepEqual(commands, []);
+
+  layout.dispose();
+});

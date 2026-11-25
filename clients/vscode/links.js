@@ -40,6 +40,13 @@ async function openLinkBeside(vscode, store, input) {
   if (!store.workspaceFor(input.source)) return;
   const link = core.parseLink(normalizeHref(input.href), input.source, store);
   if (link.kind === 'web') return vscode.env.openExternal(vscode.Uri.parse(link.target));
+  if (link.kind === 'task') {
+    const options = { viewColumn: vscode.ViewColumn.One, preview: false };
+    if (typeof vscode.commands?.executeCommand === 'function') {
+      return vscode.commands.executeCommand('vscode.open', vscode.Uri.file(link.target), options);
+    }
+    return vscode.window.showTextDocument(vscode.Uri.file(link.target), options);
+  }
   const line = link.line ? Math.max(0, link.line - 1) : 0;
   const column = link.column ? Math.max(0, link.column - 1) : 0;
   const endLine = link.endLine ? Math.max(line, link.endLine - 1) : line;

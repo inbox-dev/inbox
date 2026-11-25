@@ -116,13 +116,16 @@ func lookup(values map[string]any, key string) (any, error) {
 }
 
 func setConfig(p workspace.Paths, old settings.Config, values map[string]any, key, raw string, out io.Writer) error {
-	if key == "plugins.knowledge.enabled" || key == "plugins.knowledge.maintenance" {
-		enabled, maintenance := old.Plugins[plugins.Knowledge].Enabled, old.Plugins[plugins.Knowledge].Maintenance
+	if key == "plugins.knowledge.enabled" || key == "plugins.knowledge.maintenance" ||
+		key == "plugins.dreaming.enabled" || key == "plugins.dreaming.maintenance" {
+		reg := plugins.DefaultRegistry()
+		cur := reg.ConfigFor(old, plugins.Dreaming)
+		enabled, maintenance := cur.Enabled, cur.Maintenance
 		var value bool
 		if err := json.Unmarshal([]byte(raw), &value); err != nil {
 			return errors.New(localized(p, "Expected true or false", "请输入 true 或 false"))
 		}
-		if key == "plugins.knowledge.enabled" {
+		if strings.HasSuffix(key, ".enabled") {
 			enabled = value
 			if !enabled {
 				maintenance = false
@@ -130,7 +133,7 @@ func setConfig(p workspace.Paths, old settings.Config, values map[string]any, ke
 		} else {
 			maintenance = value
 		}
-		if err := plugins.SetKnowledge(p, enabled, maintenance); err != nil {
+		if err := plugins.SetDreaming(p, enabled, maintenance); err != nil {
 			return err
 		}
 		return configSaved(p, key, out)

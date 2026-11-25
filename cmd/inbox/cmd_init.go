@@ -22,7 +22,8 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	project := fs.String("project", "", "default project directory")
 	engine := fs.String("engine", "codex", "codex, agy, grok or pi")
 	model := fs.String("model", "", "agent model")
-	knowledge := fs.Bool("knowledge", false, "enable the optional Knowledge plugin")
+	knowledge := fs.Bool("knowledge", false, "alias for --dreaming")
+	dreaming := fs.Bool("dreaming", false, "enable the bundled Dreaming plugin")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -54,9 +55,10 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 			return err
 		}
 	}
+	enableDreaming := *knowledge || *dreaming
 	cfg := settings.Defaults()
 	cfg.Language = *lang
-	cfg.Plugins[plugins.Knowledge] = settings.PluginConfig{Enabled: *knowledge}
+	cfg.Plugins[plugins.Dreaming] = settings.PluginConfig{Enabled: enableDreaming}
 	cfg.DefaultExecutor = *engine
 	cfg.DefaultProject = "default"
 	absolute, err := filepath.Abs(*project)
@@ -96,7 +98,7 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	if err = p.Ensure(); err != nil {
 		return err
 	}
-	if *knowledge {
+	if enableDreaming {
 		if err = os.MkdirAll(filepath.Join(p.Root, "library", "knowledge"), 0700); err != nil {
 			return err
 		}

@@ -71,7 +71,7 @@ func TestInitConfigAndReply(t *testing.T) {
 		t.Fatalf("configuration effect missing: %s", out.String())
 	}
 	cfg, err := settings.Load(workspace.New(root))
-	if err != nil || len(cfg.Engines["codex"].Skills) != 1 || !cfg.Plugins["knowledge"].Enabled {
+	if err != nil || len(cfg.Engines["codex"].Skills) != 1 || !cfg.Plugins["dreaming"].Enabled {
 		t.Fatal(cfg, err)
 	}
 	before, _ := os.ReadFile(filepath.Join(root, "settings", "config.json"))
@@ -134,8 +134,35 @@ func TestConfigCannotDisableRunningKnowledgeTask(t *testing.T) {
 		t.Fatal("disabled running plugin through generic config")
 	}
 	cfg, err := settings.Load(p)
-	if err != nil || !cfg.Plugins["knowledge"].Enabled {
+	if err != nil || !cfg.Plugins["dreaming"].Enabled {
 		t.Fatalf("plugin changed after rejection: %+v, %v", cfg.Plugins, err)
+	}
+}
+
+func TestPluginDreamingCLITools(t *testing.T) {
+	root := t.TempDir()
+	out := new(bytes.Buffer)
+	call := func(args ...string) error {
+		out.Reset()
+		return run(append([]string{"--workspace", root}, args...), strings.NewReader(""), out, out)
+	}
+	if err := call("init", "--yes", "--dreaming", "--project", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := call("plugin", "list"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"id": "dreaming"`) {
+		t.Fatalf("missing dreaming in plugin list: %s", out.String())
+	}
+	if err := call("plugin", "dreaming", "prompts", "compact-topic"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Compaction") {
+		t.Fatalf("unexpected prompt output: %s", out.String())
+	}
+	if err := call("plugin", "dreaming", "validate"); err != nil {
+		t.Fatalf("validate failed: %v %s", err, out.String())
 	}
 }
 

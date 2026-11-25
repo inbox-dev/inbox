@@ -10,14 +10,14 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-func TestKnowledgeSwitchPreservesPagesAndStopsInstructions(t *testing.T) {
+func TestDreamingSwitchPreservesPagesAndSupportsLegacyAlias(t *testing.T) {
 	p := workspace.New(t.TempDir())
 	if err := p.Ensure(); err != nil {
 		t.Fatal(err)
 	}
 	c := settings.Defaults()
-	if Instruction(p, c) != "" || ScheduleAllowed(c, Knowledge) {
-		t.Fatal("new workspace unexpectedly uses Knowledge")
+	if Instruction(p, c) != "" || ScheduleAllowed(c, Knowledge) || ScheduleAllowed(c, Dreaming) {
+		t.Fatal("new workspace unexpectedly uses Dreaming/Knowledge")
 	}
 	if err := settings.Save(p, c); err != nil {
 		t.Fatal(err)
@@ -33,8 +33,8 @@ func TestKnowledgeSwitchPreservesPagesAndStopsInstructions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if Instruction(p, c) == "" || !ScheduleAllowed(c, Knowledge) {
-		t.Fatal("enabled Knowledge has no instruction or schedule")
+	if Instruction(p, c) == "" || !ScheduleAllowed(c, Knowledge) || !ScheduleAllowed(c, Dreaming) {
+		t.Fatal("enabled Dreaming has no instruction or schedule")
 	}
 	if _, body, err := Request(p, c, "recall", "What did we decide?"); err != nil || !strings.Contains(body, "What did we decide?") {
 		t.Fatalf("recall request missing: %v %q", err, body)
@@ -46,15 +46,15 @@ func TestKnowledgeSwitchPreservesPagesAndStopsInstructions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if Instruction(p, c) != "" || ScheduleAllowed(c, Knowledge) {
-		t.Fatal("disabled Knowledge still contributes")
+	if Instruction(p, c) != "" || ScheduleAllowed(c, Knowledge) || ScheduleAllowed(c, Dreaming) {
+		t.Fatal("disabled Dreaming still contributes")
 	}
 	if raw, err := os.ReadFile(page); err != nil || string(raw) != "original evidence" {
 		t.Fatalf("page changed on disable: %v %q", err, raw)
 	}
 }
 
-func TestKnowledgeCannotDisableWhileItsRoundIsRunning(t *testing.T) {
+func TestDreamingCannotDisableWhileItsRoundIsRunning(t *testing.T) {
 	p := workspace.New(t.TempDir())
 	if err := p.Ensure(); err != nil {
 		t.Fatal(err)
@@ -62,10 +62,10 @@ func TestKnowledgeCannotDisableWhileItsRoundIsRunning(t *testing.T) {
 	if err := settings.Save(p, settings.Defaults()); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetKnowledge(p, true, false); err != nil {
+	if err := SetDreaming(p, true, false); err != nil {
 		t.Fatal(err)
 	}
-	task := p.Task("knowledge-test")
+	task := p.Task("dreaming-test")
 	if err := os.MkdirAll(task, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -77,16 +77,16 @@ func TestKnowledgeCannotDisableWhileItsRoundIsRunning(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := SetKnowledge(p, false, false); err == nil {
-		t.Fatal("disabled Knowledge while its task was running")
+	if err := SetDreaming(p, false, false); err == nil {
+		t.Fatal("disabled Dreaming while its task was running")
 	}
 	c, err := settings.Load(p)
-	if err != nil || !Enabled(c, Knowledge) {
+	if err != nil || !Enabled(c, Dreaming) || !Enabled(c, Knowledge) {
 		t.Fatalf("failed disable changed settings: %v", err)
 	}
 }
 
-func TestKnowledgeRegisteredCapability(t *testing.T) {
+func TestDreamingRegisteredCapability(t *testing.T) {
 	p := workspace.New(t.TempDir())
 	if err := p.Ensure(); err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestKnowledgeRegisteredCapability(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := DefaultRegistry()
-	if got := r.IDs(); len(got) != 1 || got[0] != Knowledge {
+	if got := r.IDs(); len(got) != 1 || got[0] != Dreaming {
 		t.Fatalf("registered plugins: %v", got)
 	}
 	if err := Set(p, Knowledge, settings.PluginConfig{Enabled: true}); err != nil {
@@ -106,14 +106,14 @@ func TestKnowledgeRegisteredCapability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !AllowTask(c, Knowledge, "") || !Enabled(c, Knowledge) {
-		t.Fatal("enabled Knowledge cannot accept tasks")
+	if !AllowTask(c, Dreaming, "") || !AllowTask(c, Knowledge, "") || !Enabled(c, Dreaming) {
+		t.Fatal("enabled Dreaming cannot accept tasks")
 	}
-	title, body, err := RunAction(p, c, Knowledge, "recall", "What changed?")
+	title, body, err := RunAction(p, c, Dreaming, "recall", "What changed?")
 	if err != nil || title == "" || !strings.Contains(body, "What changed?") {
 		t.Fatalf("registered action: %q %q %v", title, body, err)
 	}
 	if got := TransformDraft(p, c, "task", "draft"); got != "draft" {
-		t.Fatalf("knowledge changed a draft: %q", got)
+		t.Fatalf("dreaming changed a draft: %q", got)
 	}
 }

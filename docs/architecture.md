@@ -1,27 +1,54 @@
 # Inbox Architecture
 
-Inbox is a lightweight, text-driven background watcher paired with a versioned Client Interface (`v1`).
+Inbox is a lightweight, text-driven background watcher paired with a versioned Client Interface (`v1`) and a bounded Plugin Contract (`v1`).
 
 ## Repository Layout
 
 ```text
-cmd/inbox/            Single-binary Go entrypoint (watcher + CLI + `inbox api`)
+cmd/inbox/                  Single-binary Go CLI entrypoint, split by subcommand
+  main.go                   CLI router, run, status, service
+  cmd_init.go               Workspace initialization
+  cmd_config.go             Config get/set/show/check/edit
+  cmd_doctor.go             Environment & workspace health checks
+  cmd_task.go               submit / reply / list / search
+  cmd_plugin.go             Plugin lifecycle, actions, and deterministic tool dispatch
+  api.go                    Offline `inbox api` Client Interface v1 subcommands
 internal/
-  workspace/          Portable on-disk Markdown format, frontmatter, reply queue, search, views
-  runner/             Task state machine, scheduling, interruption, atomic receipt handoff, EventSink
-  api/                Client Interface v1 service, local Unix/TCP HTTP+SSE server, Go client
-  executor/           Pluggable CLI executors (codex, agy, grok, pi)
-  channel/            Inbound channel & notifier interfaces
-  plugin/             Workspace capability plugin interface (`internal/plugins/knowledge`)
-  settings/           Workspace configuration validation and feedback
-  lock/, service/     Single-instance lock and launchd/systemd/Task Scheduler integration
-clients/
-  sdk/                Zero-dependency Node SDK for Client Interface v1 (+ offline fallback)
-  vscode/             Zero-patch VS Code extension (`inbox-dev.inbox`)
-  obsidian/           Obsidian desktop adapter
+  workspace/                Portable on-disk Markdown format, frontmatter, reply queue, search, views
+  runner/                   Focused orchestration modules:
+    daemon.go               Watcher main loop, single-instance lock, hot reload, graceful drain
+    intake.go               new.md / inbox/ intake, compose template sync, task creation
+    lifecycle.go            Per-task state machine, reply queue consumption, status transitions
+    model_sync.go           Runtime engine/model/effort reconciliation
+    dispatch.go             Executor spawning & session lifecycle
+    prompt.go               Task prompt assembly & contract injection
+    stream.go               JSONL stream draining & secret redaction
+    handoff.go              Atomic .run/next-receipt.md acceptance & publication
+    progress_format.go      Structured progress formatting helpers
+    progress_log.go         Engine stream-to-progress event extraction
+    attachments.go          Safe relative attachment copying & cleanup
+    retention.go            Scratch & closed-task stream retention sweeps
+    schedules.go, cron.go   Markdown schedule matching & dispatch
+    classification.go       Automatic project classification
+    peer.go, agy.go         Bounded peer messaging & agy lifecycle resilience
+  api/                      Client Interface v1 split by resource (tasks, replies, attachments, links, server, client, events)
+  capabilities/             Native Skills/MCP sync split by responsibility (sync, registry, backup, codex, json_engines, publication)
+  executor/                 Pluggable CLI executors (codex, agy + quota parser, grok, pi)
+  channel/                  Inbound channel & notifier interfaces
+  plugin/                   Plugin Contract v1 (CapabilityPlugin, ToolPlugin, AliasProvider, workspace plugin.json loader)
+  plugins/
+    registry.go             Bundled + workspace plugin registry
+    dreaming/               Official bundled Dreaming plugin in pure Go (collector, validator, auditor, commit, embedded prompts)
+  settings/                 Workspace configuration validation and feedback
+  lock/, service/           Kernel single-instance lock and launchd/systemd/Task Scheduler integration
+clients/                    Modern pnpm + TypeScript (strict ESM) + tsdown + Vitest + Biome workspace
+  sdk/                      Zero-runtime-dependency TypeScript SDK & shared Client Interface v1 types
+  vscode/                   Zero-patch VS Code extension (`inbox-dev.inbox`)
+  obsidian/                 Obsidian desktop adapter (split into helpers, views, modal, main)
 docs/
-  architecture.md     System overview and invariants
-  client-protocol.md  Client Interface v1 specification
+  architecture.md           System overview and invariants
+  client-protocol.md        Client Interface v1 specification
+  plugins.md                Plugin Contract v1 & Dreaming guide
 ```
 
 ## On-Disk Format (Zero-Plugin Baseline)
@@ -44,8 +71,9 @@ tasks/<id>/
   .run/                     # Watcher-private runtime state (session.json, reply-inbox, progress.log)
 library/
   artifacts/                # Long-term deliverables
-  knowledge/                # Optional Knowledge plugin pages
+  knowledge/                # Optional Dreaming knowledge pages
   goals/
+plugins/<id>/               # Optional workspace-local external plugins (plugin.json)
 settings/
   config.json               # Workspace settings (defaults to native_config_mode: "inherit")
   contract.md               # Agent handoff contract
@@ -56,6 +84,7 @@ settings/
   api.json                  # Live Client Interface v1 endpoint discovery file
   api.sock                  # Unix domain socket (macOS/Linux)
   config-status.json        # Watcher validation feedback
+  dreaming-state.json       # Dreaming incremental digest ledger (when enabled)
 ```
 
 ## Core Invariants
@@ -64,4 +93,4 @@ settings/
 2. **Editor-agnostic Markdown**: Receipts only contain standard relative paths and `file:///` or `https://` URIs. Visual clients interpret links natively via Client Interface v1 (`POST /v1/links/resolve`).
 3. **Atomic handoff & safe concurrency**: Agents write `.run/next-receipt.md`; the watcher atomically publishes it to `receipt.md` while preserving user replies. Clients submit replies through `POST /v1/tasks/{id}/replies` with `expected_version` CAS or `inbox api reply`, avoiding file-overwrite conflicts.
 4. **No unsolicited global side effects**: `native_config_mode` defaults to `"inherit"` so Inbox does not rewrite global agent CLI configurations unless explicitly set to `"managed"`. Unattended execution is opt-in.
-5. **Single static Go binary**: `go.mod` has zero external dependencies (`CGO_ENABLED=0` cross-compilable across macOS, Linux, Windows). Visual clients under `clients/` are strictly optional thin adapters.
+5. **Single static Go binary**: `go.mod` has zero external dependencies (`CGO_ENABLED=0` cross-compilable across macOS, Linux, Windows). Visual clients under `clients/` are strictly optional thin TypeScript adapters.

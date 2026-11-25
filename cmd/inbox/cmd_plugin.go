@@ -19,24 +19,38 @@ func pluginCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer
 		return err
 	}
 	if len(args) == 0 || args[0] == "list" {
-		return printJSON(out, plugins.Entries(cfg))
+		entries, err := plugins.EntriesInWorkspace(p, cfg)
+		if err != nil {
+			return err
+		}
+		return printJSON(out, entries)
 	}
 	switch args[0] {
 	case "enable", "disable":
-		if len(args) != 2 || args[1] != plugins.Knowledge {
-			return errors.New("plugin enable|disable knowledge")
+		if len(args) != 2 {
+			return errors.New("plugin enable|disable <id>")
 		}
-		enabled := args[0] == "enable"
-		if err := plugins.SetKnowledge(p, enabled, enabled && cfg.Plugins[plugins.Knowledge].Maintenance); err != nil {
+		reg, err := plugins.WorkspaceRegistry(p)
+		if err != nil {
 			return err
 		}
-		fmt.Fprintln(out, localized(p, "Knowledge setting saved", "知识插件设置已保存"))
+		id := reg.Resolve(args[1])
+		enabled := args[0] == "enable"
+		current := reg.ConfigFor(cfg, id)
+		if err := reg.Set(p, id, settings.PluginConfig{Enabled: enabled, Maintenance: enabled && current.Maintenance}); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, localized(p, "Plugin setting saved", "插件设置已保存"))
 		return nil
 	case "maintenance":
-		if len(args) != 2 || args[1] != "on" && args[1] != "off" {
-			return errors.New("plugin maintenance on|off")
+		if len(args) < 2 || len(args) > 3 || (args[1] != "on" && args[1] != "off") {
+			return errors.New("plugin maintenance on|off [id]")
 		}
-		if err := plugins.SetKnowledge(p, true, args[1] == "on"); err != nil {
+		id := plugins.Dreaming
+		if len(args) == 3 {
+			id = args[2]
+		}
+		if err := plugins.Set(p, id, settings.PluginConfig{Enabled: true, Maintenance: args[1] == "on"}); err != nil {
 			return err
 		}
 		fmt.Fprintln(out, localized(p, "Maintenance setting saved", "自动整理设置已保存"))
@@ -58,8 +72,16 @@ func pluginCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer
 			return err
 		}
 		id := workspace.NewID(title) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-		return submit(p, []string{"--plugin", plugins.Knowledge, "--id", id, body}, strings.NewReader(""), out)
+		return submit(p, []string{"--plugin", plugins.Dreaming, "--id", id, body}, strings.NewReader(""), out)
 	default:
-		return errors.New("plugin list|enable|disable|recall|update|maintenance")
+		// Dispatch deterministic plugin tools: `inbox plugin <id> <tool> [args...]`
+		reg, err := plugins.WorkspaceRegistry(p)
+		if err != nil {
+			return err
+		}
+		if _, ok := reg.Get(args[0]); ok {
+			return reg.RunTool(p, cfg, args[0], args[1:], out)
+		}
+		return errors.New("plugin list|enable|disable|maintenance|recall|update|<id> <tool>")
 	}
 }

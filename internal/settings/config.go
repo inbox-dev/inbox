@@ -72,7 +72,7 @@ func Defaults() Config {
 		PollSeconds: 2, QuietSeconds: 5, ReviewSeconds: 3600,
 		ScratchDays: 14, Notifications: true, NotificationSound: map[string]string{},
 		Phone:   Phone{Account: "iCloud", Folder: "Inbox"},
-		Plugins: map[string]PluginConfig{"knowledge": {}},
+		Plugins: map[string]PluginConfig{"dreaming": {}},
 	}
 }
 
@@ -136,11 +136,11 @@ func Save(p workspace.Paths, c Config) error {
 
 func Validate(c Config) error {
 	for name, plugin := range c.Plugins {
-		if name != "knowledge" {
+		if !safeName(name) {
 			return fmt.Errorf("unsupported plugin %q", name)
 		}
 		if plugin.Maintenance && !plugin.Enabled {
-			return fmt.Errorf("knowledge maintenance requires the plugin to be enabled")
+			return fmt.Errorf("%s maintenance requires the plugin to be enabled", name)
 		}
 	}
 	if c.Mode != "" && c.Mode != "normal" && c.Mode != "reset" {

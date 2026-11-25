@@ -1,25 +1,28 @@
 # Inbox Clients
 
-Optional, thin visual adapters built on **Inbox Client Interface v1** (`docs/client-protocol.md`). The Go watcher owns all task state and execution; installing a client never starts a watcher or modifies editor binaries.
+Optional, thin visual adapters written in **strict TypeScript (ESM)** on top of **Inbox Client Interface v1** (`docs/client-protocol.md`). The Go watcher owns all task state and execution; installing a client never starts a watcher or modifies editor binaries.
 
 ```text
 clients/
-  sdk/        Zero-dependency Node SDK (live HTTP+SSE over .state/api.json, `inbox api` CLI, offline helpers)
-  vscode/     Zero-patch VS Code extension (`inbox-dev.inbox`)
-  obsidian/   Obsidian desktop plugin
-  build.js    Bundles each client adapter with esbuild
+  sdk/src/           Zero-runtime-dependency TypeScript SDK & shared Client Interface v1 types
+  vscode/src/        Zero-patch VS Code extension (`inbox-dev.inbox`)
+  obsidian/src/      Obsidian desktop adapter (helpers, views, modal, main)
+  scripts/           TypeScript packaging helpers (Node 22+/24 native TS execution)
+  tsdown.config.ts   Rolldown/Oxc bundler config (ESM+CJS+d.ts for SDK, CJS bundles for VS Code & Obsidian)
+  vitest.config.ts   Vitest test runner configuration
+  biome.json         Biome formatter & linter configuration
 ```
 
-## Build and Test
+## Build, Lint, and Test
 
-Requires Node.js 22+ and npm. From `clients/`:
+Requires Node.js 22+ and `pnpm` 10+. From `clients/`:
 
 ```sh
-npm test
-npm ci
-npm run build
-npm run package:vscode
-npm run package:obsidian
+pnpm install
+pnpm check             # Biome lint + TypeScript typecheck + Vitest + tsdown build
+pnpm test              # Vitest unit tests
+pnpm package:vscode    # Build and package inbox-1.0.0.vsix
+pnpm package:obsidian  # Build and package dist/inbox-obsidian.zip
 ```
 
 ## VS Code (`inbox-dev.inbox`)

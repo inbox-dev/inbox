@@ -13,21 +13,46 @@ permissions:
   contents: read
 
 jobs:
-  lint-and-build:
+  go-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Go format check
+        run: test -z "$(gofmt -l cmd internal)"
+      - name: Go vet, test, and build
+        run: |
+          go vet ./...
+          go test ./...
+          go build ./cmd/inbox
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.1
+
+  clients-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Go vet and build
+          cache: 'pnpm'
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - name: Install, lint, typecheck, test, and build clients
+        working-directory: clients
         run: |
-          go vet ./...
-          go build ./cmd/inbox
-      - name: Client unit tests
-        run: npm test --prefix clients
+          pnpm install --frozen-lockfile
+          pnpm check
+
+  shell-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - name: Shell syntax check
-        run: sh -n scripts/build.sh install.sh
+        run: sh -n scripts/build.sh scripts/deploy-local.sh install.sh

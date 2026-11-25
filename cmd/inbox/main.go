@@ -248,9 +248,9 @@ inbox [--workspace PATH] COMMAND
   run [--once]                   Watch this workspace
   list [--json]                  List stable task receipts
   search [--json] [--project NAME] WORDS  Find previous tasks, including archived tasks
-  submit [--id NAME] [--plugin knowledge] [TEXT]
+  submit [--id NAME] [--plugin dreaming] [TEXT]
   reply ID [TEXT]                Continue a task or change its status
-  plugin list|enable|disable|recall|update|maintenance
+  plugin list|enable|disable|maintenance|recall|update|<id> <tool>
   service plan|install|uninstall  Background service
   api <subcommand>               Client Interface v1 JSON commands
   version
@@ -270,9 +270,9 @@ inbox [--workspace PATH] COMMAND
   run [--once]                   运行工作区监视进程
   list [--json]                  列出任务回执
   search [--json] [--project NAME] 关键词  搜索任务及归档历史
-  submit [--id NAME] [--plugin knowledge] [TEXT]
+  submit [--id NAME] [--plugin dreaming] [TEXT]
   reply ID [TEXT]                继续任务或改变状态
-  plugin list|enable|disable|recall|update|maintenance
+  plugin list|enable|disable|maintenance|recall|update|<id> <tool>
   service plan|install|uninstall  后台服务
   api <subcommand>               Client Interface v1 JSON 接口命令
   version

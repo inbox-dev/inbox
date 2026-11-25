@@ -53,22 +53,22 @@ inbox api resolve-link --source /path/to/receipt.md --href attachments/note.txt#
 inbox api events
 ```
 
-完整接口规范见 [docs/client-protocol.md](docs/client-protocol.md)，系统架构见 [docs/architecture.md](docs/architecture.md)。
+完整接口规范见 [docs/client-protocol.md](docs/client-protocol.md)，插件契约与内置 **Dreaming** 知识/成果巩固插件见 [docs/plugins.md](docs/plugins.md)，系统架构见 [docs/architecture.md](docs/architecture.md)。
 
 ## 可视化客户端（可选）
 
-`clients/` 目录提供基于 Client Interface v1 的薄客户端：
+`clients/` 目录提供基于 TypeScript + pnpm + tsdown + Vitest + Biome 构建的薄客户端：
 
 - **VS Code / Cursor 扩展**（`clients/vscode/`，ID `inbox-dev.inbox`）：使用官方 `DocumentLinkProvider` 与 `DocumentPasteEditProvider`、实时 SSE 刷新，**零应用包补丁**。
 - **Obsidian 桌面插件**（`clients/obsidian/`）：独立任务视图、草稿保护与外部文件预览。
-- **SDK**（`clients/sdk/`）：零依赖 Node 客户端，方便构建 Web UI、菜单栏工具或自定义集成。
+- **SDK**（`clients/sdk/`）：零运行时依赖 TypeScript 客户端与协议类型源，方便构建 Web UI、菜单栏工具或自定义集成。
 
 打包与测试：
 
 ```sh
 go test ./...
-npm test --prefix clients
-npm ci --prefix clients && npm run build --prefix clients
+pnpm --dir clients install --frozen-lockfile
+pnpm --dir clients check
 ```
 
 ## 开源许可

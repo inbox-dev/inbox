@@ -89,7 +89,7 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 		if err != nil {
 			return err
 		}
-		if !plugins.Enabled(cfg, *plugin) {
+		if !plugins.EnabledInWorkspace(p, cfg, *plugin) {
 			return fmt.Errorf(localized(p, "Plugin %s is unavailable", "插件 %s 不可用"), *plugin)
 		}
 	}

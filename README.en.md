@@ -46,20 +46,22 @@ inbox api resolve-link --source /path/to/receipt.md --href attachments/note.txt#
 inbox api events
 ```
 
-See [docs/client-protocol.md](docs/client-protocol.md) for the full specification and [docs/architecture.md](docs/architecture.md) for system design.
+See [docs/client-protocol.md](docs/client-protocol.md) for the full API specification, [docs/plugins.md](docs/plugins.md) for Plugin Contract v1 and the built-in pure-Go **Dreaming** plugin, and [docs/architecture.md](docs/architecture.md) for system design.
 
 ## Optional Visual Clients
 
+Built with TypeScript (strict ESM), pnpm workspaces, tsdown, Vitest, and Biome:
+
 - **VS Code / Cursor (`clients/vscode/`, ID `inbox-dev.inbox`)**: Official `DocumentLinkProvider` + `DocumentPasteEditProvider` + live SSE updates, zero app-bundle patches.
 - **Obsidian Desktop (`clients/obsidian/`)**: Dedicated task sidebar, draft-preserving reply view, and file preview.
-- **SDK (`clients/sdk/`)**: Zero-dependency Node client for building Web UIs, menu-bar apps, or bots.
+- **SDK (`clients/sdk/`)**: Zero-runtime-dependency TypeScript client & protocol types for building Web UIs, menu-bar apps, or bots.
 
 ## Development
 
 ```sh
 go test ./...
-npm test --prefix clients
-npm ci --prefix clients && npm run build --prefix clients
+pnpm --dir clients install --frozen-lockfile
+pnpm --dir clients check
 ```
 
 ## License

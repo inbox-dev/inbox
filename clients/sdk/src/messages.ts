@@ -1,6 +1,8 @@
-'use strict';
+import type { ErrorCode, TaskStatus } from './types.ts';
 
-const messages = {
+type MessageKey = ErrorCode | `status.${TaskStatus}`;
+
+const messages: Record<'en' | 'zh', Record<MessageKey, string>> = {
   en: {
     'status.needs-you': 'Needs you',
     'status.your-todo': 'Your action',
@@ -43,17 +45,33 @@ const messages = {
   },
 };
 
-const STATUSES = Object.freeze(['needs-you', 'your-todo', 'running', 'review', 'later', 'closed']);
-const ERROR_CODES = Object.freeze(Object.fromEntries(
-  Object.keys(messages.en).filter(key => !key.startsWith('status.')).map(key => [key, key]),
-));
+export const STATUSES: readonly TaskStatus[] = Object.freeze([
+  'needs-you',
+  'your-todo',
+  'running',
+  'review',
+  'later',
+  'closed',
+]);
 
-function localize(language, key) {
-  return messages[/^zh(?:[-_]|$)/i.test(language || '') ? 'zh' : 'en'][key] ?? key;
+export const ERROR_CODES: Readonly<Record<ErrorCode, ErrorCode>> = Object.freeze(
+  Object.fromEntries(
+    (Object.keys(messages.en) as MessageKey[])
+      .filter((key): key is ErrorCode => !key.startsWith('status.'))
+      .map((key) => [key, key]),
+  ) as Record<ErrorCode, ErrorCode>,
+);
+
+export function localize(language: string | undefined, key: string): string {
+  const table = messages[/^zh(?:[-_]|$)/i.test(language || '') ? 'zh' : 'en'] as Record<string, string>;
+  return table[key] ?? key;
 }
 
-class CoreError extends Error {
-  constructor(code, details = {}) {
+export class CoreError extends Error {
+  readonly code: ErrorCode;
+  readonly details: Record<string, unknown>;
+
+  constructor(code: ErrorCode, details: Record<string, unknown> = {}) {
     super(localize('en', code));
     this.name = 'CoreError';
     this.code = code;
@@ -61,11 +79,11 @@ class CoreError extends Error {
   }
 }
 
-function localizeError(error, language) {
-  const code = Object.hasOwn(ERROR_CODES, error?.code) ? error.code : 'IO_ERROR';
+export function localizeError(error: unknown, language?: string): string {
+  const errObj = error as { code?: string; details?: { path?: string }; path?: string } | undefined;
+  const code: ErrorCode =
+    errObj?.code && Object.hasOwn(ERROR_CODES, errObj.code) ? (errObj.code as ErrorCode) : 'IO_ERROR';
   const text = localize(language, code);
-  const file = error?.details?.path ?? error?.path;
+  const file = errObj?.details?.path ?? errObj?.path;
   return file ? `${text} (${file})` : text;
 }
-
-module.exports = { ERROR_CODES, STATUSES, CoreError, localize, localizeError };

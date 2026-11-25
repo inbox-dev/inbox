@@ -1,5 +1,3 @@
-'use strict';
-
 const labels = {
   en: {
     openLinkBeside: 'Open link beside receipt',
@@ -17,10 +15,11 @@ const labels = {
     replyQueued: '答复已排队',
     stop: '停止',
   },
-};
+} as const;
 
-function label(language, key) {
-  return (labels[language] || labels.en)[key] || labels.en[key] || key;
+export type LabelKey = keyof typeof labels.en;
+
+export function label(language: string, key: LabelKey): string {
+  const table = language === 'zh' ? labels.zh : labels.en;
+  return table[key] ?? labels.en[key] ?? key;
 }
-
-module.exports = { label };

@@ -1,8 +1,9 @@
 .DS_Store
 dist/
 dist-clients/
-clients/node_modules/
+**/node_modules/
 clients/dist/
+clients/sdk/dist/
 clients/vscode/dist/
 clients/vscode/*.vsix
 clients/*.zip

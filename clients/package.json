@@ -1,16 +1,26 @@
 {
-  "devDependencies": {
-    "@vscode/vsce": "^4.1.1",
-    "esbuild": "^0.28.2"
-  },
   "name": "inbox-clients",
   "private": true,
   "version": "1.0.0",
-  "description": "Inbox Client Interface v1 SDK with thin VS Code and Obsidian adapters",
+  "type": "module",
+  "description": "Inbox Client Interface v1 TypeScript SDK with thin VS Code and Obsidian adapters",
+  "packageManager": "pnpm@10.0.0",
   "scripts": {
-    "build": "node build.js",
-    "test": "node --test",
-    "package:vscode": "npm run build && cd vscode && vsce package --no-dependencies",
-    "package:obsidian": "npm run build && node package-obsidian.js"
+    "build": "tsdown && node scripts/copy-obsidian-assets.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "package:vscode": "pnpm build && pnpm --dir vscode exec vsce package --no-dependencies",
+    "package:obsidian": "pnpm build && node scripts/package-obsidian.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "@types/node": "^22.15.0",
+    "@vscode/vsce": "^3.5.0",
+    "tsdown": "^0.23.7",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.0"
   }
 }

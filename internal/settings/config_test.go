@@ -99,3 +99,19 @@ func TestValidateProjectAndCapabilityBoundary(t *testing.T) {
 		t.Fatal("unsafe capability accepted")
 	}
 }
+
+func TestValidateAllowsSubsetOfEngines(t *testing.T) {
+	c := Defaults()
+	c.DefaultExecutor = "agy"
+	c.Engines = map[string]Engine{
+		"agy":   {Command: "agy"},
+		"codex": {Command: "codex"},
+	}
+	if err := Validate(c); err != nil {
+		t.Fatalf("valid subset of engines rejected: %v", err)
+	}
+	c.Engines["codex"] = Engine{Command: ""}
+	if err := Validate(c); err == nil {
+		t.Fatal("configured engine with empty command accepted")
+	}
+}

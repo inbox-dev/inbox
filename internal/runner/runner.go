@@ -168,13 +168,9 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 	if err := os.Remove(filepath.Join(p.Root, ".state", "reload-handoff")); err == nil {
 		slog.Info("watcher started after hot handoff", "workspace", p.Root)
 	}
-	if err := recoverBoxCreatingAttachments(p.Root); err != nil {
-		return fmt.Errorf("recover staged attachments: %w", err)
-	}
 	s := instance(p)
 	s.events = opts.Events
 	ctx, cancel := context.WithCancel(ctx)
-	var receiverDone chan struct{}
 	shutdown := func() {
 		if !once && runtime.GOOS != "windows" && !serviceStopRequested(p.Root) {
 			s.detachAndDrain()
@@ -184,15 +180,8 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 	}
 	defer func() {
 		cancel()
-		if receiverDone != nil {
-			<-receiverDone
-		}
 		shutdown()
 	}()
-	if boxBuild && !once {
-		receiverDone = make(chan struct{})
-		go func() { defer close(receiverDone); s.receiveNew(ctx) }()
-	}
 	if err := s.tick(ctx); err != nil {
 		return err
 	}
@@ -224,12 +213,6 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 	for {
 		s.ioMu.Lock()
 		cfg, err := s.loadConfig()
-		if err != nil {
-			if fallback, ok := s.boxFaultFallback(); ok {
-				cfg = fallback
-				err = nil
-			}
-		}
 		s.ioMu.Unlock()
 		if err != nil {
 			return err
@@ -312,7 +295,7 @@ func (s *Service) tick(ctx context.Context) error {
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
 	defer func() {
-		if err := workspace.SyncViews(s.paths, s.config.BoxMode()); err != nil {
+		if err := workspace.SyncViews(s.paths); err != nil {
 			slog.Warn("navigation sync failed", "error", err)
 		}
 	}()
@@ -330,9 +313,6 @@ func (s *Service) tickLocked(ctx context.Context) error {
 	syncBoundary("intake", s.paths, intakeErr)
 	if intakeErr != nil {
 		slog.Error("intake failed", "error", intakeErr)
-	}
-	if cfg.BoxMode() {
-		sweepAttachTray(s.paths.Root, 7*24*time.Hour)
 	}
 	scheduleErr := s.schedules(ctx, cfg)
 	syncBoundary("schedule", s.paths, scheduleErr)
@@ -374,11 +354,6 @@ func notify(cfg settings.Config, root, id, status string) {
 	if !isOne(status, "needs-you", "your-todo", "review", "closed", "later") {
 		return
 	}
-	if cfg.BoxMode() {
-		if err := workspace.SyncViews(workspace.New(root), true); err != nil {
-			slog.Warn("navigation sync before notification failed", "task", id, "error", err)
-		}
-	}
 	desktop, ok := channels.Notifier("desktop")
 	if !ok {
 		return
@@ -415,9 +390,6 @@ func (s *Service) loadConfig() (settings.Config, error) {
 			message := local(s.config.Language, "Configuration rejected; keeping the last valid settings. Check Settings or .state/config-error.txt for the reason.", "配置未通过校验，继续使用上一份有效设置。原因可在设置或 .state/config-error.txt 查看。")
 			if !s.hasConfig {
 				message = local(s.config.Language, "Configuration rejected; the watcher could not start. Check .state/config-error.txt.", "配置未通过校验，监视进程无法启动。请查看 .state/config-error.txt。")
-				if _, compatible := s.boxFaultFallback(); compatible {
-					message = local(s.config.Language, "Configuration rejected; the watcher is waiting for repair. Check the Box system status card.", "配置未通过校验，监视进程正等待修复。请查看 Box 系统故障卡。")
-				}
 			}
 			s.configFeedback(settings.ConfigStatus{State: "rejected", Message: message, SourceHash: sourceHash})
 		}
@@ -484,27 +456,6 @@ func (s *Service) intake(ctx context.Context, cfg settings.Config) error {
 	for _, entry := range entries {
 		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".md") {
 			sources = append(sources, filepath.Join(inbox, entry.Name()))
-		}
-	}
-	if cfg.BoxMode() {
-		goalsRoot := filepath.Join(s.paths.Root, "library", "goals")
-		goals, err := os.ReadDir(goalsRoot)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		for _, goal := range goals {
-			if !goal.IsDir() || !workspace.SafeID(goal.Name()) {
-				continue
-			}
-			entries, err := os.ReadDir(filepath.Join(goalsRoot, goal.Name()))
-			if err != nil {
-				return err
-			}
-			for _, entry := range entries {
-				if entry.Type().IsRegular() && entry.Name() != "goal.md" && strings.HasSuffix(entry.Name(), ".md") {
-					sources = append(sources, filepath.Join(goalsRoot, goal.Name(), entry.Name()))
-				}
-			}
 		}
 	}
 	for _, source := range sources {
@@ -673,22 +624,6 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 		return err
 	}
 	fm, body := workspace.ReadDocument(string(data))
-	if cfg.BoxMode() {
-		goalDir := filepath.Dir(source)
-		if filepath.Dir(goalDir) == filepath.Join(s.paths.Root, "library", "goals") && fm["goal"] == "" {
-			fm["goal"] = filepath.Base(goalDir)
-		}
-		project, err := goalProject(s.paths.Root, fm["goal"])
-		if err != nil {
-			return err
-		}
-		if isAutoProject(cfg, fm["project"]) && project != "" {
-			if cfg.Projects[project] == "" {
-				return fmt.Errorf("goal project %q is not configured", project)
-			}
-			fm["project"] = project
-		}
-	}
 	body = commentsRE.ReplaceAllString(body, "")
 	if compose {
 		body = acceptedRE.ReplaceAllString(body, "")
@@ -697,39 +632,12 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 		return nil
 	}
 	clean := workspace.Document(fm, strings.TrimSpace(body)+"\n")
-	quietSeconds := cfg.QuietSeconds
-	if cfg.BoxMode() && (source == filepath.Join(s.paths.Root, "new.md") || filepath.Dir(source) == filepath.Join(s.paths.Root, "inbox")) {
-		quietSeconds = 3
-	}
-	if !quiet(source, quietSeconds) {
+	if !quiet(source, cfg.QuietSeconds) {
 		return nil
 	}
 	currentInfo, err := os.Stat(source)
 	if err != nil || !currentInfo.ModTime().Equal(savedInfo.ModTime()) {
 		return err
-	}
-	if cfg.BoxMode() {
-		seen, err := boxRecentlySeen(s.paths.Root, body)
-		if err != nil {
-			return err
-		}
-		if seen {
-			current, err := os.ReadFile(source)
-			currentInfo, statErr := os.Stat(source)
-			if err != nil || statErr != nil || !bytes.Equal(current, data) || !currentInfo.ModTime().Equal(savedInfo.ModTime()) {
-				return err
-			}
-			if compose {
-				template := templates.ComposeForConfig(cfg)
-				note := "\n> " + time.Now().Format("2006-01-02 15:04") + " 这段和刚派发过的一条一字不差，没有再派发。\n"
-				if err := workspace.AtomicWrite(source, append(template, []byte(note)...), 0644); err != nil {
-					return err
-				}
-				_ = writeComposeFingerprint(s.paths.Root, composeTemplateFingerprint(template))
-				return nil
-			}
-			return os.Remove(source)
-		}
 	}
 	title := strings.TrimSuffix(filepath.Base(source), ".md")
 	if compose {
@@ -766,17 +674,8 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 		return err
 	}
 	var accepted string
-	occurrence := ""
-	if cfg.BoxMode() {
-		occurrence = strconv.FormatInt(savedInfo.ModTime().UnixNano(), 10)
-	}
-	if err := s.createNamed(ctx, cfg, title, clean, "", source, occurrence, naming, cfg.BoxMode(), &accepted); err != nil {
+	if err := s.createNamed(ctx, cfg, title, clean, "", source, "", naming, false, &accepted); err != nil {
 		return err
-	}
-	if cfg.BoxMode() {
-		if err := boxRemember(s.paths.Root, body); err != nil {
-			return err
-		}
 	}
 	current, err = os.ReadFile(source)
 	if errors.Is(err, os.ErrNotExist) {
@@ -791,21 +690,7 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 	}
 	if compose {
 		baseTemplate := templates.ComposeForConfig(cfg)
-		template := append([]byte(nil), baseTemplate...)
-		if cfg.BoxMode() && accepted != "" {
-			stamp := time.Now().Format("2006-01-02 15:04")
-			label := strings.TrimSpace(firstLine(body))
-			if chars := []rune(label); len(chars) > 24 {
-				label = string(chars[:24]) + "…"
-			}
-			if label == "" || label == "task" {
-				label = filepath.Base(accepted)
-			}
-			label = strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ").Replace(label)
-			link := strings.Replace(workspace.ReceiptFileLink(filepath.Join(accepted, "receipt.md"), s.paths.Root, cfg.BoxMode()), "[receipt.md]", "["+label+"]", 1)
-			template = append(template, []byte("\n> "+stamp+" 已收下。 "+link+"\n")...)
-		}
-		if err := workspace.AtomicWrite(source, template, 0644); err != nil {
+		if err := workspace.AtomicWrite(source, baseTemplate, 0644); err != nil {
 			return err
 		}
 		_ = writeComposeFingerprint(s.paths.Root, composeTemplateFingerprint(baseTemplate))
@@ -880,34 +765,12 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 		return err
 	}
 	defer os.RemoveAll(stage)
-	var captured []string
-	published := false
-	defer func() {
-		if !published {
-			restoreWaitingAttachments(s.paths.Root, captured)
-		}
-	}()
 	for _, part := range []string{"attachments", "scratch", ".run"} {
 		if err := os.MkdirAll(filepath.Join(stage, part), 0755); err != nil {
 			return err
 		}
 	}
-	withAttachments := raw
-	if cfg.BoxMode() && source == filepath.Join(s.paths.Root, "new.md") {
-		withAttachments, captured, err = takeWaitingAttachments(s.paths.Root, stage, withAttachments, 3*time.Second)
-		if err != nil {
-			return err
-		}
-		stageURL := (&url.URL{Scheme: "vscode", Host: "file", Path: filepath.ToSlash(stage)}).String()
-		taskURL := (&url.URL{Scheme: "vscode", Host: "file", Path: filepath.ToSlash(taskPath)}).String()
-		withAttachments = strings.ReplaceAll(withAttachments, stageURL, taskURL)
-		encoded := strings.NewReplacer("(", "%28", ")", "%29")
-		withAttachments = strings.ReplaceAll(withAttachments, encoded.Replace(stageURL), encoded.Replace(taskURL))
-		withAttachments = strings.ReplaceAll(withAttachments, url.PathEscape(stage), url.PathEscape(taskPath))
-		withAttachments = strings.ReplaceAll(withAttachments, stage, taskPath)
-	}
-	var copiedSources []string
-	withAttachments, copiedSources, err = copyAttachmentsWithCleanup(s.paths.Root, source, stage, withAttachments, cfg.BoxMode())
+	withAttachments, copiedSources, err := copyAttachmentsWithCleanup(s.paths.Root, source, stage, raw)
 	if err != nil {
 		return err
 	}
@@ -936,15 +799,10 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 	if err := os.Rename(stage, taskPath); err != nil {
 		return fmt.Errorf("publish task: %w", err)
 	}
-	published = true
 	cleanupAttachments(copiedSources)
-	if err := clearCompatibilityCapture(cfg, taskPath); err != nil {
-		slog.Warn("staged attachment marker cleanup failed", "task", filepath.Base(taskPath), "error", err)
-	}
 	if accepted != nil {
 		*accepted = taskPath
 	}
-	s.recordWordUse(cfg, taskPath, body, "ask.md")
 	slog.Info("intake committed", "task", filepath.Base(taskPath), "source", filepath.Base(source), "schedule", schedule != "")
 	if !plugins.AllowTask(cfg, fm["plugin"], taskPath) {
 		meta.Queued = false
@@ -1048,33 +906,16 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 	}
 	if answer != "" && (fromMailbox || quiet(receiptPath, cfg.QuietSeconds)) {
 		command := strings.ToLower(strings.TrimSpace(answer))
-		if cfg.BoxMode() {
-			command = boxControlWord(answer)
-		}
 		if t.Status == "later" && !isOne(command, "now", "回来", "拿回来", "现在做") || t.Status == "closed" && !isOne(command, "restore", "恢复") {
 			return nil
 		}
 		if !fromMailbox && answer == meta.LastAnswer {
 			return nil
 		}
-		if cfg.BoxMode() && command == "claude" {
-			meta.Engine = "agy"
-			meta.Model = "claude-sonnet-4-6"
-			meta.SessionID = ""
-		}
 		rawAnswer := answer
-		var captured []string
-		if cfg.BoxMode() && !isOne(command, "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档", "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说", "now", "回来", "拿回来", "现在做", "restore", "恢复", "stop", "停", "停止") {
-			answer, captured, err = takeWaitingAttachments(s.paths.Root, taskPath, answer, 5*time.Second)
-			if err != nil {
-				restoreWaitingAttachments(s.paths.Root, captured)
-				return err
-			}
-		}
 		var copiedSources []string
-		answer, copiedSources, err = copyAttachmentsWithCleanup(s.paths.Root, receiptPath, taskPath, answer, cfg.BoxMode())
+		answer, copiedSources, err = copyAttachmentsWithCleanup(s.paths.Root, receiptPath, taskPath, answer)
 		if err != nil {
-			restoreWaitingAttachments(s.paths.Root, captured)
 			return err
 		}
 
@@ -1087,7 +928,6 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		// Persist the outbox before acknowledging either direct editor text or
 		// the durable mailbox entry. A failed dispatch needs an explicit reply.
 		if err := workspace.WriteMeta(taskPath, meta); err != nil {
-			restoreWaitingAttachments(s.paths.Root, captured)
 			return err
 		}
 		cleanupAttachments(copiedSources)
@@ -1099,7 +939,6 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		if err := appendReply(taskPath, answer); err != nil {
 			return err
 		}
-		s.recordWordUse(cfg, taskPath, answer, "reply.md")
 		if err := appendChat(taskPath, "user", answer); err != nil {
 			return err
 		}
@@ -1155,7 +994,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 			if err := workspace.WriteMeta(taskPath, meta); err != nil {
 				return err
 			}
-			return s.setStatus(taskPath, cfg, meta.PreviousStatus, local(cfg.Language, "Resumed.", "已恢复。"), cfg.BoxMode())
+			return s.setStatus(taskPath, cfg, meta.PreviousStatus, local(cfg.Language, "Resumed.", "已恢复。"))
 		}
 		if t.Status == "closed" && isOne(command, "restore", "恢复") {
 			meta.Pending = priorPending
@@ -1166,7 +1005,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 			if _, err := os.Stat(filepath.Join(taskPath, "scratch")); errors.Is(err, os.ErrNotExist) {
 				note += local(cfg.Language, " Temporary scratch files were already cleaned.", " 临时过程文件此前已清理。")
 			}
-			return s.setStatus(taskPath, cfg, "needs-you", note, cfg.BoxMode())
+			return s.setStatus(taskPath, cfg, "needs-you", note)
 		}
 		if isOne(command, "stop", "停", "停止") {
 			meta.Pending = ""
@@ -1198,13 +1037,10 @@ func saveDirectDraft(task string, cfg settings.Config, meta *workspace.Meta, rec
 	_, draft := workspace.SplitAnswer(receipt)
 	draft = cleanAnswer(draft)
 	command := strings.ToLower(draft)
-	if cfg.BoxMode() {
-		command = boxControlWord(draft)
-	}
 	if draft == "" || draft == meta.LastAnswer || isOne(command, "later", "稍后", "晚点", "搁着", "先不做", "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档", "stop", "停", "停止") {
 		return nil
 	}
-	saved, copiedSources, err := copyAttachmentsWithCleanup(filepath.Dir(filepath.Dir(task)), filepath.Join(task, "receipt.md"), task, draft, cfg.BoxMode())
+	saved, copiedSources, err := copyAttachmentsWithCleanup(filepath.Dir(filepath.Dir(task)), filepath.Join(task, "receipt.md"), task, draft)
 	if err != nil {
 		return err // The receipt still contains the draft for repair.
 	}
@@ -1233,11 +1069,6 @@ func resolveExecutorModel(cfg settings.Config, rawEngine, rawModel string) (stri
 		selection = cfg.DefaultExecutor
 	}
 	model := strings.TrimSpace(rawModel)
-	if cfg.BoxMode() {
-		if engineAlias, resolved, ok := boxModelAlias(model, cfg); ok {
-			selection, model = engineAlias, resolved
-		}
-	}
 	if strings.Contains(model, "/") {
 		parts := strings.SplitN(model, "/", 2)
 		selection, model = strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
@@ -1672,9 +1503,6 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 			next = workspace.Document(fields, body)
 		}
 		next = sessionReceipt(next, task, cfg, meta)
-		if cfg.ReceiptModes() {
-			meta.ReceiptMode = cfg.Mode
-		}
 		meta.ReceiptEngine, meta.ReceiptModel, meta.ReceiptEffort = receiptModelFields(cfg, meta)
 		if strings.TrimSpace(pending) != "" {
 			next = strings.TrimRight(next, "\n") + "\n" + pending + "\n"
@@ -1795,7 +1623,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	if !st.IsDir() {
 		return fmt.Errorf("project is not a directory")
 	}
-	if resume && meta.Engine != "" && (meta.Engine != selection || cfg.BoxMode() && selection == "agy" && meta.ActiveModel != "" && meta.ActiveModel != model) {
+	if resume && meta.Engine != "" && (meta.Engine != selection || selection == "agy" && meta.ActiveModel != "" && meta.ActiveModel != model) {
 		meta.SessionID = ""
 		resume = false
 	}
@@ -1870,7 +1698,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		effort = engine.ReasoningEffort
 	}
 	baseModel, baseEffort := model, effort
-	model, effort, tier := turnConfig(cfg, selection, model, effort)
+	tier := "default"
 	spec := executor.RunSpec{
 		WorkspaceRoot: s.paths.Root, TaskDir: task, RunDir: runDir, ProjectDir: project,
 		Prompt: prompt, DeveloperInstructions: devInstructions, ContractPath: filepath.Join(s.paths.Root, "settings", "contract.md"),
@@ -1883,14 +1711,13 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	if resume {
 		spec.SessionID = meta.SessionID
 	}
-	applyCompatibilityOptions(cfg, selection, tier, &spec)
 	launch, err := adapter.BuildCommand(parent, engine.ExecutorConfig(cfg.Language), spec)
 	if err != nil {
 		return fmt.Errorf("build %s command: %w", selection, err)
 	}
 	meta.SessionID = launch.SessionID
 
-	if cfg.BoxMode() && meta.Round > 0 {
+	if meta.Round > 0 {
 		archive := filepath.Join(runDir, "rounds")
 		if err := os.MkdirAll(archive, 0700); err != nil {
 			return err
@@ -1909,11 +1736,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	if err != nil {
 		return err
 	}
-	stderrFlags := os.O_CREATE | os.O_APPEND | os.O_WRONLY
-	if cfg.BoxMode() {
-		stderrFlags = os.O_CREATE | os.O_TRUNC | os.O_WRONLY
-	}
-	stderr, err := os.OpenFile(filepath.Join(runDir, "stderr.log"), stderrFlags, 0600)
+	stderr, err := os.OpenFile(filepath.Join(runDir, "stderr.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
 		stream.Close()
 		return err
@@ -1977,14 +1800,12 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		_ = stdinFile.Close()
 	}
 	quotaCtx, cancelQuota := context.WithCancel(context.Background())
-	watchCtx, cancelWatch := context.WithCancel(context.Background())
 	job := &process{
 		cmd:      cmd,
 		detachCh: make(chan struct{}),
 		done:     make(chan struct{}),
 		cancel: func() {
 			cancelQuota()
-			cancelWatch()
 			stopCommand(cmd)
 			time.AfterFunc(1250*time.Millisecond, func() { _ = read.Close() })
 			time.AfterFunc(1500*time.Millisecond, cancel)
@@ -2009,21 +1830,19 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		meta.AgyStartRetry = &workspace.AgyStartRetry{Attempt: retry.Attempt, Reason: retry.Reason, Answer: answer, Resume: resume}
 	}
 	meta.Started = time.Now().Format(time.RFC3339Nano)
-	if cfg.BoxMode() {
-		meta.RoundID = meta.Started
-		meta.RoundStarted = meta.Started
-		meta.ExecutionSessionID = ""
-		meta.ExecutionStartedAt = ""
-		meta.ExecutionStartEvent = ""
-		if retry != nil && len(meta.Runs) > 0 && meta.Runs[len(meta.Runs)-1].ExecutionStartedAt == "" {
-			meta.Runs = meta.Runs[:len(meta.Runs)-1]
-		}
-		run := workspace.ExecutionRun{RoundID: meta.RoundID, Engine: selection, Started: meta.Started}
-		if resume {
-			run.SessionID = meta.SessionID
-		}
-		meta.Runs = append(meta.Runs, run)
+	meta.RoundID = meta.Started
+	meta.RoundStarted = meta.Started
+	meta.ExecutionSessionID = ""
+	meta.ExecutionStartedAt = ""
+	meta.ExecutionStartEvent = ""
+	if retry != nil && len(meta.Runs) > 0 && meta.Runs[len(meta.Runs)-1].ExecutionStartedAt == "" {
+		meta.Runs = meta.Runs[:len(meta.Runs)-1]
 	}
+	run := workspace.ExecutionRun{RoundID: meta.RoundID, Engine: selection, Started: meta.Started}
+	if resume {
+		run.SessionID = meta.SessionID
+	}
+	meta.Runs = append(meta.Runs, run)
 	meta.Quota, meta.QuotaAt = nil, ""
 	meta.Usage = nil
 	meta.Pending = ""
@@ -2050,7 +1869,9 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		if reason == "" {
 			reason = "EOF"
 		}
-		runningNotice = fmt.Sprintf("已提交：启动连接异常（%s），自动重试（第 %d/%d 次）。", reason, retry.Attempt, len(agyStartRetryDelays))
+		runningNotice = local(cfg.Language,
+			fmt.Sprintf("Startup connection error (%s); retrying automatically (%d/%d).", reason, retry.Attempt, len(agyStartRetryDelays)),
+			fmt.Sprintf("启动连接异常（%s），自动重试（第 %d/%d 次）。", reason, retry.Attempt, len(agyStartRetryDelays)))
 	}
 	if err := s.setStatus(task, cfg, "running", runningNotice); err != nil {
 		job.cancel()
@@ -2072,25 +1893,17 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		roundLabel += "/" + model
 	}
 	_ = writeProgressLog(task, []string{roundLabel})
-	if cfg.BoxMode() && selection == "agy" {
+	if selection == "agy" {
 		go s.collectAgyQuota(task, meta.RoundID, cfg, startAgyQuotaProbe(quotaCtx, cfg, model))
 	} else {
 		cancelQuota()
 	}
 	roundID := meta.RoundID
-	if roundID == "" {
-		roundID = meta.Started
-	}
 	state := &eventState{session: meta.SessionID, roundID: roundID, answer: answer, resume: resume}
 	if resume {
 		state.expectedSession = meta.SessionID
 	}
 	job.state = state
-	var cliWatchDone chan struct{}
-	if cfg.BoxMode() && selection == "agy" {
-		cliWatchDone = make(chan struct{})
-		go func() { defer close(cliWatchDone); watchAgyProgress(watchCtx, task, roundID, state, false) }()
-	}
 	drained := make(chan struct{})
 	go func() { defer close(drained); s.drain(task, selection, read, state, 0, cfg); _ = read.Close() }()
 	exited := make(chan struct{})
@@ -2110,22 +1923,14 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 			_ = stream.Close()
 			_ = stderr.Close()
 			cancelQuota()
-			cancelWatch()
 			cancel()
-			if cliWatchDone != nil {
-				<-cliWatchDone
-			}
 			s.finish(parent, cfg, task, selection, state, waitErr, job)
 		case <-job.detachCh:
 			cancelQuota()
-			cancelWatch()
 			<-tailErr
 			<-drained
 			_ = stream.Close()
 			_ = stderr.Close()
-			if cliWatchDone != nil {
-				<-cliWatchDone
-			}
 			s.mu.Lock()
 			if s.active[id] == job {
 				delete(s.active, id)
@@ -2203,7 +2008,6 @@ func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, r
 	}
 	reader := bufio.NewReaderSize(pipe, 64*1024)
 	progState := newProgressState()
-	boxProgress := newBoxProgressState()
 	adapter, ok := executors.Get(engine)
 	if !ok {
 		state.mu.Lock()
@@ -2237,46 +2041,19 @@ func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, r
 				if err := adapter.ParseStreamLine(trimmed, &turn); err == nil {
 					state.mu.Lock()
 					state.updateTurn(turn)
-					var event map[string]json.RawMessage
-					var kind string
-					confirmed, executionStarted := false, false
-					if cfg.BoxMode() {
-						kind, event = compatibilityEvent(engine, trimmed)
-						confirmed, executionStarted = state.observeExecution(engine, kind, event)
-					}
 					state.mu.Unlock()
-					if cfg.BoxMode() {
-						entries, chat := boxProgressEvent(engine, kind, event, boxProgress)
-						if !replaying {
-							if confirmed {
-								s.persistExecutionConfirmation(task, engine, state, cfg, executionStarted)
-							}
-							if err := writeBoxProgress(task, entries); err != nil {
-								slog.Warn("progress update failed", "task", filepath.Base(task), "error", err)
-							}
-							for _, message := range chat {
-								if err := appendChat(task, "assistant", message); err != nil {
-									slog.Warn("chat update failed", "task", filepath.Base(task), "error", err)
-								}
-							}
-							if len(entries) > 0 || len(chat) > 0 || confirmed {
-								persistOffset()
+					entries, chat := extractProgressEvents(engine, trimmed, turn, progState)
+					if !replaying {
+						if err := writeProgressLog(task, entries); err != nil {
+							slog.Warn("progress update failed", "task", filepath.Base(task), "error", err)
+						}
+						for _, message := range chat {
+							if err := appendChat(task, "assistant", message); err != nil {
+								slog.Warn("chat update failed", "task", filepath.Base(task), "error", err)
 							}
 						}
-					} else {
-						entries, chat := extractProgressEvents(engine, trimmed, turn, progState)
-						if !replaying {
-							if err := writeProgressLog(task, entries); err != nil {
-								slog.Warn("progress update failed", "task", filepath.Base(task), "error", err)
-							}
-							for _, message := range chat {
-								if err := appendChat(task, "assistant", message); err != nil {
-									slog.Warn("chat update failed", "task", filepath.Base(task), "error", err)
-								}
-							}
-							if len(entries) > 0 || len(chat) > 0 {
-								persistOffset()
-							}
+						if len(entries) > 0 || len(chat) > 0 {
+							persistOffset()
 						}
 					}
 				}
@@ -2405,23 +2182,13 @@ func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) err
 	if job == nil || interrupted || !plugins.TaskAllowed(cfg, t.Path) {
 		return nil
 	}
-	if cfg.BoxMode() && job.state != nil {
-		fresh := persistedEventState(t.Path, t.Meta)
-		job.state.mu.Lock()
-		job.state.session, job.state.completed, job.state.failed = fresh.session, fresh.completed, fresh.failed
-		job.state.usage, job.state.final = fresh.usage, fresh.final
-		job.state.agyRawStatus, job.state.agyTurnComplete, job.state.agyDenied = fresh.agyRawStatus, fresh.agyTurnComplete, fresh.agyDenied
-		job.state.executionSession, job.state.executionStartedAt, job.state.executionStartEvent = fresh.executionSession, fresh.executionStartedAt, fresh.executionStartEvent
-		job.state.mu.Unlock()
-		s.persistExecutionConfirmationLocked(t.Path, t.Meta.Engine, job.state, cfg, fresh.executionStartedAt != "")
-	}
 	meta, err := workspace.ReadMeta(t.Path)
 	if err != nil || meta.HandedBack {
 		return err
 	}
 	if job.state != nil {
 		job.state.mu.RLock()
-		if job.state.failed != "" && !(cfg.BoxMode() && meta.Engine == "agy") || (meta.Engine == "grok" || cfg.BoxMode() && meta.Engine != "agy") && !job.state.completed {
+		if (job.state.failed != "" && meta.Engine != "agy") || (meta.Engine == "grok" && !job.state.completed) {
 			job.state.mu.RUnlock()
 			return nil
 		}
@@ -2442,7 +2209,7 @@ func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) err
 		return err
 	}
 	quietFor := 250 * time.Millisecond
-	if cfg.BoxMode() && meta.Engine == "agy" {
+	if meta.Engine == "agy" {
 		quietFor = 5 * time.Second
 	}
 	if !info.Mode().IsRegular() || time.Since(info.ModTime()) < quietFor {
@@ -2455,7 +2222,7 @@ func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) err
 	if !completeHandoff(string(raw)) {
 		return nil
 	}
-	if !cfg.BoxMode() && !isOne(workspace.Status(string(raw)), "needs-you", "your-todo", "review") {
+	if !isOne(workspace.Status(string(raw)), "needs-you", "your-todo", "review") {
 		return nil
 	}
 	if current, err := os.ReadFile(filepath.Join(t.Path, "receipt.md")); err != nil {
@@ -2492,7 +2259,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
 	defer func() {
-		if err := workspace.SyncViews(s.paths, cfg.BoxMode()); err != nil {
+		if err := workspace.SyncViews(s.paths); err != nil {
 			slog.Warn("navigation sync failed", "error", err)
 		}
 	}()
@@ -2532,10 +2299,10 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		cfg = currentCfg
 	}
 	if meta.HandedBack {
-		if engine == "agy" && cfg.BoxMode() {
+		if engine == "agy" {
 			_ = os.Remove(draft)
 			slog.Info("agy exited after receipt", "task", filepath.Base(task), "failed_event", state.failed != "", "exit_error", waitErr != nil)
-		} else if !interrupted && cfg.BoxMode() {
+		} else if !interrupted {
 			if err := refreshSessionReceipt(task, cfg, meta); err != nil {
 				slog.Warn("session usage refresh failed", "task", filepath.Base(task), "error", err)
 			}
@@ -2609,7 +2376,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		}
 		return
 	}
-	if s.finishCompatibilityAgy(cfg, task, engine, draft, meta, state, waitErr) {
+	if s.finishAgy(cfg, task, engine, draft, meta, state, waitErr) {
 		return
 	}
 
@@ -2625,8 +2392,8 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 				reason = "model turn ended without a completion event"
 			}
 		}
-		if cfg.BoxMode() && engine == "agy" {
-			_ = writeBoxProgress(task, []string{"agy 失败原因：" + truncateRunes(reason, 200)})
+		if engine == "agy" {
+			_ = writeProgressLog(task, []string{"agy error: " + truncateRunes(reason, 200)})
 		}
 		slog.Error("round failed", "task", filepath.Base(task), "engine", engine, "reason", reason)
 		_ = s.fail(task, cfg, reason)
@@ -2676,11 +2443,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 		head = workspace.Document(fm, body)
 	}
 	next = []byte(strings.TrimRight(head, "\n") + "\n\n" + local(cfg.Language, "## Your reply", "## 你的答复") + "\n")
-	next = s.withWordCues(cfg, task, next)
 	next = []byte(sessionReceipt(string(next), task, cfg, meta))
-	if cfg.ReceiptModes() {
-		meta.ReceiptMode = cfg.Mode
-	}
 	meta.ReceiptEngine, meta.ReceiptModel, meta.ReceiptEffort = receiptModelFields(cfg, meta)
 	receiptPath := filepath.Join(task, "receipt.md")
 	accepted := false
@@ -2729,7 +2492,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	_ = os.MkdirAll(filepath.Dir(prev), 0755)
 	_ = workspace.AtomicWrite(prev, next, 0600)
 	_ = appendChat(task, "agent", string(next))
-	if !(cfg.BoxMode() && engine == "agy" && meta.PID != 0) {
+	if !(engine == "agy" && meta.PID != 0) {
 		_ = os.Remove(draft)
 	}
 	meta.Updated = time.Now().Format(time.RFC3339)
@@ -2847,7 +2610,7 @@ func rewriteReceiptSelfLinks(markdown, task string) string {
 }
 
 func copyAttachments(source, task, text string) (string, error) {
-	updated, _, err := copyAttachmentsWithCleanup("", source, task, text, false)
+	updated, _, err := copyAttachmentsWithCleanup("", source, task, text)
 	return updated, err
 }
 
@@ -2866,7 +2629,7 @@ func isCleanupEligibleAttachment(root, source, original string) bool {
 		base := filepath.Base(cleanOrig)
 		return base != "new.md" && base != "compose.md" && !strings.HasPrefix(base, ".")
 	}
-	for _, statusDir := range []string{"0-error", "0-needs-you", "1-later", "2-running", "3-done"} {
+	for _, statusDir := range []string{"errors", "needs-you", "later", "running", "done"} {
 		if dir == filepath.Join(cleanRoot, statusDir) {
 			return true
 		}
@@ -2893,7 +2656,7 @@ func cleanupAttachments(paths []string) {
 	}
 }
 
-func copyAttachmentsWithCleanup(root, source, task, text string, boxMode bool) (string, []string, error) {
+func copyAttachmentsWithCleanup(root, source, task, text string) (string, []string, error) {
 	var copyErr error
 	var cleanup []string
 	result := attachmentRE.ReplaceAllStringFunc(text, func(mark string) string {
@@ -2911,9 +2674,9 @@ func copyAttachmentsWithCleanup(root, source, task, text string, boxMode bool) (
 		}
 		original := filepath.Join(filepath.Dir(source), raw)
 		info, err := os.Lstat(original)
-		if errors.Is(err, os.ErrNotExist) && boxMode && root != "" && filepath.Base(raw) == raw {
-			// Also locate images dropped next to a Box status symlink (e.g. 0-needs-you/image.png).
-			for _, statusDir := range []string{"0-needs-you", "2-running", "3-done", "1-later", "0-error"} {
+		if errors.Is(err, os.ErrNotExist) && root != "" && filepath.Base(raw) == raw {
+			// Also locate images dropped next to a status symlink (e.g. needs-you/image.png).
+			for _, statusDir := range []string{"needs-you", "running", "done", "later", "errors"} {
 				candidate := filepath.Join(root, statusDir, raw)
 				if st, stErr := os.Lstat(candidate); stErr == nil && st.Mode().IsRegular() {
 					original, info, err = candidate, st, nil
@@ -3027,7 +2790,6 @@ func (s *Service) peer(ctx context.Context, cfg settings.Config, tasks []workspa
 		}
 		request, _ := os.ReadFile(filepath.Join(source.Path, "request.md"))
 		replies, _ := os.ReadFile(filepath.Join(source.Path, "replies.md"))
-		authorized := authorizedPeerIDs(string(request)+"\n"+string(replies), source.ID, tasks)
 		for _, entry := range entries {
 			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
 				continue
@@ -3043,15 +2805,9 @@ func (s *Service) peer(ctx context.Context, cfg settings.Config, tasks []workspa
 			}
 			target, found := byID[targetID]
 			sentDir := filepath.Join(source.Path, ".run", "sent")
-			approved := authorized[targetID]
-			if !cfg.BoxMode() {
-				mention := regexp.MustCompile(`(^|[^A-Za-z0-9_-])@` + regexp.QuoteMeta(targetID) + `([^A-Za-z0-9_-]|$)`)
-				approved = mention.MatchString(string(request) + "\n" + string(replies))
-			}
-			limit := int64(20000)
-			if cfg.BoxMode() {
-				limit = 8 << 20
-			}
+			mention := regexp.MustCompile(`(^|[^A-Za-z0-9_-])@` + regexp.QuoteMeta(targetID) + `([^A-Za-z0-9_-]|$)`)
+			approved := mention.MatchString(string(request) + "\n" + string(replies))
+			const limit = int64(20000)
 			rejected := !workspace.SafeID(targetID) || !found || target.Status == "closed" || !approved || info.Size() > limit
 			prior, _ := os.ReadDir(sentDir)
 			count := 0
@@ -3060,7 +2816,7 @@ func (s *Service) peer(ctx context.Context, cfg settings.Config, tasks []workspa
 					count++
 				}
 			}
-			if !cfg.BoxMode() && count >= 6 {
+			if count >= 6 {
 				rejected = true
 			}
 			if rejected {

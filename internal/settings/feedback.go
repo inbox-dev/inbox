@@ -92,7 +92,7 @@ func ChangeMessage(language, key string) string {
 	case key == "unattended":
 		return pick("When enabled, queued requests can start on the next scan. When disabled, no new rounds start; running rounds continue.", "开启后排队委托可在下次扫描启动；关闭后不再启动新轮次，正在跑的轮次继续。")
 	case key == "mode":
-		return modeChangeMessage(pick)
+		return pick("Controls execution mode.", "用于控制执行模式。")
 	case key == "language":
 		return pick("Menus and new receipts use this language; existing conversation text is unchanged. Custom contracts are preserved.", "菜单和新回执使用所选语言，历史正文不翻译，自定义约定会保留。")
 	case key == "default_project" || key == "auto_classify":

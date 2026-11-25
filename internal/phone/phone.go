@@ -118,12 +118,9 @@ func sentTitle(lang string) string {
 	}
 	return "已收到"
 }
-func hint(lang string, compatible ...bool) string {
+func hint(lang string) string {
 	if lang == "en" {
 		return sendHintEN
-	}
-	if len(compatible) > 0 && compatible[0] {
-		return boxSendHint
 	}
 	return sendHintZH
 }
@@ -145,7 +142,7 @@ func noteHTML(title, body string) string {
 	}
 	return strings.Join(out, "\n")
 }
-func noteForTask(id, receipt, lang string, compatible ...bool) string {
+func noteForTask(id, receipt, lang string) string {
 	head, _ := workspace.SplitAnswer(receipt)
 	lines := strings.Split(head, "\n")
 	var selected []string
@@ -164,25 +161,12 @@ func noteForTask(id, receipt, lang string, compatible ...bool) string {
 		}
 	}
 	body := strings.TrimSpace(stripLinks(strings.Join(selected, "\n")))
-	if len(compatible) > 0 && compatible[0] {
-		fields, _ := workspace.ReadDocument(receipt)
-		label := map[string]string{"needs-you": "要你拍板", "your-todo": "要你动手", "review": "做完了，待验收"}[fields["status"]]
-		if label != "" {
-			body = "**" + label + "** · " + fields["updated"] + "\n\n" + body
-		}
-	}
-	return noteHTML(title(id), body+"\n\n## "+heading(lang)+"\n"+hint(lang, compatible...))
+	return noteHTML(title(id), body+"\n\n## "+heading(lang)+"\n"+hint(lang))
 }
-func newNote(lang string, compatible ...bool) string {
-	if len(compatible) > 0 && compatible[0] && lang == "zh" {
-		return noteHTML(newTitle(lang), "在下面写一条新委托，最后一行写「发出」就派发。")
-	}
+func newNote(lang string) string {
 	return noteHTML(newTitle(lang), hint(lang))
 }
-func receivedNote(id, answer, lang string, compatible ...bool) string {
-	if len(compatible) > 0 && compatible[0] && lang == "zh" {
-		return noteHTML(title(id), "**已收到** · "+time.Now().Format("2006-01-02 15:04")+"\n\n"+answer+"\n\n跑完，新的结果会换到这里。")
-	}
+func receivedNote(id, answer, lang string) string {
 	return noteHTML(title(id), sentTitle(lang)+"\n\n"+answer)
 }
 func hashPlain(note string) string { return digest(note) }
@@ -256,7 +240,7 @@ func syncPass(ctx context.Context, p workspace.Paths, cfg settings.Config, clien
 	put := []Put{}
 	deletes := []string{}
 	if state.New.Note == "" || byID[state.New.Note].ID == "" {
-		put = append(put, Put{Key: newKey, HTML: newNote(cfg.Language, cfg.BoxMode())})
+		put = append(put, Put{Key: newKey, HTML: newNote(cfg.Language)})
 	} else {
 		note := byID[state.New.Note]
 		r := state.New
@@ -320,7 +304,7 @@ func syncPass(ctx context.Context, p workspace.Paths, cfg settings.Config, clien
 		if task.Meta.Title != "" {
 			title = task.Meta.Title
 		}
-		desired := noteForTask(title, receipt, cfg.Language, cfg.BoxMode())
+		desired := noteForTask(title, receipt, cfg.Language)
 		if !existing {
 			put = append(put, Put{Key: task.ID, HTML: desired})
 			state.Items[task.ID] = record{AwaitBaseline: true, SentReceipt: digest(receipt)}
@@ -368,7 +352,7 @@ func syncPass(ctx context.Context, p workspace.Paths, cfg settings.Config, clien
 			if err = saveState(filepath.Join(p.Root, ".state", "phone.json"), *state); err != nil {
 				return err
 			}
-			put = append(put, Put{Key: task.ID, ID: note.ID, HTML: receivedNote(title, answer, cfg.Language, cfg.BoxMode())})
+			put = append(put, Put{Key: task.ID, ID: note.ID, HTML: receivedNote(title, answer, cfg.Language)})
 			slog.Info("phone answer", "task", task.ID, "images", len(images))
 			continue
 		}

@@ -21,7 +21,7 @@ func (PortableViewProjector) Sync(p Paths) error { return syncPortableViews(p) }
 
 // SyncViews mirrors receipt status into navigation links. Task files stay put.
 // Windows uses the editor tree because ordinary symlinks may require privileges.
-func SyncViews(p Paths, _ ...bool) error {
+func SyncViews(p Paths) error {
 	return (PortableViewProjector{}).Sync(p)
 }
 

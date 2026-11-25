@@ -58,7 +58,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		section += " · " + local(cfg.Language, "service ", "服务 ") + clean(meta.ServiceTier)
 	}
 	section += "\n"
-	if quota := quotaText(meta.Quota, cfg.Language); quota != "" {
+	if quota := formatQuotaText(meta.Engine, meta.Quota, model, cfg.Language); quota != "" {
 		section += "- " + local(cfg.Language, "Quota: ", "额度：") + quota + "\n"
 	}
 	if usage := usageText(meta.Usage); usage != "" {
@@ -123,6 +123,18 @@ func usageText(raw json.RawMessage) string {
 		}
 	}
 	return strings.Join(parts, " · ")
+}
+
+func formatQuotaText(engine string, raw json.RawMessage, model, lang string) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	if engine == "agy" {
+		if text := agyQuotaText(raw, model, lang); text != "" {
+			return text
+		}
+	}
+	return quotaText(raw, lang)
 }
 
 func quotaText(raw json.RawMessage, lang string) string {

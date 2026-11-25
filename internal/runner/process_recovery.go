@@ -69,16 +69,6 @@ func (s *Service) adoptProcess(ctx context.Context, cfg settings.Config, task wo
 	alive := processMatches(meta.PID, meta.ProcessIdentity)
 	slog.Info("process recovery started", "task", task.ID, "pid", meta.PID, "identity_matches", alive, "replay_until", replayUntil)
 
-	watchCtx, cancelWatch := context.WithCancel(context.Background())
-	var cliWatchDone chan struct{}
-	if cfg.BoxMode() && meta.Engine == "agy" && alive {
-		cliWatchDone = make(chan struct{})
-		go func() {
-			defer close(cliWatchDone)
-			watchAgyProgress(watchCtx, task.Path, roundID, state, true)
-		}()
-	}
-
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -106,12 +96,8 @@ func (s *Service) adoptProcess(ctx context.Context, cfg settings.Config, task wo
 			}
 		}
 		if detached {
-			cancelWatch()
 			<-tailErr
 			<-drained
-			if cliWatchDone != nil {
-				<-cliWatchDone
-			}
 			s.mu.Lock()
 			if s.active[task.ID] == job {
 				delete(s.active, task.ID)
@@ -124,18 +110,13 @@ func (s *Service) adoptProcess(ctx context.Context, cfg settings.Config, task wo
 		close(exited)
 		readErr := <-tailErr
 		<-drained
-		cancelWatch()
-		if cliWatchDone != nil {
-			<-cliWatchDone
-		}
 
 		latestMeta, err := workspace.ReadMeta(task.Path)
 		if err != nil {
 			latestMeta = meta
 		}
-		s.persistExecutionConfirmation(task.Path, meta.Engine, state, cfg, state.executionStartedAt != "")
 		draft, draftErr := os.ReadFile(filepath.Join(task.Path, ".run", "next-receipt.md"))
-		if draftErr == nil && completeHandoff(string(draft)) && (!cfg.BoxMode() || meta.Engine != "codex") {
+		if draftErr == nil && completeHandoff(string(draft)) {
 			state.mu.Lock()
 			state.completed = true
 			state.mu.Unlock()
@@ -187,10 +168,6 @@ func persistedEventState(task string, meta workspace.Meta) *eventState {
 				turn.ProgressLines = turn.ProgressLines[:0]
 				if adapter.ParseStreamLine(line, &turn) == nil {
 					state.updateTurn(turn)
-					kind, event := compatibilityEvent(engine, line)
-					if kind != "" && event != nil {
-						state.observeExecution(engine, kind, event)
-					}
 				}
 			}
 		}

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/inbox-dev/inbox/internal/settings"
@@ -99,53 +98,7 @@ func Compose(language string) []byte {
 	return ComposeForConfig(cfg)
 }
 
-// ComposeBox renders the familiar Box new.md entry for workspaces that chose
-// Box navigation. Defaults and options come from the current configuration,
-// not a stale text snapshot of the old workspace.
-func ComposeBox(cfg settings.Config) []byte {
-	names := make([]string, 0, len(cfg.Projects))
-	for name := range cfg.Projects {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	projectList := strings.Join(names, "、")
-
-	engines := make([]string, 0, len(cfg.Engines))
-	for name := range cfg.Engines {
-		engines = append(engines, name)
-	}
-	sort.Strings(engines)
-	engineList := strings.Join(engines, "、")
-
-	header := composeFrontmatter(cfg)
-	if cfg.Language == "en" {
-		projectHint := "project defaults to auto (automatic classification)"
-		if projectList != "" {
-			projectHint += "; available: " + strings.Join(names, ", ")
-		}
-		engineHint := "engine, model, and effort default from config.json; changing engine switches to that engine's default model and effort"
-		if engineList != "" {
-			engineHint += " (available: " + strings.Join(engines, ", ") + ")"
-		}
-		engineHint += ", or edit model and effort directly"
-		return []byte(header + "<!-- Write one request below and save. It is accepted after edits settle, starts immediately, and naming runs in the background. " + projectHint + ". " + engineHint + ". Paste screenshots with Cmd+V or drop files in attach/ to send them with this request. -->\n\n")
-	}
-	projectHint := "project 默认 auto 自动判断"
-	if projectList != "" {
-		projectHint += "，可选：" + projectList
-	}
-	engineHint := "engine / model / effort 默认来自 config.json，改 engine 会自动切换该引擎默认 model / effort"
-	if engineList != "" {
-		engineHint += "（可选：" + engineList + "）"
-	}
-	engineHint += "，也可直接修改 model / effort"
-	return []byte(header + "<!-- 在下面写一条新委托，Cmd+S 后保存稳定就收下并清空，立即启动任务，同时在后台命名。" + projectHint + "。" + engineHint + "。截图复制到剪贴板后直接 Cmd+V 粘贴进来；文件拖进 attach/，都会跟这条一起走。 -->\n\n")
-}
-
 func ComposeForConfig(cfg settings.Config) []byte {
-	if cfg.BoxMode() {
-		return ComposeBox(cfg)
-	}
 	body := "\n<!-- 在此写委托并保存，保存稳定后派发。project 默认 auto 自动判断；engine / model / effort 默认来自 config.json，可直接修改。 -->\n"
 	if cfg.Language == "en" {
 		body = "\n<!-- Write your request here and save to dispatch. project defaults to auto for automatic classification; engine, model, and effort default from config.json and can be edited per task. -->\n"

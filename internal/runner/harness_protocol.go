@@ -38,11 +38,7 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 
 	if data, err := os.ReadFile(filepath.Join(p.Root, "settings", "contract.local.md")); err == nil && strings.TrimSpace(string(data)) != "" {
 		b.WriteString(strings.TrimSpace(string(data)))
-		b.WriteString("\n")
-		if compat := compatibilityContract(cfg); compat != "" {
-			b.WriteString(compat)
-		}
-		b.WriteString("\n")
+		b.WriteString("\n\n")
 	}
 
 	b.WriteString(local(lang, "## Additional Operational Rules\n\n", "## 补充执行约定\n\n"))
@@ -54,9 +50,6 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 		"- **交回路径**：每轮完整回执写入 `HANDOFF`（`TASK/.run/next-receipt.md`，不要直接修改 `TASK/receipt.md`）。回执内链接到 `receipt.md`；`.run/next-receipt.md` 验收后会移除。\n"))
 	if instruction := strings.TrimSpace(plugins.Instruction(p, cfg)); instruction != "" {
 		b.WriteString("- " + instruction + "\n")
-	}
-	if wordRule := boxWordStaticRule(cfg, p.Root); wordRule != "" {
-		b.WriteString(wordRule)
 	}
 	return strings.TrimSpace(b.String()) + "\n"
 }

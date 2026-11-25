@@ -208,7 +208,7 @@ func FileLink(path string, baseDir ...string) string {
 }
 
 // ReceiptFileLink resolves relative links against the containing receipt.
-func ReceiptFileLink(path, receiptDir string, _ ...bool) string {
+func ReceiptFileLink(path, receiptDir string) string {
 	return FileLink(path, receiptDir)
 }
 

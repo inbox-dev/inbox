@@ -82,7 +82,7 @@ func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 }
 
 func notifyImports(ctx context.Context, p workspace.Paths, cfg settings.Config, send func(context.Context, settings.Config, string, string, string) error) error {
-	if !cfg.BoxMode() || !cfg.Notifications {
+	if !cfg.Notifications {
 		return nil
 	}
 	tasks, err := workspace.List(p)

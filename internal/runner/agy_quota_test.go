@@ -3,12 +3,15 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/inbox-dev/inbox/internal/settings"
+	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
 func TestAgyQuotaProbeUsesConfiguredCommandWithoutAPIKeys(t *testing.T) {
@@ -63,5 +66,58 @@ func TestAgyQuotaLeftDoesNotBorrowAnotherModelGroup(t *testing.T) {
 	}
 	if left := agyQuotaLeft(quota, "unsupported-model"); left != nil {
 		t.Fatalf("unsupported model borrowed quota: %+v", left)
+	}
+}
+
+func TestFormatQuotaTextSupportsAgyGroups(t *testing.T) {
+	quota := json.RawMessage(`{"groups":[{"name":"Gemini Models","buckets":[{"window":"5h","remaining_fraction":0.82},{"window":"weekly","remaining_fraction":0.95}]}]}`)
+	got := formatQuotaText("agy", quota, "gemini-2.5-pro", "zh")
+	if !strings.Contains(got, "5h 剩 82%") || !strings.Contains(got, "7d 剩 95%") {
+		t.Fatalf("unexpected formatted agy quota: %q", got)
+	}
+}
+
+func TestFinishAgyRecoversStaleErrorAndSchedulesTransientRetry(t *testing.T) {
+	root := workspace.New(t.TempDir())
+	if err := root.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	taskDir := root.Task("agy-resilience")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{paths: root, active: map[string]*process{}}
+	cfg := settings.Defaults()
+	cfg.Language = "en"
+	draft := filepath.Join(taskDir, ".run", "next-receipt.md")
+
+	// 1. Stale conversation-level ERROR on an otherwise clean completed turn recovers.
+	state := &eventState{
+		agyRawStatus:    "ERROR",
+		agyTurnComplete: true,
+		final:           "Done.",
+		failed:          "conversation error",
+	}
+	if handled := svc.finishAgy(cfg, taskDir, "agy", draft, workspace.Meta{Engine: "agy"}, state, nil); handled {
+		t.Fatal("stale error recovery should fall through to normal completion, not short-circuit")
+	}
+	if state.failed != "" || !state.completed {
+		t.Fatalf("expected stale error to recover, got failed=%q completed=%v", state.failed, state.completed)
+	}
+
+	// 2. Zero-step transient network startup error schedules bounded retry.
+	retryState := &eventState{answer: "continue", resume: true}
+	if err := workspace.WriteMeta(taskDir, workspace.Meta{Engine: "agy"}); err != nil {
+		t.Fatal(err)
+	}
+	if handled := svc.finishAgy(cfg, taskDir, "agy", draft, workspace.Meta{Engine: "agy"}, retryState, errors.New("Post https://example.invalid: EOF")); !handled {
+		t.Fatal("expected transient zero-step startup error to schedule retry")
+	}
+	meta, err := workspace.ReadMeta(taskDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.AgyStartRetry == nil || meta.AgyStartRetry.Attempt != 1 || meta.AgyStartRetry.Answer != "continue" || !meta.AgyStartRetry.Resume {
+		t.Fatalf("unexpected retry metadata: %+v", meta.AgyStartRetry)
 	}
 }

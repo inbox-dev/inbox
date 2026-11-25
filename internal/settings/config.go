@@ -21,7 +21,6 @@ type Config struct {
 	Version             int                     `json:"version"`
 	Language            string                  `json:"language"`
 	Mode                string                  `json:"mode"`
-	CompatFields
 	DefaultExecutor     string                  `json:"default_executor"`
 	DefaultProject      string                  `json:"default_project"`
 	AutoClassify        bool                    `json:"auto_classify,omitempty"`
@@ -179,10 +178,10 @@ func Validate(c Config) error {
 	}
 	for _, name := range executors.IDs() {
 		e, ok := c.Engines[name]
-		if !ok && boxBuild && name == "grok" {
-			continue // Existing Box workspaces predate Grok.
+		if !ok {
+			continue
 		}
-		if !ok || strings.TrimSpace(e.Command) == "" {
+		if strings.TrimSpace(e.Command) == "" {
 			return fmt.Errorf("engine %s needs a command", name)
 		}
 		if strings.ContainsAny(e.Command, "\r\n\x00") {

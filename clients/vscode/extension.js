@@ -69,8 +69,11 @@ function activate(context, vscode = require('vscode'), options = {}) {
     const chosen = config().get('language', 'auto');
     return chosen === 'en' || chosen === 'zh' ? chosen : (/^zh(?:[-_]|$)/i.test(vscode.env.language || '') ? 'zh' : 'en');
   };
-  const roots = config().get('workspaceRoots', []);
-  const store = new core.TaskStore(roots, options.home);
+  const configuredRoots = () => [
+    ...(config().get('workspaceRoots', []) || []),
+    ...(vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath),
+  ];
+  const store = new core.TaskStore(configuredRoots(), options.home);
   const tree = createTaskTree(vscode, store, language);
   const progress = createProgressProvider(vscode, store);
   const pasteProvider = createPasteProvider(vscode, store, language, () => config().get('longTextThreshold', 100));
@@ -88,11 +91,17 @@ function activate(context, vscode = require('vscode'), options = {}) {
   };
   const resolveReceiptTask = file => {
     let task = store.getTask(file);
-    if (!task && path.basename(file) === 'receipt.md' && store.workspaceFor(file)) {
+    if (!task && store.workspaceFor(file)) {
       store.refresh();
       task = store.getTask(file);
     }
     return task;
+  };
+  const openDocument = async (uri, options = {}) => {
+    if (typeof vscode.commands?.executeCommand === 'function') {
+      return vscode.commands.executeCommand('vscode.open', uri, options);
+    }
+    return vscode.window.showTextDocument(uri, options);
   };
 
   register(vscode.window.registerTreeDataProvider('inbox.tasks', tree.provider));
@@ -111,7 +120,7 @@ function activate(context, vscode = require('vscode'), options = {}) {
 
   register(vscode.commands.registerCommand('inbox.openLinkBeside', run(input => openLinkBeside(vscode, store, input))));
   register(vscode.commands.registerCommand('inbox.refresh', () => {
-    store.roots = config().get('workspaceRoots', []);
+    store.roots = configuredRoots();
     tree.provider.refresh();
   }));
   register(vscode.commands.registerCommand('inbox.newTask', run(async () => {
@@ -123,11 +132,11 @@ function activate(context, vscode = require('vscode'), options = {}) {
     );
     const workspace = selected?.workspace || (workspaces.length === 1 ? selected : undefined);
     if (!workspace) return;
-    await vscode.window.showTextDocument(vscode.Uri.file(path.join(workspace.root, 'new.md')));
+    await openDocument(vscode.Uri.file(path.join(workspace.root, 'new.md')), { viewColumn: vscode.ViewColumn.One, preview: false });
   })));
   register(vscode.commands.registerCommand('inbox.openReceipt', run(async item => {
     const task = taskFrom(item);
-    if (task) await vscode.window.showTextDocument(vscode.Uri.file(task.receipt));
+    if (task) await openDocument(vscode.Uri.file(task.receipt), { viewColumn: vscode.ViewColumn.One, preview: false });
   })));
   register(vscode.commands.registerCommand('inbox.openProgress', run(async item => {
     const task = taskFrom(item);
@@ -183,7 +192,7 @@ function activate(context, vscode = require('vscode'), options = {}) {
   if (typeof vscode.workspace.onDidChangeConfiguration === 'function') {
     register(vscode.workspace.onDidChangeConfiguration(event => {
       if (!event?.affectsConfiguration?.('inbox')) return;
-      store.roots = config().get('workspaceRoots', []);
+      store.roots = configuredRoots();
       tree.provider.refresh();
     }));
   }
@@ -202,7 +211,7 @@ function activate(context, vscode = require('vscode'), options = {}) {
       onError() { /* Fall back quietly to file-system watchers when daemon is offline. */ },
     });
     if (sse) register(sse);
-    const tasksWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(workspace.root, 'tasks/*/receipt.md'));
+    const tasksWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(workspace.root, 'tasks/*/{receipt.md,.run/session.json}'));
     for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete']) register(tasksWatcher[event](() => tree.provider.refresh()));
     register(tasksWatcher);
     const progressWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(workspace.root, 'tasks/*/.run/progress.log'));

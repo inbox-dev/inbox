@@ -545,3 +545,42 @@ test('inbox-progress virtual document provider serves live tail and refreshes on
   assert.equal(changedUris[0].path, fx.progressB);
   assert.equal(provider.provideTextDocumentContent(uri), 'step 1\nstep 2\nstep 3\n');
 });
+
+test('symlinked view saves queue replies, session.json refreshes titles, and vscode://file links open beside', async t => {
+  const fx = createWorkspaceFixture(t);
+  const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'zh-cn' });
+  const context = { subscriptions: [] };
+  activate(context, vscode, { home: fx.home });
+
+  // Newly created task after activation, accessed via named view symlink done/fresh-title.md
+  const freshDir = path.join(fx.workspace, 'tasks', 'pending-fresh01');
+  fs.mkdirSync(path.join(freshDir, '.run'), { recursive: true });
+  const freshReceipt = path.join(freshDir, 'receipt.md');
+  fs.writeFileSync(freshReceipt, '---\nstatus: review\n---\n\n## 你的答复\n');
+  fs.writeFileSync(path.join(freshDir, '.run', 'session.json'), JSON.stringify({ title: 'fresh-title' }));
+  fs.mkdirSync(path.join(fx.workspace, 'done'), { recursive: true });
+  const viewLink = path.join(fx.workspace, 'done', 'fresh-title.md');
+  fs.symlinkSync(path.join('..', 'tasks', 'pending-fresh01', 'receipt.md'), viewLink);
+
+  const savedDoc = makeTextDocument(vscode, viewLink, '---\nstatus: review\n---\n\n## 你的答复\n\nFollow up\n');
+  for (const fn of state.saveDocListeners) fn(savedDoc);
+  const replyDir = path.join(freshDir, '.run', 'reply-inbox');
+  const queued = fs.readdirSync(replyDir);
+  assert.equal(queued.length, 1);
+  assert.equal(fs.readFileSync(path.join(replyDir, queued[0]), 'utf8'), 'Follow up');
+
+  // Session watcher pattern covers session.json updates
+  const taskWatcher = state.watchers.find(w => w.pattern.pattern === 'tasks/*/{receipt.md,.run/session.json}');
+  assert.ok(taskWatcher);
+
+  // vscode://file link opens beside in column two
+  const provider = state.linkProviders[0].provider;
+  const linkDoc = makeTextDocument(vscode, fx.receiptA, `[note](vscode://file${fx.notesA}#L2)\n`);
+  const links = provider.provideDocumentLinks(linkDoc);
+  assert.equal(links.length, 1);
+  const args = JSON.parse(decodeURIComponent(links[0].target.query));
+  await state.commands.get('inbox.openLinkBeside')(args[0]);
+  assert.equal(state.shownDocs.length, 1);
+  assert.equal(state.shownDocs[0].uri.fsPath, fs.realpathSync(fx.notesA));
+  assert.equal(state.shownDocs[0].options.viewColumn, vscode.ViewColumn.Two);
+});

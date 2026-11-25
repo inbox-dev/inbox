@@ -3,6 +3,11 @@
 const core = require('../sdk');
 const { label } = require('./labels');
 
+function normalizeHref(href) {
+  if (/^vscode:\/\/file\//i.test(href)) return 'file:///' + href.slice('vscode://file/'.length);
+  return href;
+}
+
 function createLinkProvider(vscode, store, language) {
   return {
     provideDocumentLinks(document) {
@@ -14,7 +19,7 @@ function createLinkProvider(vscode, store, language) {
       while ((match = markdownLink.exec(text))) {
         const raw = match[1];
         const href = raw.startsWith('<') ? raw.slice(1, -1) : raw;
-        if (!href || href.startsWith('#') || /^https?:\/\//i.test(href) || (/^[a-z][a-z\d+.-]*:/i.test(href) && !/^file:/i.test(href))) continue;
+        if (!href || href.startsWith('#') || /^https?:\/\//i.test(href) || (/^[a-z][a-z\d+.-]*:/i.test(href) && !/^(?:file:|vscode:\/\/file\/)/i.test(href))) continue;
         const openParen = match[0].indexOf('](') + 2;
         const offset = match[0].indexOf(raw, openParen);
         const start = document.positionAt(match.index + offset);
@@ -33,7 +38,7 @@ function createLinkProvider(vscode, store, language) {
 async function openLinkBeside(vscode, store, input) {
   if (!input || typeof input.href !== 'string' || typeof input.source !== 'string') return;
   if (!store.workspaceFor(input.source)) return;
-  const link = core.parseLink(input.href, input.source, store);
+  const link = core.parseLink(normalizeHref(input.href), input.source, store);
   if (link.kind === 'web') return vscode.env.openExternal(vscode.Uri.parse(link.target));
   const line = link.line ? Math.max(0, link.line - 1) : 0;
   const column = link.column ? Math.max(0, link.column - 1) : 0;

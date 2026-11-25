@@ -16,7 +16,11 @@ function pasteContext(file, store) {
   if (!workspace) return;
   const physical = real(file) || path.resolve(file);
   if (physical === path.join(workspace.root, 'new.md')) return { workspace };
-  const task = store.getTask(physical);
+  let task = store.getTask(physical);
+  if (!task) {
+    store.refresh();
+    task = store.getTask(physical);
+  }
   if (task && physical === task.receipt) return task;
 }
 

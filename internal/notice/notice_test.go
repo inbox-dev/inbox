@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/inbox-dev/inbox/internal/settings"
+	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
 func TestPlatformNotificationsUseDataArguments(t *testing.T) {
@@ -70,5 +71,56 @@ func TestResolveSoundDirectory(t *testing.T) {
 	empty := t.TempDir()
 	if _, err := resolveSound(empty); err == nil {
 		t.Fatal("accepted an empty sound directory")
+	}
+}
+
+func TestSendUsesTaskTitleAndNamedViewTarget(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS notifier")
+	}
+	root := t.TempDir()
+	command := filepath.Join(root, "notifier")
+	if err := os.WriteFile(command, []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	taskDir := filepath.Join(root, "tasks", "pending-abc123")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	receipt := filepath.Join(taskDir, "receipt.md")
+	if err := os.WriteFile(receipt, []byte("---\nstatus: review\n---\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.WriteMeta(taskDir, workspace.Meta{Title: "fix-orders-api"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "done"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	namedView := filepath.Join(root, "done", "fix-orders-api.md")
+	if err := os.Symlink(filepath.Join("..", "tasks", "pending-abc123", "receipt.md"), namedView); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotArgs []string
+	prevRun := runNoticeCommand
+	runNoticeCommand = func(ctx context.Context, name string, args, env []string) error {
+		gotArgs = append([]string(nil), args...)
+		return nil
+	}
+	t.Cleanup(func() { runNoticeCommand = prevRun })
+
+	cfg := settings.Defaults()
+	cfg.Editor = "vscode"
+	cfg.NotificationCommand = command
+	if err := Send(context.Background(), cfg, root, "pending-abc123", "review"); err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(gotArgs, "\n") + "\n"
+	if !strings.Contains(joined, "-message\nfix-orders-api\n") {
+		t.Fatalf("notification did not use task title: %q", joined)
+	}
+	if !strings.Contains(joined, "-open\nvscode://file"+filepath.ToSlash(namedView)+"\n") {
+		t.Fatalf("notification did not open named view link: %q", joined)
 	}
 }

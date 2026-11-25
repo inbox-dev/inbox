@@ -7,15 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"sort"
 	"strings"
 	"time"
 
+	agyexec "github.com/inbox-dev/inbox/internal/executor/agy"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
@@ -27,25 +25,24 @@ const (
 	agyQuotaRetryDelay  = time.Second
 )
 
-var (
-	agyAuthErrRE         = regexp.MustCompile(`(?i)\b(?:401|403|UNAUTHENTICATED|PERMISSION_DENIED|FAILED_PRECONDITION)\b|sign in`)
-	agyTransientNetErrRE = regexp.MustCompile(`(?i)\b(?:EOF|TLS handshake timeout|context deadline exceeded)\b|connection refused|reset by peer|i/o timeout`)
-)
-
 func isAgyTransientStartupError(errText string) bool {
-	if strings.TrimSpace(errText) == "" || agyAuthErrRE.MatchString(errText) {
-		return false
-	}
-	return agyTransientNetErrRE.MatchString(errText)
+	return agyexec.IsTransientStartupError(errText)
 }
 
 func shortenAgyError(msg string) string {
-	msg = strings.ReplaceAll(msg, "request failed: Post ", "")
-	msg = strings.ReplaceAll(msg, "Post ", "")
-	msg = strings.ReplaceAll(msg, "Get ", "")
-	msg = strings.ReplaceAll(msg, `"`, "")
-	msg = strings.ReplaceAll(msg, "failed to send message: send failed; already reported to the user: ", "")
-	return strings.TrimSpace(strings.Join(strings.Fields(msg), " "))
+	return agyexec.ShortenError(msg)
+}
+
+func agyUsageTotalTokens(raw json.RawMessage) int {
+	return agyexec.UsageTotalTokens(raw)
+}
+
+func agyQuotaLeft(raw json.RawMessage, model string) map[string]int {
+	return agyexec.QuotaLeft(raw, model)
+}
+
+func agyQuotaText(raw json.RawMessage, model, lang string) string {
+	return agyexec.FormatQuota(raw, model, lang)
 }
 
 func truncateRunes(s string, max int) string {
@@ -76,26 +73,6 @@ func agyStderrTail(task string) string {
 		joined = joined[len(joined)-400:]
 	}
 	return strings.TrimSpace(joined)
-}
-
-func agyUsageTotalTokens(raw json.RawMessage) int {
-	if len(raw) == 0 {
-		return 0
-	}
-	var m map[string]any
-	if json.Unmarshal(raw, &m) != nil {
-		return 0
-	}
-	if v, ok := m["total_tokens"].(float64); ok && v > 0 {
-		return int(v)
-	}
-	total := 0
-	for _, key := range []string{"input_tokens", "output_tokens", "prompt_tokens", "completion_tokens"} {
-		if v, ok := m[key].(float64); ok && v > 0 {
-			total += int(v)
-		}
-	}
-	return total
 }
 
 // finishAgy handles agy-specific completion resilience:
@@ -182,7 +159,7 @@ func startAgyQuotaProbe(parent context.Context, cfg settings.Config, model strin
 		var lastErr error
 		for attempt := 1; attempt <= agyQuotaMaxAttempts; attempt++ {
 			ctx, cancel := context.WithTimeout(parent, 15*time.Second)
-			cmd := exec.CommandContext(ctx, command, "-p", "/usage", "--output-format", "json")
+			cmd := exec.CommandContext(ctx, command, agyexec.UsageCommand()...)
 			configureCommand(cmd)
 			cmd.Cancel = func() error { stopCommand(cmd); return nil }
 			cmd.Env = env
@@ -210,23 +187,10 @@ func startAgyQuotaProbe(parent context.Context, cfg settings.Config, model strin
 				result <- agyQuotaResult{Err: lastErr}
 				return
 			}
-			var envelope struct {
-				Status  string `json:"status"`
-				Error   string `json:"error"`
-				Command struct {
-					Name string          `json:"name"`
-					Data json.RawMessage `json:"data"`
-				} `json:"command"`
-			}
-			if err := json.Unmarshal(output, &envelope); err != nil {
-				result <- agyQuotaResult{Err: fmt.Errorf("agy usage response: %w", err)}
-				return
-			}
-			var data map[string]json.RawMessage
-			if envelope.Status != "SUCCESS" || envelope.Command.Name != "usage" || json.Unmarshal(envelope.Command.Data, &data) != nil || data == nil {
-				detail := strings.TrimSpace(stderr.String() + " " + envelope.Error)
-				lastErr = errors.New("agy usage response did not contain a successful usage object")
-				if attempt < agyQuotaMaxAttempts && parent.Err() == nil && isAgyTransientStartupError(detail) {
+			quota, parseErr := agyexec.ParseQuota(output)
+			if parseErr != nil {
+				lastErr = parseErr
+				if attempt < agyQuotaMaxAttempts && parent.Err() == nil && isAgyTransientStartupError(stderr.String()) {
 					select {
 					case <-parent.Done():
 						result <- agyQuotaResult{Err: parent.Err()}
@@ -238,120 +202,12 @@ func startAgyQuotaProbe(parent context.Context, cfg settings.Config, model strin
 				result <- agyQuotaResult{Err: lastErr}
 				return
 			}
-			result <- agyQuotaResult{Quota: envelope.Command.Data, At: time.Now().Format(time.RFC3339), Left: agyQuotaLeft(envelope.Command.Data, model)}
+			result <- agyQuotaResult{Quota: quota, At: time.Now().Format(time.RFC3339), Left: agyQuotaLeft(quota, model)}
 			return
 		}
 		result <- agyQuotaResult{Err: lastErr}
 	}()
 	return result
-}
-
-// agyQuotaLeft selects the model's quota group and reports remaining percent.
-func agyQuotaLeft(raw json.RawMessage, model string) map[string]int {
-	var data struct {
-		Groups []struct {
-			Name    string `json:"name"`
-			Buckets []struct {
-				Window            string   `json:"window"`
-				RemainingFraction *float64 `json:"remaining_fraction"`
-			} `json:"buckets"`
-		} `json:"groups"`
-	}
-	if json.Unmarshal(raw, &data) != nil || len(data.Groups) == 0 {
-		return nil
-	}
-	model = strings.ToLower(model)
-	wantThirdParty := strings.Contains(model, "claude") || strings.Contains(model, "sonnet") || strings.Contains(model, "opus") || strings.Contains(model, "gpt")
-	wantGemini := !wantThirdParty && strings.Contains(model, "gemini")
-	if !wantThirdParty && !wantGemini {
-		return nil
-	}
-	selected := -1
-	for i := range data.Groups {
-		name := strings.ToLower(data.Groups[i].Name)
-		if wantThirdParty && (strings.Contains(name, "claude") || strings.Contains(name, "gpt")) || wantGemini && strings.Contains(name, "gemini") {
-			selected = i
-			break
-		}
-	}
-	if selected < 0 {
-		return nil
-	}
-	left := map[string]int{}
-	for _, bucket := range data.Groups[selected].Buckets {
-		if bucket.Window == "" || bucket.RemainingFraction == nil || math.IsNaN(*bucket.RemainingFraction) || math.IsInf(*bucket.RemainingFraction, 0) {
-			continue
-		}
-		label := bucket.Window
-		if label == "weekly" {
-			label = "7d"
-		}
-		left[label] = int(math.Round(math.Max(0, math.Min(100, *bucket.RemainingFraction*100))))
-	}
-	if len(left) == 0 {
-		return nil
-	}
-	return left
-}
-
-func agyQuotaText(raw json.RawMessage, model, lang string) string {
-	left := agyQuotaLeft(raw, model)
-	if len(left) == 0 {
-		return ""
-	}
-	var data struct {
-		Groups []struct {
-			Name    string `json:"name"`
-			Buckets []struct {
-				Window    string `json:"window"`
-				ResetTime string `json:"reset_time"`
-			} `json:"buckets"`
-		} `json:"groups"`
-	}
-	_ = json.Unmarshal(raw, &data)
-	wantThirdParty := strings.Contains(strings.ToLower(model), "claude") || strings.Contains(strings.ToLower(model), "sonnet") || strings.Contains(strings.ToLower(model), "opus") || strings.Contains(strings.ToLower(model), "gpt")
-	reset := map[string]string{}
-	for _, group := range data.Groups {
-		name := strings.ToLower(group.Name)
-		if wantThirdParty && !(strings.Contains(name, "claude") || strings.Contains(name, "gpt")) || !wantThirdParty && !strings.Contains(name, "gemini") {
-			continue
-		}
-		for _, bucket := range group.Buckets {
-			label := bucket.Window
-			if label == "weekly" {
-				label = "7d"
-			}
-			reset[label] = bucket.ResetTime
-		}
-		break
-	}
-	order := []string{"5h", "7d"}
-	for label := range left {
-		if label != "5h" && label != "7d" {
-			order = append(order, label)
-		}
-	}
-	if len(order) > 2 {
-		sort.Strings(order[2:])
-	}
-	var parts []string
-	for _, label := range order {
-		percent, ok := left[label]
-		if !ok {
-			continue
-		}
-		part := fmt.Sprintf("%s %s %d%%", label, local(lang, "remaining", "剩"), percent)
-		if at, err := time.Parse(time.RFC3339, reset[label]); err == nil {
-			at = at.Local()
-			format := "01-02 15:04"
-			if at.Format("2006-01-02") == time.Now().Format("2006-01-02") {
-				format = "15:04"
-			}
-			part += " (" + at.Format(format) + local(lang, " reset)", " 重置)")
-		}
-		parts = append(parts, part)
-	}
-	return strings.Join(parts, " · ")
 }
 
 func (s *Service) collectAgyQuota(task, roundID string, cfg settings.Config, result <-chan agyQuotaResult) {

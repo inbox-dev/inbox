@@ -85,6 +85,9 @@ func listCommand(p workspace.Paths, args []string, out io.Writer) error {
 	}
 	tasks, err := workspace.List(p)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return errors.New(localized(p, "Run inbox init first", "请先运行 inbox init"))
+		}
 		return err
 	}
 	filtered := make([]workspace.Task, 0, len(tasks))
@@ -169,6 +172,9 @@ func archiveCommand(p workspace.Paths, args []string, out io.Writer) error {
 	}
 	tasks, err := workspace.List(p)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return errors.New(localized(p, "Run inbox init first", "请先运行 inbox init"))
+		}
 		return err
 	}
 	archived := make([]workspace.Task, 0)
@@ -271,7 +277,16 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 		}
 	}
 	if *id == "" {
-		*id = workspace.NewID(text) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+		suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+		base := workspace.NewID(text)
+		maxBase := 55 - len(suffix) - 1
+		if maxBase > 0 && len(base) > maxBase {
+			base = strings.TrimRight(base[:maxBase], "-")
+			if base == "" {
+				base = "task"
+			}
+		}
+		*id = base + "-" + suffix
 	}
 	if !workspace.SafeID(*id) {
 		return errors.New(localized(p, "Invalid task name", "任务名无效"))
@@ -335,5 +350,71 @@ func reply(p workspace.Paths, args []string, in io.Reader, out io.Writer) error 
 		return err
 	}
 	fmt.Fprintln(out, localized(p, "Reply queued", "答复已排队"))
+	return nil
+}
+
+func showCommand(p workspace.Paths, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("show", flag.ContinueOnError)
+	pathOnly := fs.Bool("path", false, "print the receipt file path")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 || !workspace.SafeID(fs.Arg(0)) {
+		return errors.New("show [--path] ID")
+	}
+	id := fs.Arg(0)
+	receiptPath := filepath.Join(p.Task(id), "receipt.md")
+	data, err := os.ReadFile(receiptPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf(localized(p, "Task %q not found", "未找到任务 %q"), id)
+		}
+		return err
+	}
+	if *pathOnly {
+		cfg, _ := settings.Load(p)
+		meta, _ := workspace.ReadMeta(p.Task(id))
+		target := workspace.ViewTarget(p, cfg.ViewStyle, id, workspace.Status(string(data)), meta)
+		fmt.Fprintln(out, target)
+		return nil
+	}
+	_, err = out.Write(data)
+	if err == nil && len(data) > 0 && data[len(data)-1] != '\n' {
+		_, err = fmt.Fprintln(out)
+	}
+	return err
+}
+
+func closeCommand(p workspace.Paths, args []string, out io.Writer) error {
+	if len(args) != 1 || !workspace.SafeID(args[0]) {
+		return errors.New("close ID")
+	}
+	id := args[0]
+	path := filepath.Join(p.Task(id), "receipt.md")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf(localized(p, "Task %q not found", "未找到任务 %q"), id)
+		}
+		return err
+	}
+	head, answer := workspace.SplitAnswer(string(data))
+	if head == string(data) {
+		return errors.New(localized(p, "Receipt has no reply section", "回执没有答复区"))
+	}
+	if strings.TrimSpace(answer) != "" {
+		return errors.New(localized(p, "A saved reply is still pending", "已存答复仍待收取"))
+	}
+	entries, err := os.ReadDir(filepath.Join(p.Task(id), ".run", "reply-inbox"))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if len(entries) > 0 {
+		return errors.New(localized(p, "A queued reply is still pending", "已有排队答复，请稍后"))
+	}
+	if err = workspace.QueueReply(p.Task(id), "close"); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, localized(p, "Close queued", "已排队归档"))
 	return nil
 }

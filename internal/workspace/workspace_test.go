@@ -30,6 +30,22 @@ func TestDocumentsAndReplies(t *testing.T) {
 	if answer != "actual" {
 		t.Fatal(answer)
 	}
+	// Windows CRLF line endings must keep exact head/answer boundaries without byte drift.
+	crlf := "---\r\nstatus: needs-you\r\n---\r\n## Conclusion\r\nLine 1\r\nLine 2\r\n\r\n## Your reply\r\nproceed now\r\n"
+	head, answer := SplitAnswer(crlf)
+	wantHead := "---\r\nstatus: needs-you\r\n---\r\n## Conclusion\r\nLine 1\r\nLine 2\r\n\r\n"
+	if head != wantHead || answer != "proceed now" {
+		t.Fatalf("CRLF SplitAnswer mismatch:\nhead=%q\nwant=%q\nanswer=%q", head, wantHead, answer)
+	}
+	crlfNoReply := "---\r\nstatus: needs-you\r\n---\r\n## Conclusion\r\nNo reply section\r\n"
+	if h, a := SplitAnswer(crlfNoReply); h != crlfNoReply || a != "" {
+		t.Fatalf("CRLF without reply heading altered text: h=%q a=%q", h, a)
+	}
+	// Lines exceeding bufio.Scanner's 64 KiB token limit must still split cleanly.
+	longLine := strings.Repeat("x", 80*1024)
+	if h, a := SplitAnswer("## Conclusion\n" + longLine + "\n\n## Your reply\nok\n"); !strings.Contains(h, longLine) || a != "ok" {
+		t.Fatalf("long line SplitAnswer failed: len(h)=%d a=%q", len(h), a)
+	}
 }
 func TestStablePathsAndWrites(t *testing.T) {
 	p := New(t.TempDir())
@@ -102,5 +118,25 @@ func TestReplyMailboxAndBrokenTaskIsolation(t *testing.T) {
 	}
 	if tasks[0].ID != "broken" || tasks[0].Meta.Fault == "" {
 		t.Fatal("broken task not exposed", tasks)
+	}
+}
+
+func TestSearchMatchesNormalizedGeneralProject(t *testing.T) {
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if err := AtomicWrite(filepath.Join(p.Task("unassigned"), "request.md"), []byte("Find unique needle keyword\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := AtomicWrite(filepath.Join(p.Task("unassigned"), "receipt.md"), []byte(Receipt("review", "en", "Needle handled")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteMeta(p.Task("unassigned"), Meta{Title: "unassigned"}); err != nil {
+		t.Fatal(err)
+	}
+	matches, err := Search(p, "needle", DefaultProjectDir)
+	if err != nil || len(matches) != 1 || matches[0].ID != "unassigned" {
+		t.Fatalf("expected Search to match _general project, got %+v err=%v", matches, err)
 	}
 }

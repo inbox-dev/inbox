@@ -42,7 +42,7 @@ func (s *Service) Workspace() (WorkspaceInfo, error) {
 	running := false
 	if _, statErr := os.Stat(lockPath); statErr == nil {
 		if guard, lockErr := lock.Acquire(lockPath); lockErr != nil {
-			running = true
+			running = lock.IsContended(lockErr)
 		} else {
 			_ = guard.Close()
 		}

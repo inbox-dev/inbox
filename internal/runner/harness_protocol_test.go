@@ -178,3 +178,18 @@ func main(){
 		t.Fatalf("classifier prompt missing clean user body: %q", string(captured))
 	}
 }
+
+func TestQuoteHookArgCrossPlatform(t *testing.T) {
+	if got := quoteHookArg("/Users/alice/my inbox/bin", "darwin"); got != `'/Users/alice/my inbox/bin'` {
+		t.Fatalf("unix quote mismatch: %q", got)
+	}
+	if got := quoteHookArg("it's", "linux"); got != `'it'\''s'` {
+		t.Fatalf("unix single-quote escape mismatch: %q", got)
+	}
+	if got := quoteHookArg(`C:\Program Files\inbox\inbox.exe`, "windows"); got != `"C:\Program Files\inbox\inbox.exe"` {
+		t.Fatalf("windows quote mismatch: %q", got)
+	}
+	if got := quoteHookArg(`C:\inbox\`, "windows"); got != `"C:\inbox\\"` {
+		t.Fatalf("windows trailing backslash mismatch: %q", got)
+	}
+}

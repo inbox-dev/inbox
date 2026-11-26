@@ -1,10 +1,15 @@
+//go:build windows
+
 package lock
 
 import (
+	"errors"
 	"os"
 	"syscall"
 	"unsafe"
 )
+
+const errLockViolation = syscall.Errno(33)
 
 func acquire(f *os.File) error {
 	var overlapped syscall.Overlapped
@@ -14,4 +19,9 @@ func acquire(f *os.File) error {
 		return err
 	}
 	return nil
+}
+
+// IsContended reports whether err from Acquire means another process holds the lock.
+func IsContended(err error) bool {
+	return errors.Is(err, errLockViolation)
 }

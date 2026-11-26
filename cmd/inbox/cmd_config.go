@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/inbox-dev/inbox/internal/lock"
 	"github.com/inbox-dev/inbox/internal/plugins"
@@ -203,7 +202,7 @@ func watcherStatus(p workspace.Paths) (string, error) {
 		guard.Close()
 		return "stopped", nil
 	}
-	if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.Errno(33)) {
+	if lock.IsContended(err) {
 		return "running", nil
 	}
 	return "", err

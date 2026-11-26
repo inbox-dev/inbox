@@ -2,7 +2,6 @@
 package workspace
 
 import (
-	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -102,7 +101,7 @@ func AtomicWrite(path string, data []byte, mode os.FileMode) (err error) {
 	if err = f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	return atomicRename(f.Name(), path)
 }
 
 // ReadDocument accepts the flat scalar frontmatter used in task templates.
@@ -195,25 +194,30 @@ func NewID(title string) string {
 var comments = regexp.MustCompile(`(?s)<!--.*?-->`)
 
 func SplitAnswer(text string) (head, answer string) {
-	scan := bufio.NewScanner(strings.NewReader(text))
 	offset := 0
 	fenced := false
-	for scan.Scan() {
-		line := scan.Text()
+	for offset < len(text) {
+		rel := strings.IndexByte(text[offset:], '\n')
+		var rawLine string
+		var nextOffset int
+		if rel < 0 {
+			rawLine = text[offset:]
+			nextOffset = len(text)
+		} else {
+			rawLine = text[offset : offset+rel]
+			nextOffset = offset + rel + 1
+		}
+		line := strings.TrimSuffix(rawLine, "\r")
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
 			fenced = !fenced
 		}
 		if !fenced && (trimmed == "## 你的答复" || trimmed == "## Your reply" || trimmed == "## Your Reply") {
-			start := offset + len(line)
-			if start < len(text) && text[start] == '\n' {
-				start++
-			}
-			answer = strings.TrimSpace(comments.ReplaceAllString(text[start:], ""))
+			answer = strings.TrimSpace(comments.ReplaceAllString(text[nextOffset:], ""))
 			answer = strings.TrimSpace(strings.ReplaceAll(answer, "&nbsp;", ""))
 			return text[:offset], answer
 		}
-		offset += len(line) + 1
+		offset = nextOffset
 	}
 	return text, ""
 }

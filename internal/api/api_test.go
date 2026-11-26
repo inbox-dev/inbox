@@ -230,3 +230,17 @@ func TestHTTPServerAuthRESTAndSSE(t *testing.T) {
 		t.Fatalf("unexpected live event: %+v", second)
 	}
 }
+
+func TestFileURIToPathCrossPlatform(t *testing.T) {
+	gotWin, err := fileURIToPathForOS("file:///C:/Users/Alice%20Smith/inbox/receipt.md", "windows")
+	if err != nil || gotWin != `C:\Users\Alice Smith\inbox\receipt.md` {
+		t.Fatalf("windows file URI = %q, err=%v", gotWin, err)
+	}
+	gotUnix, err := fileURIToPathForOS("file:///tmp/a%20b/receipt.md", "darwin")
+	if err != nil || gotUnix != filepath.Clean("/tmp/a b/receipt.md") {
+		t.Fatalf("unix file URI = %q, err=%v", gotUnix, err)
+	}
+	if _, err := fileURIToPathForOS("file://remote-host/share/a.md", "windows"); err == nil {
+		t.Fatal("accepted remote file URI host")
+	}
+}

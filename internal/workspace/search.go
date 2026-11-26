@@ -42,7 +42,7 @@ func Search(p Paths, query, project string) ([]SearchMatch, error) {
 	}
 	matches := []SearchMatch{}
 	for _, task := range tasks {
-		if project != "" && task.Meta.Project != project {
+		if project != "" && NormalizeProject(task.Meta.Project) != project && task.Meta.Project != project {
 			continue
 		}
 		documents := []string{}

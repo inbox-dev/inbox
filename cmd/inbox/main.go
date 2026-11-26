@@ -98,8 +98,12 @@ func run(args []string, in io.Reader, out, errOut io.Writer) error {
 		return runner.HandleHook(p, args[1], in, out)
 	case "submit":
 		return submit(p, args[1:], in, out)
+	case "show":
+		return showCommand(p, args[1:], out)
 	case "reply":
 		return reply(p, args[1:], in, out)
+	case "close":
+		return closeCommand(p, args[1:], out)
 	case "service":
 		return serviceCommand(p, args[1:], out)
 	default:
@@ -244,17 +248,19 @@ func help(out io.Writer, lang string) {
 	printBanner(out, lang)
 	if lang == "en" {
 		fmt.Fprint(out, `inbox [--workspace PATH] COMMAND
-  init [--yes] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
+  init [--yes] [--unattended] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
   doctor                         Check dependencies and workspace
   status                         Show actual watcher state as JSON
   run [--once]                   Watch this workspace
   list [--all] [--project NAME] [--json]  Work view: active tasks (or all with --all)
+  show [--path] ID               Print a task's current receipt (or its file path)
   projects [--json]              Review view: projects overview & asset counts
   archive [--project NAME] [--json]       Review view: archived tasks by project/date
   search [--json] [--project NAME] WORDS  Find previous tasks, including archived tasks
   submit [--id NAME] [--plugin dreaming] [TEXT]
   reply ID [TEXT]                Continue a task or change its status
+  close ID                       Queue a task for closing and archiving
   plugin list|enable|disable|maintenance|recall|update|<id> <tool>
   service plan|install|uninstall  Background service
   api <subcommand>               Client Interface v1 JSON commands
@@ -266,17 +272,19 @@ Install and sign in to your agent CLI separately.
 		return
 	}
 	fmt.Fprint(out, `inbox [--workspace PATH] COMMAND
-  init [--yes] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
+  init [--yes] [--unattended] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
   doctor                         检查执行器和工作区
   status                         以 JSON 查看监视进程状态
   run [--once]                   运行工作区监视进程
   list [--all] [--project NAME] [--json]  工作视图：列出活跃任务（加 --all 含归档）
+  show [--path] ID               查看指定任务的当前回执（加 --path 输出文件路径）
   projects [--json]              回顾视图：按项目查看任务与资产总览
   archive [--project NAME] [--json]       回顾视图：查看按项目归档的历史任务
   search [--json] [--project NAME] 关键词  搜索任务及归档历史
   submit [--id NAME] [--plugin dreaming] [TEXT]
   reply ID [TEXT]                继续任务或改变状态
+  close ID                       排队关闭并归档指定任务
   plugin list|enable|disable|maintenance|recall|update|<id> <tool>
   service plan|install|uninstall  后台服务
   api <subcommand>               Client Interface v1 JSON 接口命令
@@ -307,4 +315,18 @@ func ask(scanner *bufio.Scanner, out io.Writer, title, def string) (string, erro
 		v = def
 	}
 	return v, nil
+}
+
+func askOptional(scanner *bufio.Scanner, out io.Writer, title, def string) (string, error) {
+	if def != "" {
+		return ask(scanner, out, title, def)
+	}
+	fmt.Fprintf(out, "%s: ", title)
+	if !scanner.Scan() {
+		if err := scanner.Err(); err != nil {
+			return "", err
+		}
+		return "", io.EOF
+	}
+	return strings.TrimSpace(scanner.Text()), nil
 }

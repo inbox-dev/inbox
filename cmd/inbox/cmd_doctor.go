@@ -45,7 +45,10 @@ func doctor(p workspace.Paths, out io.Writer) error {
 		}
 	}
 	if !cfg.Unattended {
-		fmt.Fprintln(out, localized(p, "INFO: unattended execution is off", "提示：无人值守执行已关闭"))
+		fmt.Fprintln(out, localized(p, "INFO: unattended execution is off (run 'inbox config set unattended true' to enable background dispatch)", "提示：无人值守执行已关闭（运行 'inbox config set unattended true' 开启后台派发）"))
+	}
+	if runtime.GOOS == "windows" {
+		fmt.Fprintln(out, localized(p, "INFO: Windows runs in no-symlink mode (no Admin/Developer Mode required); browse tasks with 'inbox list', 'inbox show', or projects/INDEX.md", "提示：Windows 默认免符号链接运行（无需管理员/开发者模式），请使用 'inbox list'、'inbox show' 或 projects/INDEX.md 浏览任务"))
 	}
 	if cfg.CodexImport {
 		if _, err := exec.LookPath("sqlite3"); err != nil {

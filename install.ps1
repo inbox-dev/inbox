@@ -4,17 +4,27 @@ Installs the Inbox single binary on Windows.
 .DESCRIPTION
 Downloads the selected release and verifies its SHA-256 checksum before installing.
 Use -FromSource beside a source checkout to build with Go.
+Set -ReleaseUrl or $env:INBOX_RELEASE_URL to override the release download directory.
 #>
 [CmdletBinding()]
 param(
     [ValidateNotNullOrEmpty()]
     [string]$Version = 'latest',
-    [ValidateNotNullOrEmpty()]
-    [string]$Prefix = (Join-Path $env:LOCALAPPDATA 'inbox\bin'),
+    [string]$Prefix = '',
+    [string]$ReleaseUrl = $env:INBOX_RELEASE_URL,
     [switch]$FromSource
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($Prefix)) {
+    if ($env:LOCALAPPDATA) {
+        $Prefix = Join-Path $env:LOCALAPPDATA 'inbox\bin'
+    } else {
+        $Prefix = Join-Path $HOME '.local\bin'
+    }
+}
+
+$PreviousProgress = $ProgressPreference
 $Work = Join-Path ([IO.Path]::GetTempPath()) ("inbox-install-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $Work | Out-Null
 try {
@@ -37,6 +47,12 @@ try {
             Pop-Location
         }
     } else {
+        # Windows PowerShell 5.1 defaults to TLS 1.0/1.1, which GitHub rejects.
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        }
+        $ProgressPreference = 'SilentlyContinue'
+
         $RuntimeInfo = 'System.Runtime.InteropServices.RuntimeInformation' -as [type]
         if ($RuntimeInfo) {
             $Machine = $RuntimeInfo::OSArchitecture.ToString()
@@ -52,11 +68,15 @@ try {
             default { throw "Inbox requires amd64 or arm64 Windows (detected '$Machine')." }
         }
         $Asset = "inbox-windows-$Arch.exe"
-        $Release = 'https://github.com/inbox-dev/inbox/releases'
-        $Url = if ($Version -ceq 'latest') {
-            "$Release/latest/download"
+        if (-not [string]::IsNullOrWhiteSpace($ReleaseUrl)) {
+            $Url = $ReleaseUrl.TrimEnd('/')
         } else {
-            "$Release/download/$([uri]::EscapeDataString($Version))"
+            $Release = 'https://github.com/inbox-dev/inbox/releases'
+            $Url = if ($Version -ceq 'latest') {
+                "$Release/latest/download"
+            } else {
+                "$Release/download/$([uri]::EscapeDataString($Version))"
+            }
         }
         $Manifest = Join-Path $Work 'checksums.txt'
         Invoke-WebRequest -UseBasicParsing -Uri "$Url/$Asset" -OutFile $Binary
@@ -76,7 +96,15 @@ try {
     if (Test-Path -LiteralPath $Destination -PathType Container) {
         throw "Destination is a directory: $Destination"
     }
-    Move-Item -LiteralPath $Binary -Destination $Destination -Force
+    $Staged = Join-Path $Prefix (".inbox-" + [guid]::NewGuid().ToString('N') + ".tmp")
+    try {
+        Copy-Item -LiteralPath $Binary -Destination $Staged -Force
+        Move-Item -LiteralPath $Staged -Destination $Destination -Force
+    } finally {
+        if (Test-Path -LiteralPath $Staged) {
+            Remove-Item -LiteralPath $Staged -Force -ErrorAction SilentlyContinue
+        }
+    }
     Write-Output "Installed Inbox to $Destination"
     $PathEntries = $env:Path -split ';' | ForEach-Object { $_.Trim('"').TrimEnd('\', '/') }
     if ($PathEntries -notcontains $Prefix.TrimEnd('\', '/')) {
@@ -84,5 +112,6 @@ try {
     }
     Write-Output "Run 'inbox init' to detect your AI CLI (codex / agy / grok / pi) and set up your workspace."
 } finally {
-    Remove-Item -LiteralPath $Work -Recurse -Force
+    $ProgressPreference = $PreviousProgress
+    Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
 }

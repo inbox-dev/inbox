@@ -133,10 +133,15 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 	if !selected {
 		sound, selected = cfg.NotificationSound["default"]
 	}
+	budget := 5 * time.Second
+	if runtime.GOOS == "windows" {
+		// PowerShell startup + System.Windows.Forms balloon tip disposal needs extra headroom.
+		budget = 8 * time.Second
+	}
 	options := noticeOptions{
 		brand: "Inbox", display: display, sound: sound,
 		editor: cfg.Editor,
-		target: target, budget: 5 * time.Second,
+		target: target, budget: budget,
 		fault: fault,
 	}
 	sound = options.sound

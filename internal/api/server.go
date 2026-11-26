@@ -70,13 +70,16 @@ func Start(paths workspace.Paths, broker *Broker, opts ...ServerOptions) (*Serve
 	if useUnix {
 		_ = os.Remove(sock)
 		ln, err = net.Listen("unix", sock)
-		if err != nil {
-			return nil, fmt.Errorf("listen unix socket: %w", err)
+		if err == nil {
+			_ = os.Chmod(sock, 0600)
+			info.Transport = "unix"
+			info.Socket = sock
+		} else {
+			// Fall back to authenticated loopback TCP on filesystems that do not support Unix sockets.
+			useUnix = false
 		}
-		_ = os.Chmod(sock, 0600)
-		info.Transport = "unix"
-		info.Socket = sock
-	} else {
+	}
+	if !useUnix {
 		ln, err = net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			return nil, fmt.Errorf("listen loopback tcp: %w", err)

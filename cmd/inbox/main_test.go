@@ -220,3 +220,123 @@ func TestInitDisablesMarkdownFormatOnSave(t *testing.T) {
 		t.Fatalf("expected markdown.links.openLocation=beside, got %#v", got["markdown.links.openLocation"])
 	}
 }
+
+func TestInitAutoDetectsCLIAndInteractiveDefaults(t *testing.T) {
+	prevLookPath := lookPath
+	t.Cleanup(func() { lookPath = prevLookPath })
+
+	lookPath = func(file string) (string, error) {
+		switch file {
+		case "agy":
+			return "/usr/local/bin/agy", nil
+		case "pi":
+			return "/usr/local/bin/pi", nil
+		default:
+			return "", os.ErrNotExist
+		}
+	}
+
+	root := filepath.Join(t.TempDir(), "ws-detected")
+	out := new(bytes.Buffer)
+	// Five Enters accept defaults: zh, agy (first detected), cwd, blank model, unattended=yes.
+	if err := run([]string{"--workspace", root, "init"}, strings.NewReader("\n\n\n\n\n"), out, out); err != nil {
+		t.Fatalf("interactive init failed: %v\n%s", err, out.String())
+	}
+	cfg, err := settings.Load(workspace.New(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DefaultExecutor != "agy" {
+		t.Fatalf("expected auto-detected default executor agy, got %q", cfg.DefaultExecutor)
+	}
+	if cfg.Engines["agy"].Model != "" {
+		t.Fatalf("expected blank default model, got %q", cfg.Engines["agy"].Model)
+	}
+	if !cfg.Unattended {
+		t.Fatalf("expected interactive Enter default unattended=true")
+	}
+	rendered := out.String()
+	if !strings.Contains(rendered, "agy (/usr/local/bin/agy)") || !strings.Contains(rendered, "pi (/usr/local/bin/pi)") {
+		t.Fatalf("missing detected CLI summary: %s", rendered)
+	}
+	if !strings.Contains(rendered, "留空直接回车走默认") || !strings.Contains(rendered, "--workspace "+root+" doctor") {
+		t.Fatalf("missing model hint or copyable next steps: %s", rendered)
+	}
+
+	// Fallback to codex when no CLI is installed.
+	lookPath = func(string) (string, error) { return "", os.ErrNotExist }
+	rootNone := filepath.Join(t.TempDir(), "ws-none")
+	out.Reset()
+	if err := run([]string{"--workspace", rootNone, "init", "--yes", "--language", "en", "--project", t.TempDir()}, strings.NewReader(""), out, out); err != nil {
+		t.Fatalf("fallback init failed: %v", err)
+	}
+	cfgNone, err := settings.Load(workspace.New(rootNone))
+	if err != nil || cfgNone.DefaultExecutor != "codex" {
+		t.Fatalf("expected fallback codex, got %+v err=%v", cfgNone, err)
+	}
+	if !strings.Contains(out.String(), "Install and sign in to codex") || !strings.Contains(out.String(), "config set unattended true") {
+		t.Fatalf("expected install & unattended hints in summary: %s", out.String())
+	}
+
+	// Explicit --engine overrides auto-detection.
+	lookPath = func(file string) (string, error) {
+		if file == "codex" {
+			return "/usr/local/bin/codex", nil
+		}
+		return "", os.ErrNotExist
+	}
+	rootExplicit := filepath.Join(t.TempDir(), "ws-explicit")
+	out.Reset()
+	if err := run([]string{"--workspace", rootExplicit, "init", "--yes", "--unattended", "--engine", "pi", "--project", t.TempDir()}, strings.NewReader(""), out, out); err != nil {
+		t.Fatalf("explicit engine init failed: %v", err)
+	}
+	cfgExplicit, err := settings.Load(workspace.New(rootExplicit))
+	if err != nil || cfgExplicit.DefaultExecutor != "pi" || !cfgExplicit.Unattended {
+		t.Fatalf("expected pi + unattended=true, got %+v err=%v", cfgExplicit, err)
+	}
+}
+
+func TestShowCloseAndLongSubmitID(t *testing.T) {
+	// Uninitialized workspace list gives friendly guidance instead of raw ENOENT.
+	emptyRoot := filepath.Join(t.TempDir(), "uninitialized")
+	out := new(bytes.Buffer)
+	if err := run([]string{"--workspace", emptyRoot, "list"}, strings.NewReader(""), out, out); err == nil || !strings.Contains(err.Error(), "inbox init") {
+		t.Fatalf("expected init hint on uninitialized list, got: %v", err)
+	}
+
+	root := filepath.Join(t.TempDir(), "workspace")
+	call := func(args ...string) error {
+		out.Reset()
+		return run(append([]string{"--workspace", root}, args...), strings.NewReader(""), out, out)
+	}
+	if err := call("init", "--yes", "--language", "en", "--project", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := call("show", "welcome"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Welcome to **Inbox**") {
+		t.Fatalf("unexpected show output: %s", out.String())
+	}
+	if err := call("show", "--path", "welcome"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(out.String()), ".md") {
+		t.Fatalf("unexpected show --path output: %q", out.String())
+	}
+	if err := call("close", "welcome"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Close queued") {
+		t.Fatalf("unexpected close output: %q", out.String())
+	}
+
+	longText := "Please analyze the full architecture of the background watcher and client protocol in detail"
+	if err := call("submit", longText); err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSpace(out.String())
+	if !workspace.SafeID(id) || len(id) > 55 {
+		t.Fatalf("expected safe submit ID <= 55 chars, got %q (len=%d)", id, len(id))
+	}
+}

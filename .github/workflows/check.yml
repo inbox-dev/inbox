@@ -25,6 +25,8 @@ jobs:
       - name: Go vet, test, and build
         run: |
           go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
+          GOOS=darwin GOARCH=arm64 go vet ./...
           go test ./...
           go build ./cmd/inbox
       - name: golangci-lint
@@ -55,4 +57,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shell syntax check
-        run: sh -n scripts/build.sh scripts/deploy-local.sh install.sh
+        run: sh -n scripts/build.sh scripts/deploy-local.sh scripts/render-homebrew-formula.sh install.sh

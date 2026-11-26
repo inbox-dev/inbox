@@ -213,7 +213,9 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 		return nil
 	}
 	clean := workspace.Document(fm, strings.TrimSpace(body)+"\n")
-	if !quiet(source, cfg.QuietSeconds) {
+	// Programmatic submissions in .inbox/queue/ are written atomically by `inbox submit`
+	// or `inbox api submit` and should not sit behind editor-save quiet debounce.
+	if compose && !quiet(source, cfg.QuietSeconds) {
 		return nil
 	}
 	currentInfo, err := os.Stat(source)
@@ -224,13 +226,17 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 	if compose {
 		title = firstLine(body)
 	}
-	if fm["slug"] != "" {
-		if !workspace.SafeID(fm["slug"]) {
-			return fmt.Errorf("invalid explicit slug %q", fm["slug"])
-		}
-		title = fm["slug"]
+	explicitSlug := strings.TrimSpace(fm["slug"])
+	if explicitSlug == "" {
+		explicitSlug = strings.TrimSpace(fm["id"])
 	}
-	needSlug := fm["slug"] == "" && (compose || workspace.NewID(title) == "task")
+	if explicitSlug != "" {
+		if !workspace.SafeID(explicitSlug) {
+			return fmt.Errorf("invalid explicit slug %q", explicitSlug)
+		}
+		title = explicitSlug
+	}
+	needSlug := explicitSlug == "" && (compose || workspace.NewID(title) == "task")
 	needProject := isAutoProject(cfg, fm["project"]) && len(cfg.Projects) > 1
 	var naming *workspace.PendingNaming
 	if cfg.AutoClassify && (needSlug || needProject) {
@@ -335,7 +341,10 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 	if strings.TrimSpace(body) == "" {
 		return nil
 	}
-	id := workspace.NewID(title)
+	id := title
+	if !workspace.SafeID(id) {
+		id = workspace.NewID(title)
+	}
 	if !workspace.SafeID(id) {
 		return fmt.Errorf("unsafe generated id")
 	}

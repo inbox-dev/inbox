@@ -8,6 +8,8 @@ Usage: sh install.sh [--version TAG] [--prefix DIR] [--from-source] [--help]
 Download a release binary (default version: latest), verify its SHA-256
 checksum, and install it in INBOX_PREFIX or ~/.local/bin.
 Use --from-source beside a source checkout to build with Go.
+Set INBOX_RELEASE_URL to override the release download directory (useful for
+mirrors or local HTTP verification against scripts/build.sh output).
 On macOS, set INBOX_CODESIGN_IDENTITY (and optional INBOX_CODESIGN_IDENTIFIER)
 to sign the installed binary with a stable identity for TCC permissions.
 HELP
@@ -71,19 +73,23 @@ else
   fi
 
   asset="inbox-$os-$arch"
-  release=https://github.com/inbox-dev/inbox/releases
-  if [ "$version" = latest ]; then
-    url="$release/latest/download"
+  if [ -n "${INBOX_RELEASE_URL:-}" ]; then
+    url=${INBOX_RELEASE_URL%/}
   else
-    case $version in
-      *[!A-Za-z0-9._+-]*)
-        version=$(printf '%s' "$version" | od -An -v -tx1 | awk '{ for (i=1; i<=NF; i++) printf "%%%s", $i }')
-        ;;
-    esac
-    url="$release/download/$version"
+    release=https://github.com/inbox-dev/inbox/releases
+    if [ "$version" = latest ]; then
+      url="$release/latest/download"
+    else
+      case $version in
+        *[!A-Za-z0-9._+-]*)
+          version=$(printf '%s' "$version" | od -An -v -tx1 | awk '{ for (i=1; i<=NF; i++) printf "%%%s", $i }')
+          ;;
+      esac
+      url="$release/download/$version"
+    fi
   fi
-  curl -fsSL "$url/$asset" -o "$binary"
-  curl -fsSL "$url/checksums.txt" -o "$work/checksums.txt"
+  curl -fsSL "$url/$asset" -o "$binary" || fail "failed to download $url/$asset"
+  curl -fsSL "$url/checksums.txt" -o "$work/checksums.txt" || fail "failed to download $url/checksums.txt"
   expected=$(LC_ALL=C awk -v asset="$asset" '
     NF == 2 && ($2 == asset || $2 == "*" asset) {
       if (length($1) != 64 || $1 ~ /[^0-9a-fA-F]/) exit 1
@@ -93,7 +99,8 @@ else
     END { if (count != 1) exit 1; print digest }
   ' "$work/checksums.txt") || fail "missing or invalid SHA-256 entry for $asset."
   actual=$(sha256 "$binary")
-  [ "${actual%% *}" = "$expected" ] || fail "SHA-256 mismatch for $asset."
+  actual=$(printf '%s' "${actual%% *}" | tr 'A-F' 'a-f')
+  [ "$actual" = "$expected" ] || fail "SHA-256 mismatch for $asset."
 fi
 
 case $prefix in /*) ;; *) prefix="./$prefix" ;; esac

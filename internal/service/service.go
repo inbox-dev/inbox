@@ -29,7 +29,14 @@ type Plan struct {
 
 func xmlEscape(s string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(s)); return b.String() }
 func systemdQuote(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`, `\n`, `\n`).Replace(s) + `"`
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`).Replace(s) + `"`
+}
+func windowsQuoteArg(s string) string {
+	escaped := strings.ReplaceAll(s, `"`, `\"`)
+	if strings.HasSuffix(escaped, `\`) {
+		escaped += `\`
+	}
+	return `"` + escaped + `"`
 }
 func Build(goos, root, home, exe string, uid int) (Plan, error) {
 	for _, value := range []string{root, home, exe} {
@@ -53,14 +60,13 @@ func Build(goos, root, home, exe string, uid int) (Plan, error) {
 		for _, a := range args {
 			quoted = append(quoted, systemdQuote(a))
 		}
-		body := "[Unit]\nDescription=Inbox file-driven agent workspace\n[Service]\nExecStart=" + strings.Join(quoted, " ") + "\nRestart=on-failure\nEnvironment=PATH=" + systemdQuote(os.Getenv("PATH")) + "\n[Install]\nWantedBy=default.target\n"
+		body := "[Unit]\nDescription=Inbox file-driven agent workspace\n[Service]\nExecStart=" + strings.Join(quoted, " ") + "\nRestart=on-failure\nEnvironment=" + systemdQuote("PATH="+os.Getenv("PATH")) + "\n[Install]\nWantedBy=default.target\n"
 		path := filepath.Join(home, ".config", "systemd", "user", "inbox.service")
 		return Plan{path, body, []Command{{"systemctl", []string{"--user", "daemon-reload"}}, {"systemctl", []string{"--user", "enable", "--now", "inbox.service"}}}, []Command{{"systemctl", []string{"--user", "disable", "--now", "inbox.service"}}}}, nil
 	case "windows":
 		// Task Scheduler uses an XML command and individual argument string, avoiding cmd.exe parsing.
-		argString := `--workspace "` + strings.ReplaceAll(root, `"`, `\"`) + `" run`
-		body := `<?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure></Settings><Actions Context="Author"><Exec><Command>` + xmlEscape(exe) + `</Command><Arguments>` + xmlEscape(argString) + `</Arguments><WorkingDirectory>` + xmlEscape(root) + `</WorkingDirectory></Exec></Actions></Task>`
-		body = strings.Replace(body, `encoding="UTF-16"`, `encoding="UTF-8"`, 1)
+		argString := `--workspace ` + windowsQuoteArg(root) + ` run`
+		body := `<?xml version="1.0" encoding="UTF-8"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure></Settings><Actions Context="Author"><Exec><Command>` + xmlEscape(exe) + `</Command><Arguments>` + xmlEscape(argString) + `</Arguments><WorkingDirectory>` + xmlEscape(root) + `</WorkingDirectory></Exec></Actions></Task>`
 		path := filepath.Join(workspace.New(root).State(), "inbox-task.xml")
 		return Plan{path, body, []Command{{"schtasks", []string{"/Create", "/TN", "Inbox", "/XML", path}}, {"schtasks", []string{"/Run", "/TN", "Inbox"}}}, []Command{{"schtasks", []string{"/Delete", "/TN", "Inbox", "/F"}}}}, nil
 	default:
@@ -155,6 +161,9 @@ func Execute(p workspace.Paths, install bool) error {
 		cmd := exec.Command(c.Name, c.Args...)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
+			if install {
+				_ = os.Remove(plan.Path)
+			}
 			return fmt.Errorf("%s: %w: %s", c.Name, err, strings.TrimSpace(string(out)))
 		}
 	}

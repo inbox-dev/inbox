@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/inbox-dev/inbox/internal/plugins"
@@ -83,14 +84,25 @@ func resolveHookBinary(root string) string {
 			return exe
 		}
 	}
-	candidate := filepath.Join(workspace.New(root).State(), "bin", "inbox")
+	binName := "inbox"
+	if runtime.GOOS == "windows" {
+		binName = "inbox.exe"
+	}
+	candidate := filepath.Join(workspace.New(root).State(), "bin", binName)
 	if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
 		return candidate
 	}
 	return ""
 }
 
-func shellQuote(s string) string {
+func quoteHookArg(s, goos string) string {
+	if goos == "windows" {
+		escaped := strings.ReplaceAll(s, `"`, `\"`)
+		if strings.HasSuffix(escaped, `\`) {
+			escaped += `\`
+		}
+		return `"` + escaped + `"`
+	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
@@ -134,7 +146,7 @@ func ensureAgyHarnessFiles(p workspace.Paths, cfg settings.Config) (bool, error)
 	if raw, readErr := os.ReadFile(hooksPath); readErr == nil && len(raw) > 0 {
 		_ = json.Unmarshal(raw, &hooksMap)
 	}
-	baseCmd := shellQuote(bin) + " --workspace " + shellQuote(p.Root) + " hook "
+	baseCmd := quoteHookArg(bin, runtime.GOOS) + " --workspace " + quoteHookArg(p.Root, runtime.GOOS) + " hook "
 	hooksMap["inbox-protocol"] = map[string]any{
 		"SessionStart": []map[string]any{
 			{"type": "command", "command": baseCmd + "session-start", "timeout": 5},

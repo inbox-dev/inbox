@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -127,6 +128,10 @@ func (s *Service) taskIDForReceipt(physical string) string {
 }
 
 func fileURIToPath(raw string) (string, error) {
+	return fileURIToPathForOS(raw, runtime.GOOS)
+}
+
+func fileURIToPathForOS(raw, goos string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || strings.ToLower(u.Scheme) != "file" || (u.Host != "" && u.Host != "localhost") {
 		return "", fmt.Errorf("%w: invalid file URI", ErrInvalidInput)
@@ -134,6 +139,13 @@ func fileURIToPath(raw string) (string, error) {
 	p, err := url.PathUnescape(u.Path)
 	if err != nil {
 		return "", fmt.Errorf("%w: invalid file URI path", ErrInvalidInput)
+	}
+	// RFC 8089 encodes Windows drive paths as file:///C:/path; drop the leading slash.
+	if goos == "windows" && len(p) >= 3 && p[0] == '/' && ((p[1] >= 'A' && p[1] <= 'Z') || (p[1] >= 'a' && p[1] <= 'z')) && p[2] == ':' {
+		p = p[1:]
+	}
+	if goos == "windows" {
+		return strings.ReplaceAll(p, "/", `\`), nil
 	}
 	return filepath.Clean(filepath.FromSlash(p)), nil
 }

@@ -326,6 +326,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 
+	// Subscribe before flushing workspace.ready so clients cannot emit or miss
+	// events in the race window right after observing workspace.ready.
+	ch := s.broker.Subscribe(r.Context())
+
 	ready, _ := json.Marshal(Event{
 		Type:      "workspace.ready",
 		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
@@ -333,7 +337,6 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "event: workspace.ready\ndata: %s\n\n", ready)
 	flusher.Flush()
 
-	ch := s.broker.Subscribe(r.Context())
 	keepalive := time.NewTicker(25 * time.Second)
 	defer keepalive.Stop()
 	for {

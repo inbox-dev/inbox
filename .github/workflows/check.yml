@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
       - name: Go format check
         run: test -z "$(gofmt -l cmd internal)"
       - name: Go vet, test, and build

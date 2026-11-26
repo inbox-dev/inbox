@@ -83,7 +83,7 @@ func Sync(p workspace.Paths, c settings.Config, engine string) (result error) {
 	}
 	if len(selected.Skills) == 0 && len(selected.MCP) == 0 {
 		var prior managedState
-		if err := readJSON(filepath.Join(p.Root, ".state", "native-"+engine+".json"), &prior); err != nil {
+		if err := readJSON(filepath.Join(p.State(), "native-"+engine+".json"), &prior); err != nil {
 			return err
 		}
 		if len(prior.Skills) == 0 && len(prior.MCP) == 0 {
@@ -169,7 +169,7 @@ func syncLocked(p workspace.Paths, selected settings.Engine, engine string) erro
 			return fmt.Errorf("unknown MCP %q", name)
 		}
 	}
-	statePath := filepath.Join(p.Root, ".state", "native-"+engine+".json")
+	statePath := filepath.Join(p.State(), "native-"+engine+".json")
 	var previous managedState
 	if err := readJSON(statePath, &previous); err != nil {
 		return err

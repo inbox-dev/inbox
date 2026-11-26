@@ -70,6 +70,9 @@ export interface VsTreeItem {
   contextValue?: string;
   command?: { command: string; title: string; arguments?: unknown[] };
   taskKey?: string;
+  nodeKind?: 'project' | 'section' | 'task' | 'index';
+  projectKey?: string;
+  sectionKind?: 'active' | 'archived';
 }
 
 export interface VsDocumentLink {

@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	staleReceiptTaskPathRE = regexp.MustCompile(`(?:\(/tasks/|\btasks/)([a-z0-9]+(?:-[a-z0-9]+)*)/\.run/`)
+	staleReceiptTaskPathRE = regexp.MustCompile(`(?:\(/\.inbox/tasks/|\b\.inbox/tasks/|\(/tasks/|\btasks/)([a-z0-9]+(?:-[a-z0-9]+)*)/\.run/`)
 	staleReceiptSessionRE  = regexp.MustCompile("(?m)^(?:会话 ID|Session ID)[:：]\\s*`([^`\\s]+)`")
 )
 
@@ -169,6 +169,7 @@ func resolveStaleViewTask(stem, text string, tasks []workspace.Task) (task works
 }
 
 func staleViewMatchesName(stem string, task workspace.Task) bool {
+	stem = strings.TrimPrefix(stem, "error-")
 	if stem == task.ID {
 		return true
 	}

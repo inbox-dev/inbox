@@ -38,7 +38,7 @@ func (s *Service) Workspace() (WorkspaceInfo, error) {
 	if cfgErr != nil {
 		cfg = settings.Defaults()
 	}
-	lockPath := filepath.Join(s.paths.Root, ".state", "watcher.lock")
+	lockPath := filepath.Join(s.paths.State(), "watcher.lock")
 	running := false
 	if _, statErr := os.Stat(lockPath); statErr == nil {
 		if guard, lockErr := lock.Acquire(lockPath); lockErr != nil {
@@ -61,7 +61,7 @@ func (s *Service) Workspace() (WorkspaceInfo, error) {
 	if !running {
 		info.ConfigState = "stopped"
 	}
-	if raw, err := os.ReadFile(filepath.Join(s.paths.Root, ".state", "config-status.json")); err == nil {
+	if raw, err := os.ReadFile(filepath.Join(s.paths.State(), "config-status.json")); err == nil {
 		var status settings.ConfigStatus
 		if json.Unmarshal(raw, &status) == nil {
 			info.ConfigState = status.State
@@ -81,6 +81,10 @@ func (s *Service) Workspace() (WorkspaceInfo, error) {
 
 func (s *Service) Search(query, project string) ([]workspace.SearchMatch, error) {
 	return workspace.Search(s.paths, query, project)
+}
+
+func (s *Service) ListProjects() ([]workspace.ProjectSummary, error) {
+	return workspace.ListProjects(s.paths)
 }
 
 func (s *Service) loadTask(id string) (workspace.Task, error) {

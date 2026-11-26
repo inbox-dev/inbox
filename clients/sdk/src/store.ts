@@ -9,6 +9,7 @@ import type {
   AttachmentResult,
   NewTaskAttachment,
   ParsedLink,
+  ProjectGroup,
   QueueReplyResult,
   ReceiptSnapshot,
   SubmitNewResult,
@@ -19,7 +20,9 @@ import type {
 } from './types.ts';
 
 export const PROTOCOL_VERSION = 1;
+export const DEFAULT_PROJECT = '_general';
 const taskID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const projectNamePattern = /^[a-zA-Z0-9_-]{1,80}$/;
 const VALID_ACTIONS: readonly string[] = ['close', 'later', 'now', 'restore', 'stop'];
 const absent = (error: unknown): boolean => {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
@@ -51,7 +54,7 @@ export function discoverWorkspaces(roots: readonly RootInput[] = [], home = os.h
     const root = real(expanded);
     if (!root || found.has(root) || !stat(root)?.isDirectory()) continue;
     if (
-      stat(path.join(root, 'tasks'))?.isDirectory() ||
+      stat(path.join(root, '.inbox', 'tasks'))?.isDirectory() ||
       stat(path.join(root, 'settings', 'config.json'))?.isFile()
     ) {
       found.set(root, { root, kind: 'inbox', label: `Inbox · ${path.basename(root)}` });
@@ -60,22 +63,38 @@ export function discoverWorkspaces(roots: readonly RootInput[] = [], home = os.h
   return [...found.values()];
 }
 
-export function receiptStatus(text: string): TaskStatus {
+export function normalizeProject(name: unknown): string {
+  if (typeof name === 'string') {
+    const trimmed = name.trim();
+    if (projectNamePattern.test(trimmed)) return trimmed;
+  }
+  return DEFAULT_PROJECT;
+}
+
+function receiptFrontmatterField(text: string, key: string): string | undefined {
   const fields = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)?.[1];
-  const status = fields ? /^status:[ \t]*["']?([a-z-]+)/m.exec(fields)?.[1] : undefined;
+  if (!fields) return undefined;
+  const match = new RegExp(`^${key}:[ \\t]*["']?([^"'\\r\\n]+)["']?`, 'm').exec(fields);
+  return match?.[1]?.trim();
+}
+
+export function receiptStatus(text: string): TaskStatus {
+  const status = receiptFrontmatterField(text, 'status');
   return status && (STATUSES as readonly string[]).includes(status) ? (status as TaskStatus) : 'needs-you';
 }
 
 function taskAt(workspace: WorkspaceRef, id: string): TaskRecord | undefined {
-  const dir = path.join(workspace.root, 'tasks', id);
+  const dir = path.join(workspace.root, '.inbox', 'tasks', id);
   if (!stat(dir)?.isDirectory()) return undefined;
   const receipt = path.join(dir, 'receipt.md');
   const receiptStat = stat(receipt);
   if (!receiptStat?.isFile()) return undefined;
   const meta =
     real(path.join(dir, '.run')) === path.join(dir, '.run')
-      ? json<{ title?: unknown; fault?: unknown }>(path.join(dir, '.run', 'session.json'))
+      ? json<{ title?: unknown; fault?: unknown; project?: unknown }>(path.join(dir, '.run', 'session.json'))
       : {};
+  const receiptText = fs.readFileSync(receipt, 'utf8');
+  const fmProject = receiptFrontmatterField(receiptText, 'project');
   return {
     key: receipt,
     workspace,
@@ -88,8 +107,9 @@ function taskAt(workspace: WorkspaceRef, id: string): TaskRecord | undefined {
     scratch: path.join(dir, 'scratch'),
     progress: path.join(dir, '.run', 'progress.log'),
     title: typeof meta?.title === 'string' ? meta.title : '',
+    project: normalizeProject(fmProject || meta?.project),
     fault: typeof meta?.fault === 'string' ? meta.fault : undefined,
-    status: receiptStatus(fs.readFileSync(receipt, 'utf8')),
+    status: receiptStatus(receiptText),
     updated: receiptStat.mtimeMs,
   };
 }
@@ -116,7 +136,7 @@ export class TaskStore implements TaskLookupStore {
     this.workspaces = discoverWorkspaces(this.roots, this.home);
     const tasks: TaskRecord[] = [];
     for (const workspace of this.workspaces) {
-      const dir = path.join(workspace.root, 'tasks');
+      const dir = path.join(workspace.root, '.inbox', 'tasks');
       if (!stat(dir)?.isDirectory()) continue;
       for (const id of entries(dir)) {
         if (id.length > 120 || !taskID.test(id)) continue;
@@ -147,6 +167,47 @@ export class TaskStore implements TaskLookupStore {
     return this.byKey.get(resolved) || (physical ? this.byKey.get(physical) : undefined);
   }
 
+  projects(): ProjectGroup[] {
+    const groups = new Map<string, ProjectGroup>();
+    const ensure = (workspace: WorkspaceRef, name: string): ProjectGroup => {
+      const norm = normalizeProject(name);
+      const key = `${workspace.root}::${norm}`;
+      let group = groups.get(key);
+      if (!group) {
+        const dir = path.join(workspace.root, 'projects', norm);
+        group = {
+          workspace,
+          name: norm,
+          dir,
+          indexPath: path.join(dir, 'INDEX.md'),
+          active: [],
+          archived: [],
+        };
+        groups.set(key, group);
+      }
+      return group;
+    };
+    for (const workspace of this.workspaces) {
+      const projDir = path.join(workspace.root, 'projects');
+      if (stat(projDir)?.isDirectory()) {
+        for (const name of entries(projDir)) {
+          if (name.startsWith('.') || !projectNamePattern.test(name)) continue;
+          if (stat(path.join(projDir, name))?.isDirectory()) ensure(workspace, name);
+        }
+      }
+    }
+    for (const task of this.tasks) {
+      const group = ensure(task.workspace, task.project);
+      if (task.status === 'closed') group.archived.push(task);
+      else group.active.push(task);
+    }
+    return [...groups.values()].sort((a, b) => {
+      if (a.name === DEFAULT_PROJECT && b.name !== DEFAULT_PROJECT) return 1;
+      if (b.name === DEFAULT_PROJECT && a.name !== DEFAULT_PROJECT) return -1;
+      return a.name.localeCompare(b.name) || a.workspace.root.localeCompare(b.workspace.root);
+    });
+  }
+
   workspaceFor(file: string): WorkspaceRef | undefined {
     const physical = real(file) || path.resolve(file);
     return this.workspaces.reduce<WorkspaceRef | undefined>(
@@ -173,7 +234,7 @@ function assertTask(task: TaskRecord | null | undefined): asserts task is TaskRe
   if (
     !task?.workspace?.root ||
     !taskID.test(task.id) ||
-    task.dir !== path.join(task.workspace.root, 'tasks', task.id) ||
+    task.dir !== path.join(task.workspace.root, '.inbox', 'tasks', task.id) ||
     task.receipt !== path.join(task.dir, 'receipt.md') ||
     !stat(task.receipt)?.isFile()
   ) {
@@ -273,7 +334,7 @@ export function createAttachment(
   // Keep pasted Markdown out of the top-level intake scan until new.md is saved.
   const dir = taskDir
     ? path.join(taskDir, 'attachments')
-    : path.join(workspace.root, 'inbox', '.attachments');
+    : path.join(workspace.root, '.inbox', 'queue', '.attachments');
   assertDirectory(dir, workspace.root);
   return makeAttachment(dir, sourceDirectory, bytes, filename);
 }
@@ -286,7 +347,7 @@ export function submitNew(
   let body = text.trim();
   if (!body) throw new CoreError('EMPTY_REQUEST');
   const id = randomUUID();
-  const dir = path.join(workspace.root, 'inbox');
+  const dir = path.join(workspace.root, '.inbox', 'queue');
   const assets = path.join(dir, '.plugin-assets', id);
   const file = path.join(dir, `request-${id}.md`);
   assertDirectory(assets, workspace.root);

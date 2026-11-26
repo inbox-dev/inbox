@@ -198,7 +198,7 @@ func setConfig(p workspace.Paths, old settings.Config, values map[string]any, ke
 }
 
 func watcherStatus(p workspace.Paths) (string, error) {
-	guard, err := lock.Acquire(filepath.Join(p.Root, ".state", "watcher.lock"))
+	guard, err := lock.Acquire(filepath.Join(p.State(), "watcher.lock"))
 	if err == nil {
 		guard.Close()
 		return "stopped", nil

@@ -3,6 +3,7 @@ import type {
   ApiAttachmentResponse,
   ApiEndpointInfo,
   ApiProgressView,
+  ApiProjectSummary,
   ApiReceiptView,
   ApiResolveLinkResponse,
   ApiSearchMatch,
@@ -53,6 +54,13 @@ export class InboxClient {
     return this.call('GET', '/v1/workspace', undefined, () =>
       execApiCli<ApiWorkspaceInfo>(this.workspaceRoot, ['workspace'], { bin: this.bin }),
     );
+  }
+
+  async listProjects(): Promise<ApiProjectSummary[]> {
+    const res = await this.call<{ projects?: ApiProjectSummary[] }>('GET', '/v1/projects', undefined, () =>
+      execApiCli<{ projects?: ApiProjectSummary[] }>(this.workspaceRoot, ['projects'], { bin: this.bin }),
+    );
+    return res?.projects || [];
   }
 
   async listTasks(status = ''): Promise<ApiTaskSummary[]> {

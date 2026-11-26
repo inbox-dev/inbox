@@ -164,8 +164,8 @@ func Validate(c Config) error {
 	if strings.ContainsAny(c.Editor, "\r\n\x00") {
 		return fmt.Errorf("editor contains a control character")
 	}
-	if c.ViewStyle != "" && c.ViewStyle != "plain" && c.ViewStyle != "numbered" {
-		return fmt.Errorf("view_style must be plain or numbered")
+	if c.ViewStyle != "" && c.ViewStyle != "natural" && c.ViewStyle != "plain" && c.ViewStyle != "numbered" {
+		return fmt.Errorf("view_style must be natural, plain, or numbered")
 	}
 	if c.Engines == nil || c.Projects == nil {
 		return fmt.Errorf("engines and projects must be objects")

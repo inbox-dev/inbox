@@ -68,6 +68,10 @@
         {
           "id": "inbox.tasks",
           "name": "%view.tasks%"
+        },
+        {
+          "id": "inbox.projects",
+          "name": "%view.projects%"
         }
       ]
     },
@@ -94,6 +98,15 @@
         "command": "inbox.newTask",
         "title": "%command.newTask%",
         "icon": "$(add)"
+      },
+      {
+        "command": "inbox.searchTasks",
+        "title": "%command.searchTasks%",
+        "icon": "$(search)"
+      },
+      {
+        "command": "inbox.openProjectIndex",
+        "title": "%command.openProjectIndex%"
       },
       {
         "command": "inbox.openReceipt",
@@ -136,8 +149,13 @@
       ],
       "view/title": [
         {
+          "command": "inbox.searchTasks",
+          "when": "view == inbox.tasks || view == inbox.projects",
+          "group": "navigation"
+        },
+        {
           "command": "inbox.refresh",
-          "when": "view == inbox.tasks",
+          "when": "view == inbox.tasks || view == inbox.projects",
           "group": "navigation"
         },
         {

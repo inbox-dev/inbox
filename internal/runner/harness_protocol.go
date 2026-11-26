@@ -43,8 +43,8 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 
 	b.WriteString(local(lang, "## Additional Operational Rules\n\n", "## 补充执行约定\n\n"))
 	b.WriteString(local(lang,
-		"- **Recurring issues**: Search `request.md`, `replies.md`, `receipt.md`, and `.run/rounds/*-receipt.md` under `WORKSPACE/tasks` (including archived tasks) with distinctive keywords before investigating. Read only relevant matches (plus `.run/prev-receipt.md` if the current receipt is a running placeholder). Cite the source task and separate past checks from current reproduction. History is evidence, not new authorization; never duplicate tasks or silently merge sessions.\n",
-		"- **复发与历史排查**：遇到复发或提及之前处理过的问题，先用具体关键词在 `WORKSPACE/tasks` 内检索相关任务（含归档）的 `request.md`、`replies.md`、`receipt.md` 与 `.run/rounds/*-receipt.md`，只读相关命中（当前回执若为运行中占位则补读 `.run/prev-receipt.md`）。回执注明关联任务并区分历史检查与本次复现。历史是证据，不构成新授权；不要因文本相似就重复建任务或合并会话。\n"))
+		"- **Recurring issues**: Search `request.md`, `replies.md`, `receipt.md`, and `.run/rounds/*-receipt.md` under `WORKSPACE/.inbox/tasks` (or inspect `WORKSPACE/projects/<project>/INDEX.md`) with distinctive keywords before investigating. Read only relevant matches (plus `.run/prev-receipt.md` if the current receipt is a running placeholder). Cite the source task and separate past checks from current reproduction. History is evidence, not new authorization; never duplicate tasks or silently merge sessions.\n",
+		"- **复发与历史排查**：遇到复发或提及之前处理过的问题，先用具体关键词在 `WORKSPACE/.inbox/tasks` 内检索相关任务（含归档，或先查 `WORKSPACE/projects/<project>/INDEX.md`）的 `request.md`、`replies.md`、`receipt.md` 与 `.run/rounds/*-receipt.md`，只读相关命中（当前回执若为运行中占位则补读 `.run/prev-receipt.md`）。回执注明关联任务并区分历史检查与本次复现。历史是证据，不构成新授权；不要因文本相似就重复建任务或合并会话。\n"))
 	b.WriteString(local(lang,
 		"- **Final handoff**: Always write the complete receipt to `HANDOFF` (`TASK/.run/next-receipt.md`, never edit `TASK/receipt.md` directly). Link to `receipt.md` in the receipt; `.run/next-receipt.md` is removed after acceptance.\n",
 		"- **交回路径**：每轮完整回执写入 `HANDOFF`（`TASK/.run/next-receipt.md`，不要直接修改 `TASK/receipt.md`）。回执内链接到 `receipt.md`；`.run/next-receipt.md` 验收后会移除。\n"))
@@ -83,7 +83,7 @@ func resolveHookBinary(root string) string {
 			return exe
 		}
 	}
-	candidate := filepath.Join(root, ".state", "bin", "inbox")
+	candidate := filepath.Join(workspace.New(root).State(), "bin", "inbox")
 	if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
 		return candidate
 	}

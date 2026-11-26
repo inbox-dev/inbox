@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,23 +17,198 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
+func useColor(out io.Writer) bool {
+	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		return false
+	}
+	f, ok := out.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+func statusBadge(status, fault string, color bool) string {
+	symbol, code := "·", ""
+	switch {
+	case fault != "":
+		symbol, code = "✕", "31"
+	case status == "needs-you" || status == "your-todo":
+		symbol, code = "●", "33"
+	case status == "review":
+		symbol, code = "✓", "32"
+	case status == "running":
+		symbol, code = "◐", "36"
+	case status == "later":
+		symbol, code = "○", "90"
+	case status == "closed":
+		symbol, code = "·", "90"
+	}
+	label := fmt.Sprintf("%s %-9s", symbol, status)
+	if color && code != "" {
+		return "\x1b[" + code + "m" + label + "\x1b[0m"
+	}
+	return label
+}
+
+func statusRank(status, fault string) int {
+	if fault != "" {
+		return 0
+	}
+	switch status {
+	case "needs-you", "your-todo":
+		return 1
+	case "review":
+		return 2
+	case "running":
+		return 3
+	case "later":
+		return 4
+	case "closed":
+		return 5
+	default:
+		return 6
+	}
+}
+
 func listCommand(p workspace.Paths, args []string, out io.Writer) error {
-	if len(args) > 1 || len(args) == 1 && args[0] != "--json" {
-		return errors.New("list [--json]")
+	fs := flag.NewFlagSet("list", flag.ContinueOnError)
+	jsonOutput := fs.Bool("json", false, "output as JSON")
+	showAll := fs.Bool("all", false, "include archived (closed) tasks")
+	project := fs.String("project", "", "filter by project")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return errors.New("list [--all] [--project NAME] [--json]")
 	}
 	tasks, err := workspace.List(p)
 	if err != nil {
 		return err
 	}
-	if len(args) == 1 {
-		return printJSON(out, tasks)
-	}
+	filtered := make([]workspace.Task, 0, len(tasks))
 	for _, task := range tasks {
+		if !*showAll && !*jsonOutput && task.Status == "closed" {
+			continue
+		}
+		if *project != "" && workspace.NormalizeProject(task.Meta.Project) != *project && task.Meta.Project != *project {
+			continue
+		}
+		filtered = append(filtered, task)
+	}
+	if *jsonOutput {
+		return printJSON(out, filtered)
+	}
+	sort.Slice(filtered, func(i, j int) bool {
+		ri, rj := statusRank(filtered[i].Status, filtered[i].Meta.Fault), statusRank(filtered[j].Status, filtered[j].Meta.Fault)
+		if ri != rj {
+			return ri < rj
+		}
+		if filtered[i].Meta.Updated != filtered[j].Meta.Updated {
+			return filtered[i].Meta.Updated > filtered[j].Meta.Updated
+		}
+		return filtered[i].ID < filtered[j].ID
+	})
+	if len(filtered) == 0 {
+		fmt.Fprintln(out, localized(p, "Work view is clear. Use `inbox projects` or `inbox list --all` to browse history.", "工作视图已清空。可用 `inbox projects` 或 `inbox list --all` 查看归档历史。"))
+		return nil
+	}
+	color := useColor(out)
+	cfg, _ := settings.Load(p)
+	for _, task := range filtered {
 		name := task.ID
-		if task.Meta.Title != "" {
+		if task.Meta.Title != "" && task.Meta.Title != task.ID {
 			name = task.Meta.Title + " (" + task.ID + ")"
 		}
-		fmt.Fprintf(out, "%-12s %-36s %s\n", task.Status, name, workspace.FileLink(filepath.Join(task.Path, "receipt.md")))
+		proj := workspace.NormalizeProject(task.Meta.Project)
+		target := workspace.ViewTarget(p, cfg.ViewStyle, task.ID, task.Status, task.Meta)
+		fmt.Fprintf(out, "%s  %-14s  %-34s  %s\n", statusBadge(task.Status, task.Meta.Fault, color), proj, name, workspace.FileLink(target))
+	}
+	return nil
+}
+
+func projectsCommand(p workspace.Paths, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("projects", flag.ContinueOnError)
+	jsonOutput := fs.Bool("json", false, "output as JSON")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return errors.New("projects [--json]")
+	}
+	projects, err := workspace.ListProjects(p)
+	if err != nil {
+		return err
+	}
+	if *jsonOutput {
+		return printJSON(out, projects)
+	}
+	if len(projects) == 0 {
+		fmt.Fprintln(out, localized(p, "No projects yet.", "暂无项目。"))
+		return nil
+	}
+	fmt.Fprintf(out, "%-18s %6s %8s %9s %9s  %s\n", "PROJECT", "ACTIVE", "ARCHIVED", "ARTIFACTS", "KNOWLEDGE", "INDEX")
+	for _, proj := range projects {
+		fmt.Fprintf(out, "%-18s %6d %8d %9d %9d  %s\n",
+			proj.Name, proj.ActiveCount, proj.ArchivedCount, proj.ArtifactCount, proj.KnowledgeCount,
+			workspace.FileLink(proj.IndexPath))
+	}
+	return nil
+}
+
+func archiveCommand(p workspace.Paths, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("archive", flag.ContinueOnError)
+	jsonOutput := fs.Bool("json", false, "output as JSON")
+	project := fs.String("project", "", "filter by project")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return errors.New("archive [--project NAME] [--json]")
+	}
+	tasks, err := workspace.List(p)
+	if err != nil {
+		return err
+	}
+	archived := make([]workspace.Task, 0)
+	for _, task := range tasks {
+		if task.Status != "closed" {
+			continue
+		}
+		if *project != "" && workspace.NormalizeProject(task.Meta.Project) != *project && task.Meta.Project != *project {
+			continue
+		}
+		archived = append(archived, task)
+	}
+	sort.Slice(archived, func(i, j int) bool {
+		if archived[i].Meta.Updated != archived[j].Meta.Updated {
+			return archived[i].Meta.Updated > archived[j].Meta.Updated
+		}
+		return archived[i].ID < archived[j].ID
+	})
+	if *jsonOutput {
+		return printJSON(out, archived)
+	}
+	if len(archived) == 0 {
+		fmt.Fprintln(out, localized(p, "No archived tasks yet.", "暂无归档任务。"))
+		return nil
+	}
+	cfg, _ := settings.Load(p)
+	for _, task := range archived {
+		date := task.Meta.Updated
+		if len(date) >= 10 {
+			date = date[:10]
+		} else if info, err := os.Stat(filepath.Join(task.Path, "receipt.md")); err == nil {
+			date = info.ModTime().Format("2006-01-02")
+		}
+		name := task.ID
+		if task.Meta.Title != "" {
+			name = task.Meta.Title
+		}
+		proj := workspace.NormalizeProject(task.Meta.Project)
+		target := workspace.ViewTarget(p, cfg.ViewStyle, task.ID, task.Status, task.Meta)
+		fmt.Fprintf(out, "%-10s  %-14s  %-34s  %s\n", date, proj, name, workspace.FileLink(target))
 	}
 	return nil
 }
@@ -52,7 +228,8 @@ func searchCommand(p workspace.Paths, args []string, out io.Writer) error {
 		return printJSON(out, matches)
 	}
 	for _, match := range matches {
-		fmt.Fprintf(out, "%s  [%s]  %s\n%s\n%s\n\n", match.ID, match.Status, match.Title, match.Excerpt, workspace.FileLink(filepath.Join(match.Path, "receipt.md")))
+		proj := workspace.NormalizeProject(match.Project)
+		fmt.Fprintf(out, "%s  [%s]  (%s)  %s\n%s\n%s\n\n", match.ID, match.Status, proj, match.Title, match.Excerpt, workspace.FileLink(filepath.Join(match.Path, "receipt.md")))
 	}
 	if len(matches) == 0 {
 		fmt.Fprintln(out, localized(p, "No matching tasks, including archived history.", "没有匹配的任务（已包含归档历史）。"))
@@ -102,8 +279,8 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 	if err = p.Ensure(); err != nil {
 		return err
 	}
-	// An exclusive inbox create prevents concurrent submissions from silently replacing one another.
-	target := filepath.Join(p.Root, "inbox", *id+".md")
+	// An exclusive queue create prevents concurrent submissions from silently replacing one another.
+	target := filepath.Join(p.Queue(), *id+".md")
 	f, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err

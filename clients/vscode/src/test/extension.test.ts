@@ -132,7 +132,7 @@ test('DocumentPasteEditProvider handles images, text/uri-list files, long text, 
   expect(newImgEdits).toHaveLength(1);
   const resolvedNewImg = provider.resolveDocumentPasteEdit(newImgEdits[0]);
   expect(resolvedNewImg.insertText).toMatch(
-    /^!\[intake\.png\]\(inbox\/\.attachments\/[0-9a-f-]+-intake\.png\)$/,
+    /^!\[intake\.png\]\(\.inbox\/queue\/\.attachments\/[0-9a-f-]+-intake\.png\)$/,
   );
 
   const sampleFile = path.join(fx.base, 'spec.pdf');
@@ -187,7 +187,7 @@ test('sidebar task tree renders localized status groups, task commands, and refr
   const tree = state.treeProviders.get('inbox.tasks');
   expect(tree).toBeTruthy();
   const groups = tree.getChildren();
-  expect(groups).toHaveLength(6);
+  expect(groups).toHaveLength(5);
   const needsYou = groups.find((item: any) => item.status === 'needs-you');
   expect(needsYou.label).toBe('待处理');
   expect(needsYou.description).toBe('1');
@@ -202,7 +202,7 @@ test('sidebar task tree renders localized status groups, task commands, and refr
   expect(tasks[0].command.command).toBe('inbox.openReceipt');
   expect(tasks[0].command.title).toBe('打开回执');
 
-  const viewDir = path.join(fx.workspace, '0-needs-you');
+  const viewDir = path.join(fx.workspace, 'action');
   fs.mkdirSync(viewDir, { recursive: true });
   const viewLink = path.join(viewDir, 'Alpha Task.md');
   fs.symlinkSync(path.relative(viewDir, fx.receiptA), viewLink);
@@ -214,8 +214,33 @@ test('sidebar task tree renders localized status groups, task commands, and refr
   };
   await openLinkBeside(vscode, minimalStore, { href: 'attachments/notes.md', source: viewLink });
   expect(state.shownDocs.at(-1)?.uri.fsPath).toBe(fx.notesA);
-  await openLinkBeside(vscode, minimalStore, { href: '/tasks/alpha/attachments/notes.md', source: viewLink });
+  await openLinkBeside(vscode, minimalStore, {
+    href: '/.inbox/tasks/alpha/attachments/notes.md',
+    source: viewLink,
+  });
   expect(state.shownDocs.at(-1)?.uri.fsPath).toBe(fx.notesA);
+
+  // Runtime logs open via virtual URIs so VS Code Explorer never auto-reveals .inbox/
+  await openLinkBeside(vscode, minimalStore, {
+    href: '/.inbox/tasks/beta/.run/progress.log',
+    source: viewLink,
+  });
+  expect(state.shownDocs.at(-1)?.uri.scheme).toBe('inbox-progress');
+  await openLinkBeside(vscode, minimalStore, {
+    href: '/.inbox/tasks/beta/.run/chat.md',
+    source: viewLink,
+  });
+  expect(state.shownDocs.at(-1)?.uri.scheme).toBe('inbox-view');
+
+  // Review / Governance View: inbox.projects groups tasks by project
+  const projectsTree = state.treeProviders.get('inbox.projects');
+  expect(projectsTree).toBeTruthy();
+  const projectNodes = projectsTree.getChildren();
+  expect(projectNodes).toHaveLength(1);
+  expect(projectNodes[0].label).toBe('inbox');
+  const sections = projectsTree.getChildren(projectNodes[0]);
+  expect(sections.some((s: any) => s.sectionKind === 'active')).toBe(true);
+  expect(sections.some((s: any) => s.sectionKind === 'archived')).toBe(true);
 
   const running = groups.find((item: any) => item.status === 'running');
   expect(running.description).toBe('1');
@@ -293,7 +318,9 @@ test('inbox-progress virtual document provider serves live tail and refreshes on
   provider.onDidChange((changed: any) => changedUris.push(changed));
 
   fs.appendFileSync(fx.progressB, 'step 3\n');
-  const progressWatcher = state.watchers.find((w) => w.pattern.pattern === 'tasks/*/.run/progress.log');
+  const progressWatcher = state.watchers.find(
+    (w) => w.pattern.pattern === '.inbox/tasks/*/.run/progress.log',
+  );
   expect(progressWatcher).toBeTruthy();
   progressWatcher.fireChange(vscode.Uri.file(fx.progressB));
 
@@ -308,14 +335,14 @@ test('symlinked view saves queue replies, session.json refreshes titles, and vsc
   const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'zh-cn' });
   activate({ subscriptions: [] }, vscode, { home: fx.home });
 
-  const freshDir = path.join(fx.workspace, 'tasks', 'pending-fresh01');
+  const freshDir = path.join(fx.workspace, '.inbox', 'tasks', 'pending-fresh01');
   fs.mkdirSync(path.join(freshDir, '.run'), { recursive: true });
   const freshReceipt = path.join(freshDir, 'receipt.md');
   fs.writeFileSync(freshReceipt, '---\nstatus: review\n---\n\n## 你的答复\n');
   fs.writeFileSync(path.join(freshDir, '.run', 'session.json'), JSON.stringify({ title: 'fresh-title' }));
   fs.mkdirSync(path.join(fx.workspace, 'done'), { recursive: true });
   const viewLink = path.join(fx.workspace, 'done', 'fresh-title.md');
-  fs.symlinkSync(path.join('..', 'tasks', 'pending-fresh01', 'receipt.md'), viewLink);
+  fs.symlinkSync(path.join('..', '.inbox', 'tasks', 'pending-fresh01', 'receipt.md'), viewLink);
 
   const savedDoc = makeTextDocument(
     vscode,
@@ -329,7 +356,7 @@ test('symlinked view saves queue replies, session.json refreshes titles, and vsc
   expect(fs.readFileSync(path.join(replyDir, queued[0]!), 'utf8')).toBe('Follow up');
 
   const taskWatcher = state.watchers.find(
-    (w) => w.pattern.pattern === 'tasks/*/{receipt.md,.run/session.json}',
+    (w) => w.pattern.pattern === '.inbox/tasks/*/{receipt.md,.run/session.json}',
   );
   expect(taskWatcher).toBeTruthy();
 

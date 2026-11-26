@@ -20,7 +20,7 @@ func TestDisabledKnowledgeScheduleWithCustomNameDropsPending(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(p.Root, "settings", "schedules")
-	pendingDir := filepath.Join(p.Root, ".state", "schedule-pending")
+	pendingDir := filepath.Join(p.State(), "schedule-pending")
 	if err := os.MkdirAll(pendingDir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestSchedulePendingSurvivesRestartWithOriginalContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(p.Root, "settings", "schedules")
-	pendingDir := filepath.Join(p.Root, ".state", "schedule-pending")
+	pendingDir := filepath.Join(p.State(), "schedule-pending")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestSchedulePendingSurvivesRestartWithOriginalContent(t *testing.T) {
 	if err != nil || !strings.Contains(string(request), "Original request") {
 		t.Fatalf("original request lost: %s err=%v", request, err)
 	}
-	stamp, err := os.ReadFile(filepath.Join(p.Root, ".state", "schedule-memo.txt"))
+	stamp, err := os.ReadFile(filepath.Join(p.State(), "schedule-memo.txt"))
 	if err != nil || string(stamp) != pending.Stamp {
 		t.Fatalf("wrong completion stamp: %q err=%v", stamp, err)
 	}
@@ -163,7 +163,7 @@ func TestLongScheduleNameKeepsDistinctOccurrences(t *testing.T) {
 	}
 	s := &Service{paths: p, active: map[string]*process{}}
 	defer s.stopAndDrain()
-	pendingDir := filepath.Join(p.Root, ".state", "schedule-pending")
+	pendingDir := filepath.Join(p.State(), "schedule-pending")
 	now := time.Now().Truncate(time.Minute)
 	for _, minute := range []time.Time{now, now.Add(time.Minute)} {
 		if err := s.schedule(context.Background(), cfg, dir, pendingDir, key, minute); err != nil {
@@ -201,7 +201,7 @@ func TestScheduleBackfillsLatestMissedOccurrenceAndExpandsID(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(p.Root, "settings", "schedules")
-	pendingDir := filepath.Join(p.Root, ".state", "schedule-pending")
+	pendingDir := filepath.Join(p.State(), "schedule-pending")
 	raw := "---\nschedule: 0 * * * *\nid: memo-{YYYYMMDD}-{MMDD}-{HHMM}\n---\nReview [source](missing.txt)\n"
 	if err := os.WriteFile(filepath.Join(dir, "memo.md"), []byte(raw), 0600); err != nil {
 		t.Fatal(err)
@@ -263,7 +263,7 @@ func TestPausedScheduleSkipsNewAndPendingOccurrences(t *testing.T) {
 				t.Fatal(err)
 			}
 			dir := filepath.Join(p.Root, "settings", "schedules")
-			pendingDir := filepath.Join(p.Root, ".state", "schedule-pending")
+			pendingDir := filepath.Join(p.State(), "schedule-pending")
 			if err := os.MkdirAll(pendingDir, 0700); err != nil {
 				t.Fatal(err)
 			}

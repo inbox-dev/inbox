@@ -29,7 +29,7 @@ func (s *Service) intake(ctx context.Context, cfg settings.Config) error {
 		failures = append(failures, fmt.Errorf("compose template: %w", err))
 	}
 	sources := []string{filepath.Join(s.paths.Root, "new.md"), filepath.Join(s.paths.Root, "compose.md")}
-	inbox := filepath.Join(s.paths.Root, "inbox")
+	inbox := s.paths.Queue()
 	entries, err := os.ReadDir(inbox)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -60,7 +60,7 @@ func composeTemplateFingerprint(raw []byte) string {
 }
 
 func composeFingerprintPath(root string) string {
-	return filepath.Join(root, ".state", "compose-template.sha256")
+	return filepath.Join(workspace.New(root).State(), "compose-template.sha256")
 }
 
 func readComposeFingerprint(root string) string {
@@ -298,7 +298,7 @@ func composeAcceptedNotice(cfg settings.Config, accepted, body string) string {
 		label = filepath.Base(accepted)
 	}
 	label = strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ", "\r", " ").Replace(label)
-	rel := filepath.ToSlash(filepath.Join("tasks", filepath.Base(accepted), "receipt.md"))
+	rel := filepath.ToSlash(filepath.Join(".inbox", "tasks", filepath.Base(accepted), "receipt.md"))
 	prefix := local(cfg.Language, "Accepted.", "已收下。")
 	return fmt.Sprintf("\n> %s %s [%s](%s)\n", stamp, prefix, label, rel)
 }
@@ -363,7 +363,7 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 		}
 		taskPath = s.paths.Task(id + "-" + strconv.Itoa(n))
 	}
-	stage, err := os.MkdirTemp(filepath.Join(s.paths.Root, ".state"), "creating-"+filepath.Base(taskPath)+"-")
+	stage, err := os.MkdirTemp(s.paths.State(), "creating-"+filepath.Base(taskPath)+"-")
 	if err != nil {
 		return err
 	}

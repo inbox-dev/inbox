@@ -29,7 +29,7 @@ type publicationRecord struct {
 }
 
 func publicationFile(p workspace.Paths, engine string) string {
-	return filepath.Join(p.Root, ".state", "capabilities-"+engine+".json")
+	return filepath.Join(p.State(), "capabilities-"+engine+".json")
 }
 
 func recordPublication(p workspace.Paths, c settings.Config, engine, fingerprint string, syncErr error) error {
@@ -117,7 +117,7 @@ func PublicationStatus(p workspace.Paths, c settings.Config, engine string) (Pub
 		if len(selected.Skills) == 0 && len(selected.MCP) == 0 {
 			// No selection or managed publication in an untouched workspace.
 			var previous managedState
-			if err := readJSON(filepath.Join(p.Root, ".state", "native-"+engine+".json"), &previous); err != nil {
+			if err := readJSON(filepath.Join(p.State(), "native-"+engine+".json"), &previous); err != nil {
 				return Publication{}, err
 			}
 			if len(previous.Skills) == 0 && len(previous.MCP) == 0 {

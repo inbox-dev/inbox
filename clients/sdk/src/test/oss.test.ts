@@ -15,11 +15,14 @@ function createFixture() {
   cleanups.push(() => fs.rmSync(base, { recursive: true, force: true }));
   const home = path.join(base, 'home');
   const workspace = path.join(home, 'inbox');
-  const taskDir = path.join(workspace, 'tasks', 'demo-task');
+  const taskDir = path.join(workspace, '.inbox', 'tasks', 'demo-task');
   fs.mkdirSync(path.join(taskDir, '.run'), { recursive: true });
   fs.mkdirSync(path.join(workspace, 'settings'), { recursive: true });
   fs.writeFileSync(path.join(workspace, 'settings', 'config.json'), '{}');
-  fs.writeFileSync(path.join(taskDir, '.run', 'session.json'), JSON.stringify({ title: 'Demo Task' }));
+  fs.writeFileSync(
+    path.join(taskDir, '.run', 'session.json'),
+    JSON.stringify({ title: 'Demo Task', project: 'inbox' }),
+  );
   fs.writeFileSync(
     path.join(taskDir, 'receipt.md'),
     '---\nstatus: needs-you\n---\n\n# Demo Task\n\n## Your reply\n\n<!-- Write your reply below -->\n',
@@ -42,7 +45,7 @@ test('PROTOCOL_VERSION is 1 and exports expected OSS API', () => {
 test('discoverWorkspaces finds configured roots and ~/inbox, never ~/box', () => {
   const { base, home, workspace } = createFixture();
   const legacyBox = path.join(home, 'box');
-  fs.mkdirSync(path.join(legacyBox, 'tasks'), { recursive: true });
+  fs.mkdirSync(path.join(legacyBox, '.inbox', 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(legacyBox, '.box'), { recursive: true });
   fs.mkdirSync(path.join(legacyBox, 'settings'), { recursive: true });
   fs.writeFileSync(path.join(legacyBox, 'settings', 'config.json'), '{}');
@@ -67,15 +70,15 @@ test('discoverWorkspaces finds configured roots and ~/inbox, never ~/box', () =>
 
 test('TaskStore loads valid tasks, parses statuses, and ignores invalid IDs', () => {
   const { home, workspace, receipt } = createFixture();
-  const runningDir = path.join(workspace, 'tasks', 'run-2');
+  const runningDir = path.join(workspace, '.inbox', 'tasks', 'run-2');
   fs.mkdirSync(runningDir, { recursive: true });
   fs.writeFileSync(path.join(runningDir, 'receipt.md'), '---\nstatus: running\n---\n\nBody\n');
 
-  const badStatusDir = path.join(workspace, 'tasks', 'fallback-3');
+  const badStatusDir = path.join(workspace, '.inbox', 'tasks', 'fallback-3');
   fs.mkdirSync(badStatusDir, { recursive: true });
   fs.writeFileSync(path.join(badStatusDir, 'receipt.md'), '---\nstatus: unknown-state\n---\n\nBody\n');
 
-  const invalidIdDir = path.join(workspace, 'tasks', 'Bad_ID');
+  const invalidIdDir = path.join(workspace, '.inbox', 'tasks', 'Bad_ID');
   fs.mkdirSync(invalidIdDir, { recursive: true });
   fs.writeFileSync(path.join(invalidIdDir, 'receipt.md'), '---\nstatus: running\n---\n');
 
@@ -84,7 +87,9 @@ test('TaskStore loads valid tasks, parses statuses, and ignores invalid IDs', ()
   const demo = store.getTask(receipt)!;
   expect(demo.id).toBe('demo-task');
   expect(demo.title).toBe('Demo Task');
+  expect(demo.project).toBe('inbox');
   expect(demo.status).toBe('needs-you');
+  expect(store.projects().map((p) => p.name)).toEqual(['inbox', '_general']);
   expect(store.getTask(pathToFileURL(receipt).href)?.id).toBe('demo-task');
   expect(store.getTask(demo)?.id).toBe('demo-task');
   expect(store.getTask(path.join(runningDir, 'receipt.md'))?.status).toBe('running');
@@ -109,9 +114,9 @@ test('createAttachment writes relative Markdown links without editor-specific sc
   expect(fs.readFileSync(textFile.path, 'utf8')).toBe('hello world');
 
   const newDoc = core.createAttachment({ workspace: task.workspace }, Buffer.from('pasted'), 'clip.txt');
-  expect(newDoc.markdown).toMatch(/^\[clip\.txt\]\(inbox\/\.attachments\/[0-9a-f-]+-clip\.txt\)$/);
-  expect(path.dirname(newDoc.path)).toBe(path.join(workspace, 'inbox', '.attachments'));
-  expect(fs.existsSync(path.join(workspace, 'inbox', 'clip.txt'))).toBe(false);
+  expect(newDoc.markdown).toMatch(/^\[clip\.txt\]\(\.inbox\/queue\/\.attachments\/[0-9a-f-]+-clip\.txt\)$/);
+  expect(path.dirname(newDoc.path)).toBe(path.join(workspace, '.inbox', 'queue', '.attachments'));
+  expect(fs.existsSync(path.join(workspace, '.inbox', 'queue', 'clip.txt'))).toBe(false);
 
   const dotName = core.createAttachment(task, Buffer.from('dot'), '..');
   expect(dotName.markdown).toMatch(/^\[attachment\.bin\]\(attachments\/[0-9a-f-]+-attachment\.bin\)$/);

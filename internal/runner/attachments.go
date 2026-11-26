@@ -72,11 +72,12 @@ func isCleanupEligibleAttachment(root, source, original string) bool {
 		return false
 	}
 	dir := filepath.Dir(cleanOrig)
-	if dir == cleanRoot || dir == filepath.Join(cleanRoot, "inbox") {
+	p := workspace.New(cleanRoot)
+	if dir == cleanRoot || dir == p.Queue() {
 		base := filepath.Base(cleanOrig)
 		return base != "new.md" && base != "compose.md" && !strings.HasPrefix(base, ".")
 	}
-	if dir == filepath.Join(cleanRoot, "inbox", ".attachments") || dir == filepath.Join(cleanRoot, "attach") {
+	if dir == filepath.Join(p.Queue(), ".attachments") || dir == filepath.Join(cleanRoot, "attach") {
 		return !strings.HasPrefix(filepath.Base(cleanOrig), ".")
 	}
 	for _, statusDir := range workspace.AllViewDirs() {
@@ -84,9 +85,9 @@ func isCleanupEligibleAttachment(root, source, original string) bool {
 			return true
 		}
 	}
-	// Files pasted directly inside tasks/<id>/ beside receipt.md (excluding
+	// Files pasted directly inside .inbox/tasks/<id>/ beside receipt.md (excluding
 	// canonical task files and attachments/scratch subdirectories).
-	if filepath.Dir(dir) == filepath.Join(cleanRoot, "tasks") {
+	if filepath.Dir(dir) == p.TasksDir() {
 		base := filepath.Base(cleanOrig)
 		return !isOne(base, "receipt.md", "result.md", "request.md", "ask.md", "replies.md", "reply.md") && !strings.HasPrefix(base, ".")
 	}

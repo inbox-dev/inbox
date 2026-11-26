@@ -104,6 +104,7 @@ func Validate(p workspace.Paths, opts Options, requireClean, checkLinks bool) Va
 		report.Warnings = append(report.Warnings, gitMsg)
 	}
 
+	projectHubMode := filepath.Clean(opts.KnowledgeRel) == "projects"
 	var mdFiles []string
 	_ = filepath.WalkDir(knowDir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -111,6 +112,18 @@ func Validate(p workspace.Paths, opts Options, requireClean, checkLinks bool) Va
 		}
 		if d.IsDir() && d.Name() == ".git" {
 			return filepath.SkipDir
+		}
+		if projectHubMode && path != knowDir {
+			rel, relErr := filepath.Rel(knowDir, path)
+			if relErr == nil {
+				parts := strings.Split(filepath.ToSlash(rel), "/")
+				if d.IsDir() && len(parts) == 2 && parts[1] != "knowledge" {
+					return filepath.SkipDir
+				}
+				if !d.IsDir() && (len(parts) < 3 || parts[1] != "knowledge") {
+					return nil
+				}
+			}
 		}
 		if !d.IsDir() && strings.EqualFold(filepath.Ext(d.Name()), ".md") {
 			mdFiles = append(mdFiles, path)
@@ -126,28 +139,33 @@ func Validate(p workspace.Paths, opts Options, requireClean, checkLinks bool) Va
 		}
 		relSlash := filepath.ToSlash(rel)
 		parts := strings.Split(relSlash, "/")
-		base := parts[len(parts)-1]
+		// Normalize projects/<project>/knowledge/<file> to [<project>, <file>] for budget rules.
+		budgetParts := parts
+		if projectHubMode && len(parts) >= 3 && parts[1] == "knowledge" {
+			budgetParts = append([]string{parts[0]}, parts[2:]...)
+		}
+		base := budgetParts[len(budgetParts)-1]
 		text := readTextSafe(md)
 		chars := utf8.RuneCountInString(text)
 
 		kind := "other"
 		var limit *int
 		switch {
-		case base == "README.md" && len(parts) == 1:
+		case base == "README.md" && len(budgetParts) == 1:
 			kind = "index"
 			v := opts.Budgets.IndexMaxChars
 			limit = &v
-		case len(parts) == 2 && base == "README.md":
+		case len(budgetParts) == 2 && base == "README.md":
 			kind = "readme"
 			v := opts.Budgets.ReadmeMaxChars
 			limit = &v
-		case len(parts) == 2 && base == "changelog.md":
+		case len(budgetParts) == 2 && base == "changelog.md":
 			kind = "changelog"
-		case len(parts) == 2 && strings.HasSuffix(strings.ToLower(base), ".md"):
+		case len(budgetParts) == 2 && strings.HasSuffix(strings.ToLower(base), ".md"):
 			kind = "topic"
 			v := opts.Budgets.TopicMaxChars
 			limit = &v
-		case len(parts) == 1:
+		case len(budgetParts) == 1:
 			kind = "single"
 			if chars > opts.Budgets.SingleFileSplitThreshold {
 				report.Warnings = append(report.Warnings, fmt.Sprintf("single-file topic %s has %d chars (> %d); consider splitting into directory", relSlash, chars, opts.Budgets.SingleFileSplitThreshold))

@@ -20,11 +20,59 @@ import (
 
 type Paths struct{ Root string }
 
+const DefaultProjectDir = "_general"
+
 func New(root string) Paths           { return Paths{Root: filepath.Clean(root)} }
-func (p Paths) Task(id string) string { return filepath.Join(p.Root, "tasks", id) }
-func (p Paths) Config() string        { return filepath.Join(p.Root, "settings", "config.json") }
+func (p Paths) Internal() string      { return filepath.Join(p.Root, ".inbox") }
+func (p Paths) State() string         { return filepath.Join(p.Root, ".inbox", "state") }
+func (p Paths) Queue() string         { return filepath.Join(p.Root, ".inbox", "queue") }
+func (p Paths) TasksDir() string      { return filepath.Join(p.Root, ".inbox", "tasks") }
+func (p Paths) Task(id string) string { return filepath.Join(p.Root, ".inbox", "tasks", id) }
+func (p Paths) ProjectsDir() string   { return filepath.Join(p.Root, "projects") }
+func (p Paths) Project(name string) string {
+	return filepath.Join(p.Root, "projects", NormalizeProject(name))
+}
+func (p Paths) ProjectArchive(name string) string { return filepath.Join(p.Project(name), "archive") }
+func (p Paths) ProjectArtifacts(name string) string {
+	return filepath.Join(p.Project(name), "artifacts")
+}
+func (p Paths) ProjectKnowledge(name string) string {
+	return filepath.Join(p.Project(name), "knowledge")
+}
+func (p Paths) Settings() string { return filepath.Join(p.Root, "settings") }
+func (p Paths) Config() string   { return filepath.Join(p.Root, "settings", "config.json") }
+
+// SafeProjectName reports whether name is a safe single-segment project folder name.
+func SafeProjectName(name string) bool {
+	if name == "" || name == "." || name == ".." || len(name) > 80 {
+		return false
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// NormalizeProject maps empty or unsafe project names to DefaultProjectDir ("_general").
+func NormalizeProject(name string) string {
+	name = strings.TrimSpace(name)
+	if SafeProjectName(name) {
+		return name
+	}
+	return DefaultProjectDir
+}
+
 func (p Paths) Ensure() error {
-	for _, dir := range []string{"inbox", "tasks", "library/artifacts", "library/goals", "settings/skills", "settings/schedules", ".state"} {
+	for _, dir := range []string{
+		".inbox/state",
+		".inbox/queue",
+		".inbox/tasks",
+		"projects",
+		"settings/skills",
+		"settings/schedules",
+	} {
 		if err := os.MkdirAll(filepath.Join(p.Root, filepath.FromSlash(dir)), 0700); err != nil {
 			return err
 		}
@@ -208,11 +256,10 @@ func FileLink(path string, baseDir ...string) string {
 }
 
 // ReceiptFileLink formats a Markdown link for a task-internal file shown in a
-// receipt. When receiptDir lives under <workspace>/tasks/<id>, it emits a
-// workspace-root-relative path (/tasks/<id>/...) so links resolve identically
-// whether the receipt is opened at tasks/<id>/receipt.md or through a
-// top-level status view symlink (such as 0-needs-you/<title>.md). Otherwise it
-// falls back to a path relative to receiptDir.
+// receipt. When receiptDir lives under <workspace>/.inbox/tasks/<id>, it emits a
+// workspace-root-relative path (/.inbox/tasks/<id>/...) so links resolve identically
+// whether the receipt is opened at .inbox/tasks/<id>/receipt.md, through a top-level
+// work view symlink (such as action/<title>.md), or through a project archive link.
 func ReceiptFileLink(path, receiptDir string) string {
 	absPath, err := filepath.Abs(path)
 	if err == nil {
@@ -222,8 +269,8 @@ func ReceiptFileLink(path, receiptDir string) string {
 	if err == nil {
 		receiptDir = absDir
 	}
-	if filepath.Base(filepath.Dir(receiptDir)) == "tasks" {
-		root := filepath.Dir(filepath.Dir(receiptDir))
+	if filepath.Base(filepath.Dir(receiptDir)) == "tasks" && filepath.Base(filepath.Dir(filepath.Dir(receiptDir))) == ".inbox" {
+		root := filepath.Dir(filepath.Dir(filepath.Dir(receiptDir)))
 		if rel, err := filepath.Rel(root, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			target := "/" + (&url.URL{Path: filepath.ToSlash(rel)}).String()
 			target = strings.ReplaceAll(strings.ReplaceAll(target, "(", "%28"), ")", "%29")
@@ -328,7 +375,7 @@ type Task struct {
 }
 
 func List(p Paths) ([]Task, error) {
-	entries, err := os.ReadDir(filepath.Join(p.Root, "tasks"))
+	entries, err := os.ReadDir(p.TasksDir())
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +399,11 @@ func List(p Paths) ([]Task, error) {
 			out = append(out, Task{ID: entry.Name(), Path: task, Status: "needs-you", Meta: Meta{Fault: fmt.Sprintf("metadata unreadable: %v", err)}})
 			continue
 		}
-		out = append(out, Task{ID: entry.Name(), Path: task, Status: Status(string(data)), Meta: meta})
+		fields, _ := ReadDocument(string(data))
+		if proj := strings.TrimSpace(fields["project"]); SafeProjectName(proj) {
+			meta.Project = proj
+		}
+		out = append(out, Task{ID: entry.Name(), Path: task, Status: fields["status"], Meta: meta})
 	}
 	return out, nil
 }

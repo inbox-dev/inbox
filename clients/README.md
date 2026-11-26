@@ -28,7 +28,7 @@ pnpm package:obsidian  # Build and package dist/inbox-obsidian.zip
 ## VS Code (`inbox-dev.inbox`)
 
 - Uses official VS Code APIs only (`TreeDataProvider`, `DocumentLinkProvider`, `DocumentPasteEditProvider`, `TextDocumentContentProvider`).
-- Subscribes to live watcher SSE events when `.state/api.json` is active and falls back gracefully to workspace file watchers when the daemon is stopped.
+- Subscribes to live watcher SSE events when `.inbox/state/api.json` is active and falls back gracefully to workspace file watchers when the daemon is stopped.
 - Emits portable relative Markdown links for pasted images, files, and long text (`> 100` chars) — no `vscode://` link rewriting and no app-bundle patches.
 
 ## Obsidian Desktop

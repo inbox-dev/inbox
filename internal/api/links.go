@@ -115,7 +115,7 @@ func (s *Service) taskIDForReceipt(physical string) string {
 	if err != nil {
 		rootReal = s.paths.Root
 	}
-	rel, err := filepath.Rel(filepath.Join(rootReal, "tasks"), physical)
+	rel, err := filepath.Rel(workspace.New(rootReal).TasksDir(), physical)
 	if err != nil {
 		return ""
 	}

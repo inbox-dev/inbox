@@ -142,7 +142,7 @@ func TestPhoneSyncPreservesDraftsAndSendsOnce(t *testing.T) {
 		t.Fatal("phone answer resent")
 	}
 	var persisted phoneState
-	data, err := os.ReadFile(filepath.Join(root, ".state", "phone.json"))
+	data, err := os.ReadFile(filepath.Join(p.State(), "phone.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,14 +180,14 @@ func TestPhoneNewRequestAndDisabled(t *testing.T) {
 	if err := syncPass(context.Background(), p, cfg, f, &state); err != nil {
 		t.Fatal(err)
 	}
-	files, err := os.ReadDir(filepath.Join(root, "inbox"))
+	files, err := os.ReadDir(p.Queue())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(files) != 1 {
 		t.Fatalf("expected one intake file, got %d", len(files))
 	}
-	data, err := os.ReadFile(filepath.Join(root, "inbox", files[0].Name()))
+	data, err := os.ReadFile(filepath.Join(p.Queue(), files[0].Name()))
 	if err != nil {
 		t.Fatal(err)
 	}

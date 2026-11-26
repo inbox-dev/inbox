@@ -14,7 +14,7 @@ afterEach(() => {
 test('InboxClient communicates over Client Interface v1 HTTP+SSE with Bearer auth', async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-sdk-api-')));
   cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.mkdirSync(path.join(root, '.state'), { recursive: true });
+  fs.mkdirSync(path.join(root, '.inbox', 'state'), { recursive: true });
 
   const token = 'test-secret-token';
   const sseClients: http.ServerResponse[] = [];
@@ -67,7 +67,7 @@ test('InboxClient communicates over Client Interface v1 HTTP+SSE with Bearer aut
 
   const { port } = server.address() as AddressInfo;
   fs.writeFileSync(
-    path.join(root, '.state', 'api.json'),
+    path.join(root, '.inbox', 'state', 'api.json'),
     JSON.stringify({
       protocol_version: 1,
       transport: 'tcp',

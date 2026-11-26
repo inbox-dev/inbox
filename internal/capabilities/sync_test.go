@@ -111,7 +111,7 @@ func TestCodexSyncPreservesUnownedConfigAndBacksUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err := os.ReadFile(filepath.Join(p.Root, ".state", "native-codex.json"))
+	state, err := os.ReadFile(filepath.Join(p.State(), "native-codex.json"))
 	if err != nil || !strings.Contains(string(state), filepath.ToSlash(".inbox-backups")) {
 		t.Fatalf("native backup location missing from credential-free state: %v", err)
 	}

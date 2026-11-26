@@ -519,7 +519,7 @@ func TestFailedIntakeKeepsSourceWithoutBlockingNextRequest(t *testing.T) {
 	if err := os.WriteFile(compose, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	good := filepath.Join(p.Root, "inbox", "good.md")
+	good := filepath.Join(p.Queue(), "good.md")
 	if err := os.WriteFile(good, []byte("An independent request\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -565,8 +565,8 @@ func TestFailedIntakeKeepsSourceWithoutBlockingNextRequest(t *testing.T) {
 
 func TestPeerMessageRequiresMentionAndResumesTarget(t *testing.T) {
 	p, _ := setup(t)
-	source := filepath.Join(p.Root, "inbox", "source.md")
-	target := filepath.Join(p.Root, "inbox", "target.md")
+	source := filepath.Join(p.Queue(), "source.md")
+	target := filepath.Join(p.Queue(), "target.md")
 	if err := os.WriteFile(source, []byte("---\nproject: demo\n---\nAsk @target for a second opinion.\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -611,7 +611,7 @@ func TestInvalidUpdateKeepsLastGoodConfig(t *testing.T) {
 	if err := os.WriteFile(p.Config(), []byte("{broken"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	inbox := filepath.Join(p.Root, "inbox", "configured.md")
+	inbox := filepath.Join(p.Queue(), "configured.md")
 	if err := os.WriteFile(inbox, []byte("---\nproject: demo\n---\nTask after bad edit.\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -623,12 +623,12 @@ func TestInvalidUpdateKeepsLastGoodConfig(t *testing.T) {
 	if len(tasks) != 1 || tasks[0].Status != "review" {
 		t.Fatalf("last good config not used: %+v", tasks)
 	}
-	if _, err := os.Stat(filepath.Join(p.Root, ".state", "config-error.txt")); err != nil {
+	if _, err := os.Stat(filepath.Join(p.State(), "config-error.txt")); err != nil {
 		t.Fatal("configuration error not visible")
 	}
 	readFeedback := func() settings.ConfigStatus {
 		t.Helper()
-		raw, err := os.ReadFile(filepath.Join(p.Root, ".state", "config-status.json"))
+		raw, err := os.ReadFile(filepath.Join(p.State(), "config-status.json"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -647,7 +647,7 @@ func TestInvalidUpdateKeepsLastGoodConfig(t *testing.T) {
 	if err := Run(context.Background(), p, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(p.Root, ".state", "config-error.txt")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(p.State(), "config-error.txt")); !os.IsNotExist(err) {
 		t.Fatalf("error not cleared: %v", err)
 	}
 	if got := readFeedback(); got.State != "applied" || !strings.Contains(got.Message, "recovered") {

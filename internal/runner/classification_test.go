@@ -77,7 +77,7 @@ func TestClassificationFailureKeepsSourceAndSchedulesRetry(t *testing.T) {
 		t.Fatalf("first classification should queue: ready=%v err=%v", ready, err)
 	}
 	key := classificationKey(source, clean)
-	path := filepath.Join(p.Root, ".state", "intake-classification", key+".json")
+	path := filepath.Join(p.State(), "intake-classification", key+".json")
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		if _, _, err := s.classifyIntake(context.Background(), cfg, source, clean, true, false); err != nil {
@@ -108,7 +108,7 @@ func TestClassificationFailureKeepsSourceAndSchedulesRetry(t *testing.T) {
 	if err := s.syncClassificationStatus(cfg); err != nil {
 		t.Fatal(err)
 	}
-	status := filepath.Join(p.Root, ".state", "intake-status.txt")
+	status := filepath.Join(p.State(), "intake-status.txt")
 	if data, err := os.ReadFile(status); err != nil || !strings.Contains(string(data), "retry") {
 		t.Fatalf("retry is not visible: %q %v", data, err)
 	}

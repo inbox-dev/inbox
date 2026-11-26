@@ -63,7 +63,7 @@ func TestReconcileStaleViewFileRecoversReplyAfterBackgroundRename(t *testing.T) 
 	}
 
 	// Simulate an editor saving the stale tab path from before background naming.
-	stalePath := filepath.Join(p.Root, "2-running", "pending-e1063ca50f8c.md")
+	stalePath := filepath.Join(p.Root, "3-ongoing", "pending-e1063ca50f8c.md")
 	staleContent := strings.Join([]string{
 		"---",
 		`status: "running"`,
@@ -101,8 +101,8 @@ func TestReconcileStaleViewFileRecoversReplyAfterBackgroundRename(t *testing.T) 
 		t.Fatalf("expected recovered reply in mailbox, got path=%q text=%q", mailboxPath, queued)
 	}
 
-	// Canonical symlink in 3-done must remain intact.
-	canonicalLink := filepath.Join(p.Root, "3-done", "vscode-copy-paste-broken.md")
+	// Canonical symlink in 1-done must remain intact.
+	canonicalLink := filepath.Join(p.Root, "1-done", "vscode-copy-paste-broken.md")
 	if info, err := os.Lstat(canonicalLink); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("canonical view symlink damaged: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestReconcileStaleViewFileRestoresBlockedSymlinkAndCopiesAttachments(t *tes
 	}
 
 	// Replace the active symlink with a stale regular receipt file carrying a reply + attachment.
-	viewPath := filepath.Join(p.Root, "3-done", "fix-layout.md")
+	viewPath := filepath.Join(p.Root, "1-done", "fix-layout.md")
 	if err := os.Remove(viewPath); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestReconcileStaleViewFilePreservesNonReceiptAndRespectsQuietAndDedup(t *te
 	}
 
 	// 1) Unrelated regular file matching task ID must NEVER be touched.
-	keepPath := filepath.Join(p.Root, "2-running", "pending-safe1.md")
+	keepPath := filepath.Join(p.Root, "3-ongoing", "pending-safe1.md")
 	if err := workspace.AtomicWrite(keepPath, []byte("keep me\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestReconcileStaleViewFilePreservesNonReceiptAndRespectsQuietAndDedup(t *te
 	}
 
 	// 2) Fresh stale receipt inside quiet window must wait.
-	freshPath := filepath.Join(p.Root, "2-running", "safe-task.md")
+	freshPath := filepath.Join(p.Root, "3-ongoing", "safe-task.md")
 	if err := workspace.AtomicWrite(freshPath, []byte(workspace.Receipt("running", "zh", "working")+"same reply\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestReconcileStaleViewFileDisambiguatesDuplicateTitles(t *testing.T) {
 	}
 
 	// Ambiguous file without task path or session ID hint must be preserved.
-	ambiguousPath := filepath.Join(p.Root, "2-running", "shared-title.md")
+	ambiguousPath := filepath.Join(p.Root, "3-ongoing", "shared-title.md")
 	writeAgedStaleFile(t, ambiguousPath, workspace.Receipt("running", "zh", "working")+"hello\n")
 	svc := &Service{paths: p}
 	tasks, err := workspace.List(p)
@@ -338,8 +338,8 @@ func TestTickRecoversControlReplyFromStaleViewFileEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Save a "later" reply into the stale pre-rename path in 2-running/.
-	stalePath := filepath.Join(p.Root, "2-running", "pending-e2e.md")
+	// Save a "later" reply into the stale pre-rename path in 3-ongoing/.
+	stalePath := filepath.Join(p.Root, "3-ongoing", "pending-e2e.md")
 	writeAgedStaleFile(t, stalePath, workspace.Receipt("running", "zh", "处理中")+"later\n")
 
 	if err := Tick(context.Background(), p); err != nil {
@@ -355,7 +355,7 @@ func TestTickRecoversControlReplyFromStaleViewFileEndToEnd(t *testing.T) {
 	if got := workspace.Status(string(data)); got != "later" {
 		t.Fatalf("expected task status transitioned to later via recovered reply, got %q", got)
 	}
-	if info, err := os.Lstat(filepath.Join(p.Root, "1-later", "done-task.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("expected symlink in 1-later/done-task.md, err=%v", err)
+	if info, err := os.Lstat(filepath.Join(p.Root, "2-later", "done-task.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("expected symlink in 2-later/done-task.md, err=%v", err)
 	}
 }

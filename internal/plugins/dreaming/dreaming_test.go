@@ -20,29 +20,26 @@ func setupDreamingWorkspace(t *testing.T) (workspace.Paths, settings.Config) {
 	if err := p.Ensure(); err != nil {
 		t.Fatal(err)
 	}
-	knowDir := filepath.Join(root, "library", "knowledge")
-	if err := os.MkdirAll(filepath.Join(knowDir, "inbox"), 0700); err != nil {
+	projRoot := p.ProjectsDir()
+	if err := os.MkdirAll(p.ProjectKnowledge("inbox"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "library", "artifacts", "inbox"), 0700); err != nil {
+	if err := os.MkdirAll(p.ProjectArtifacts("inbox"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	// Initialize git repository inside library/knowledge
-	if _, stderr, err := gitRun(knowDir, "init"); err != nil {
+	// Initialize git repository inside projects/
+	if _, stderr, err := gitRun(projRoot, "init"); err != nil {
 		t.Fatalf("git init: %v %s", err, stderr)
 	}
-	_, _, _ = gitRun(knowDir, "config", "user.email", "test@example.com")
-	_, _, _ = gitRun(knowDir, "config", "user.name", "Test")
-	if err := os.WriteFile(filepath.Join(knowDir, "README.md"), []byte("# Knowledge Index\n\n- [inbox](inbox/README.md)\n"), 0600); err != nil {
+	_, _, _ = gitRun(projRoot, "config", "user.email", "test@example.com")
+	_, _, _ = gitRun(projRoot, "config", "user.name", "Test")
+	if err := os.WriteFile(filepath.Join(p.ProjectKnowledge("inbox"), "README.md"), []byte("# Inbox\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(knowDir, "inbox", "README.md"), []byte("# Inbox\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, stderr, err := gitRun(knowDir, "add", "-A"); err != nil {
+	if _, stderr, err := gitRun(projRoot, "add", "-A"); err != nil {
 		t.Fatalf("git add: %v %s", err, stderr)
 	}
-	if _, stderr, err := gitRun(knowDir, "commit", "-m", "init knowledge"); err != nil {
+	if _, stderr, err := gitRun(projRoot, "commit", "-m", "init knowledge"); err != nil {
 		t.Fatalf("git commit: %v %s", err, stderr)
 	}
 
@@ -116,7 +113,7 @@ func TestDreamingCollectValidateAndCommitFlow(t *testing.T) {
 	if err := writeJSONFile(batchFile, batch); err != nil {
 		t.Fatal(err)
 	}
-	topicPage := filepath.Join(p.Root, "library", "knowledge", "inbox", "plugins.md")
+	topicPage := filepath.Join(p.ProjectKnowledge("inbox"), "plugins.md")
 	if err := os.WriteFile(topicPage, []byte("# Plugins\n\nPlugin Contract v1 finalized.\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +152,7 @@ func TestDreamingCollectValidateAndCommitFlow(t *testing.T) {
 func TestDreamingValidateDetectsBudgetAndBrokenLink(t *testing.T) {
 	p, _ := setupDreamingWorkspace(t)
 	opts := DefaultOptions()
-	oversized := filepath.Join(p.Root, "library", "knowledge", "inbox", "huge.md")
+	oversized := filepath.Join(p.ProjectKnowledge("inbox"), "huge.md")
 	content := strings.Repeat("a", opts.Budgets.TopicMaxChars+50) + "\n[missing](missing-file.md)\n"
 	if err := os.WriteFile(oversized, []byte(content), 0600); err != nil {
 		t.Fatal(err)
@@ -173,7 +170,7 @@ func TestDreamingValidateDetectsBudgetAndBrokenLink(t *testing.T) {
 func TestDreamingAuditAndSoftArchiveArtifacts(t *testing.T) {
 	p, cfg := setupDreamingWorkspace(t)
 	opts := DefaultOptions()
-	art := filepath.Join(p.Root, "library", "artifacts", "inbox")
+	art := p.ProjectArtifacts("inbox")
 
 	// Build leak + duplicate dir + stale snapshot
 	if err := os.MkdirAll(filepath.Join(art, "demo"), 0700); err != nil {

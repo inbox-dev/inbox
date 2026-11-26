@@ -25,7 +25,10 @@ func TestDreamingSwitchPreservesPagesAndSupportsLegacyAlias(t *testing.T) {
 	if err := SetKnowledge(p, true, true); err != nil {
 		t.Fatal(err)
 	}
-	page := filepath.Join(p.Root, "library", "knowledge", "topic.md")
+	if err := os.MkdirAll(p.ProjectKnowledge("default"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(p.ProjectKnowledge("default"), "topic.md")
 	if err := os.WriteFile(page, []byte("original evidence"), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -356,8 +356,8 @@ export function createWorkspaceFixture(registerCleanup: (fn: () => void) => void
   registerCleanup(() => fs.rmSync(base, { recursive: true, force: true }));
   const home = path.join(base, 'home');
   const workspace = path.join(base, 'workspace');
-  const taskA = path.join(workspace, 'tasks', 'alpha');
-  const taskB = path.join(workspace, 'tasks', 'beta');
+  const taskA = path.join(workspace, '.inbox', 'tasks', 'alpha');
+  const taskB = path.join(workspace, '.inbox', 'tasks', 'beta');
   fs.mkdirSync(path.join(taskA, '.run'), { recursive: true });
   fs.mkdirSync(path.join(taskA, 'attachments'), { recursive: true });
   fs.mkdirSync(path.join(taskB, '.run'), { recursive: true });
@@ -365,19 +365,26 @@ export function createWorkspaceFixture(registerCleanup: (fn: () => void) => void
   fs.writeFileSync(path.join(workspace, 'settings', 'config.json'), '{}');
   fs.writeFileSync(path.join(workspace, 'new.md'), '# New request\n');
 
-  fs.writeFileSync(path.join(taskA, '.run', 'session.json'), JSON.stringify({ title: 'Alpha Task' }));
+  fs.writeFileSync(
+    path.join(taskA, '.run', 'session.json'),
+    JSON.stringify({ title: 'Alpha Task', project: 'inbox' }),
+  );
   fs.writeFileSync(
     path.join(taskA, 'receipt.md'),
     '---\nstatus: needs-you\n---\n\n# Alpha\n\n## Your reply\n\n',
   );
   fs.writeFileSync(path.join(taskA, 'attachments', 'notes.md'), 'line 1\nline 2\nline 3\n');
 
-  fs.writeFileSync(path.join(taskB, '.run', 'session.json'), JSON.stringify({ title: 'Beta Task' }));
+  fs.writeFileSync(
+    path.join(taskB, '.run', 'session.json'),
+    JSON.stringify({ title: 'Beta Task', project: 'inbox' }),
+  );
   fs.writeFileSync(
     path.join(taskB, 'receipt.md'),
     '---\nstatus: running\n---\n\n# Beta\n\n## Your reply\n\n',
   );
   fs.writeFileSync(path.join(taskB, '.run', 'progress.log'), 'step 1\nstep 2\n');
+  fs.writeFileSync(path.join(taskB, '.run', 'chat.md'), '# Chat Transcript\n');
 
   return {
     base,

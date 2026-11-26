@@ -64,7 +64,7 @@ func SyncWithClient(ctx context.Context, p workspace.Paths, cfg settings.Config,
 	if !cfg.Phone.Enabled {
 		return nil
 	}
-	statePath := filepath.Join(p.Root, ".state", "phone.json")
+	statePath := filepath.Join(p.State(), "phone.json")
 	state := phoneState{Items: map[string]record{}}
 	if data, err := os.ReadFile(statePath); err == nil {
 		if err = json.Unmarshal(data, &state); err != nil {
@@ -251,7 +251,7 @@ func syncPass(ctx context.Context, p workspace.Paths, cfg settings.Config, clien
 		}
 		if note.Age >= quietSeconds {
 			if body, ok := sentText(note.Plain, ""); ok && (body != "" || strings.Contains(note.Plain, "\uFFFC")) && !alreadyTaken(r, note.Plain) {
-				images, err := extractImages(ctx, client, note.ID, filepath.Join(p.Root, "inbox"), "")
+				images, err := extractImages(ctx, client, note.ID, p.Queue(), "")
 				if err != nil {
 					return err
 				}
@@ -262,14 +262,14 @@ func syncPass(ctx context.Context, p workspace.Paths, cfg settings.Config, clien
 					}
 				}
 				name := fmt.Sprintf("phone-%s-%s.md", digest(note.ID)[:8], digest(content)[:8])
-				if err = workspace.AtomicWrite(filepath.Join(p.Root, "inbox", name), []byte(content+"\n"), 0600); err != nil {
+				if err = workspace.AtomicWrite(filepath.Join(p.Queue(), name), []byte(content+"\n"), 0600); err != nil {
 					return err
 				}
 				r.Taken = hashPlain(note.Plain)
 				r.LegacyTaken = ""
 				r.AwaitBaseline = true
 				state.New = r
-				if err = saveState(filepath.Join(p.Root, ".state", "phone.json"), *state); err != nil {
+				if err = saveState(filepath.Join(p.State(), "phone.json"), *state); err != nil {
 					return err
 				}
 				put = append(put, Put{Key: newKey, ID: note.ID, HTML: noteHTML(newTitle(cfg.Language), sentTitle(cfg.Language)+": "+name+"\n\n"+hint(cfg.Language))})
@@ -349,7 +349,7 @@ func syncPass(ctx context.Context, p workspace.Paths, cfg settings.Config, clien
 			r.SentReceipt = digest(receipt)
 			r.AwaitBaseline = true
 			state.Items[task.ID] = r
-			if err = saveState(filepath.Join(p.Root, ".state", "phone.json"), *state); err != nil {
+			if err = saveState(filepath.Join(p.State(), "phone.json"), *state); err != nil {
 				return err
 			}
 			put = append(put, Put{Key: task.ID, ID: note.ID, HTML: receivedNote(title, answer, cfg.Language)})
@@ -408,7 +408,7 @@ func syncPass(ctx context.Context, p workspace.Paths, cfg settings.Config, clien
 		}
 	}
 	slog.Info("phone sync", "put", len(put), "delete", len(deletes))
-	return saveState(filepath.Join(p.Root, ".state", "phone.json"), *state)
+	return saveState(filepath.Join(p.State(), "phone.json"), *state)
 }
 
 func extractImages(ctx context.Context, client Client, id, dir, after string) ([]string, error) {

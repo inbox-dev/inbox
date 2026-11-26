@@ -228,7 +228,7 @@ func TestServiceStopMarkerStillInterruptsActiveExecutor(t *testing.T) {
 		_ = w.Wait()
 		t.Fatal("slow executor did not start")
 	}
-	if err := workspace.AtomicWrite(filepath.Join(p.Root, ".state", "service-stop"), []byte("stop\n"), 0600); err != nil {
+	if err := workspace.AtomicWrite(filepath.Join(p.State(), "service-stop"), []byte("stop\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.Process.Signal(syscall.SIGTERM); err != nil {

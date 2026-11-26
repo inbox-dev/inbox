@@ -55,7 +55,7 @@ func TestConfiguredMacNotifierUsesArgumentVector(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(gotArgs, "\n") + "\n"
-	if gotName != command || !strings.Contains(joined, "-title\nInbox\n") || !strings.Contains(joined, "-message\ntask-1\n") || !strings.Contains(joined, "-open\nfile://"+filepath.Join(root, "tasks", "task-1", "receipt.md")) {
+	if gotName != command || !strings.Contains(joined, "-title\nInbox\n") || !strings.Contains(joined, "-message\ntask-1\n") || !strings.Contains(joined, "-open\nfile://"+filepath.Join(workspace.New(root).Task("task-1"), "receipt.md")) {
 		t.Fatalf("notifier did not receive safe args: %s %q", gotName, joined)
 	}
 }
@@ -83,7 +83,8 @@ func TestSendUsesTaskTitleAndNamedViewTarget(t *testing.T) {
 	if err := os.WriteFile(command, []byte("#!/bin/sh\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	taskDir := filepath.Join(root, "tasks", "pending-abc123")
+	p := workspace.New(root)
+	taskDir := p.Task("pending-abc123")
 	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +99,7 @@ func TestSendUsesTaskTitleAndNamedViewTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	namedView := filepath.Join(root, "done", "fix-orders-api.md")
-	if err := os.Symlink(filepath.Join("..", "tasks", "pending-abc123", "receipt.md"), namedView); err != nil {
+	if err := os.Symlink(filepath.Join("..", ".inbox", "tasks", "pending-abc123", "receipt.md"), namedView); err != nil {
 		t.Fatal(err)
 	}
 
@@ -124,8 +125,7 @@ func TestSendUsesTaskTitleAndNamedViewTarget(t *testing.T) {
 		t.Fatalf("notification did not open named view link: %q", joined)
 	}
 
-	// Verify numbered view style resolves 3-done/<title>.md.
-	p := workspace.New(root)
+	// Verify numbered view style resolves 1-done/<title>.md.
 	if err := workspace.SyncViews(p, "numbered"); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestSendUsesTaskTitleAndNamedViewTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined = strings.Join(gotArgs, "\n") + "\n"
-	numberedView := filepath.Join(root, "3-done", "fix-orders-api.md")
+	numberedView := filepath.Join(root, "1-done", "fix-orders-api.md")
 	if !strings.Contains(joined, "-open\nvscode://file"+filepath.ToSlash(numberedView)+"\n") {
 		t.Fatalf("notification did not open numbered view link: %q", joined)
 	}

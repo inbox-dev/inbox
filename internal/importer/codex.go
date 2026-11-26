@@ -125,7 +125,7 @@ func notifyImports(ctx context.Context, p workspace.Paths, cfg settings.Config, 
 
 // SyncWith accepts a query boundary for isolated tests. Queries must be read-only.
 func SyncWith(ctx context.Context, p workspace.Paths, cfg settings.Config, home string, q Query, now time.Time) error {
-	statePath := filepath.Join(p.Root, ".state", "codex-import.json")
+	statePath := filepath.Join(p.State(), "codex-import.json")
 	var st state
 	raw, err := os.ReadFile(statePath)
 	if errors.Is(err, os.ErrNotExist) {

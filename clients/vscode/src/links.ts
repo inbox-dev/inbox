@@ -1,10 +1,26 @@
+import path from 'node:path';
 import { parseLink, type TaskLookupStore } from '../../sdk/src/index.ts';
 import { label } from './labels.ts';
-import type { VsCodeApi, VsDocumentLink, VsTextDocument } from './vscode-types.ts';
+import type { VsCodeApi, VsDocumentLink, VsTextDocument, VsUri } from './vscode-types.ts';
 
 function normalizeHref(href: string): string {
   if (/^vscode:\/\/file\//i.test(href)) return `file:///${href.slice('vscode://file/'.length)}`;
   return href;
+}
+
+/**
+ * Runtime logs inside `.inbox/tasks/<id>/.run/` open via virtual read-only URI
+ * schemes so VS Code Explorer never auto-reveals the hidden `.inbox/` tree.
+ */
+export function virtualUriForTarget(vscode: VsCodeApi, target: string): VsUri | undefined {
+  const normalized = target.split(path.sep).join('/');
+  if (/\/\.inbox\/tasks\/[^/]+\/\.run\/progress\.log$/i.test(normalized)) {
+    return vscode.Uri.from({ scheme: 'inbox-progress', path: target });
+  }
+  if (/\/\.inbox\/tasks\/[^/]+\/\.run\/chat\.md$/i.test(normalized)) {
+    return vscode.Uri.from({ scheme: 'inbox-view', path: target });
+  }
+  return undefined;
 }
 
 export interface OpenLinkInput {
@@ -75,7 +91,8 @@ export async function openLinkBeside(
     preview: true,
   };
   if (selection) options.selection = selection;
-  const editor = await vscode.window.showTextDocument(vscode.Uri.file(link.target), options);
+  const uri = virtualUriForTarget(vscode, link.target) ?? vscode.Uri.file(link.target);
+  const editor = await vscode.window.showTextDocument(uri, options);
   if (selection && editor?.revealRange) editor.revealRange(selection, vscode.TextEditorRevealType.InCenter);
   return editor;
 }

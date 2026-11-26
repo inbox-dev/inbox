@@ -77,14 +77,14 @@ func (s *Service) nameTask(ctx context.Context, cfg settings.Config, task worksp
 	if err := workspace.WriteMeta(task.Path, meta); err != nil {
 		return err
 	}
-	_ = os.Remove(filepath.Join(s.paths.Root, ".state", "intake-classification", classificationKey(source, raw)+".json"))
+	_ = os.Remove(filepath.Join(s.paths.State(), "intake-classification", classificationKey(source, raw)+".json"))
 	slog.Info("background naming applied", "task", task.ID, "title", meta.Title, "project", meta.Project)
 	return nil
 }
 
 func (s *Service) classifyIntake(ctx context.Context, cfg settings.Config, source, raw string, needSlug, needProject bool) (classification, bool, error) {
 	key := classificationKey(source, raw)
-	path := filepath.Join(s.paths.Root, ".state", "intake-classification", key+".json")
+	path := filepath.Join(s.paths.State(), "intake-classification", key+".json")
 	classificationJobs.Range(func(jobKey, value any) bool {
 		job := value.(*classificationJob)
 		if job.source == source && jobKey.(string) != path {
@@ -166,7 +166,7 @@ func (s *Service) classifyIntake(ctx context.Context, cfg settings.Config, sourc
 }
 
 func classificationsPending(root string) int {
-	prefix := filepath.Join(root, ".state", "intake-classification") + string(os.PathSeparator)
+	prefix := filepath.Join(workspace.New(root).State(), "intake-classification") + string(os.PathSeparator)
 	n := 0
 	classificationJobs.Range(func(key, _ any) bool {
 		if strings.HasPrefix(key.(string), prefix) {
@@ -197,10 +197,10 @@ func classificationsPending(root string) int {
 }
 
 func (s *Service) syncClassificationStatus(cfg settings.Config) error {
-	dir := filepath.Join(s.paths.Root, ".state", "intake-classification")
+	dir := filepath.Join(s.paths.State(), "intake-classification")
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		err = os.Remove(filepath.Join(s.paths.Root, ".state", "intake-status.txt"))
+		err = os.Remove(filepath.Join(s.paths.State(), "intake-status.txt"))
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
@@ -236,7 +236,7 @@ func (s *Service) syncClassificationStatus(cfg settings.Config) error {
 			problem = record.Error + "; retry " + record.RetryAt.Format(time.RFC3339)
 		}
 	}
-	status := filepath.Join(s.paths.Root, ".state", "intake-status.txt")
+	status := filepath.Join(s.paths.State(), "intake-status.txt")
 	if pending == 0 {
 		if err := os.Remove(status); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -332,7 +332,7 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 	var outputPath string
 	switch cfg.DefaultExecutor {
 	case "codex":
-		file, err := os.CreateTemp(filepath.Join(paths.Root, ".state"), "classify-*.json")
+		file, err := os.CreateTemp(paths.State(), "classify-*.json")
 		if err != nil {
 			return classification{}, err
 		}

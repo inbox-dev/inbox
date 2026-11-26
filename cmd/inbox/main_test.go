@@ -25,10 +25,10 @@ func TestConfigStatusRequiresAcknowledgedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(settings.ConfigStatus{State: "applied", SourceHash: hash, Message: "Accepted"})
-	if err := workspace.AtomicWrite(filepath.Join(p.Root, ".state", "config-status.json"), raw, 0600); err != nil {
+	if err := workspace.AtomicWrite(filepath.Join(p.State(), "config-status.json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	guard, err := lock.Acquire(filepath.Join(p.Root, ".state", "watcher.lock"))
+	guard, err := lock.Acquire(filepath.Join(p.State(), "watcher.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}

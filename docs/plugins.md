@@ -27,7 +27,7 @@ To prevent maintenance sprawl, official bundled plugins in `internal/plugins/` m
 
 ### Built-in Flagship Plugin: Dreaming (`dreaming`)
 
-**Dreaming** (`internal/plugins/dreaming/`, legacy alias `knowledge`) consolidates completed tasks into `library/knowledge/` and audits `library/artifacts/`:
+**Dreaming** (`internal/plugins/dreaming/`, legacy alias `knowledge`) consolidates completed tasks into `projects/<project>/knowledge/` and audits `projects/<project>/artifacts/`:
 
 ```sh
 inbox plugin enable dreaming
@@ -60,7 +60,7 @@ For personal or team-specific workflows that do not belong in the official repos
   "name": "Release Notes",
   "description": "Summarize weekly release changes.",
   "reads": ["tasks"],
-  "writes": ["library/artifacts"],
+  "writes": ["projects/*/artifacts"],
   "prompt_file": "prompt.md",
   "schedules": ["weekly.md"],
   "tools": {

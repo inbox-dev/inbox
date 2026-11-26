@@ -51,45 +51,47 @@ docs/
   plugins.md                Plugin Contract v1 & Dreaming guide
 ```
 
-## On-Disk Format (Zero-Plugin Baseline)
+## On-Disk Format (Dual-View Workspace, Zero-Plugin Baseline)
 
 ```text
-new.md                      # Drop a plain Markdown request and save
-needs-you/                  # Optional derived status symlinks (Unix)
-errors/
-running/
-later/
-done/
-artifacts -> library/artifacts
-inbox/                      # Atomic intake queue for API / CLI / adapters
-tasks/<id>/
-  request.md                # Immutable original request
-  receipt.md                # Current status (frontmatter), conclusion, artifacts, reply section
-  replies.md                # Append-only reply history
-  attachments/              # Task attachments referenced via relative Markdown links
-  scratch/                  # Temporary artifacts (cleaned after retention window)
-  .run/                     # Watcher-private runtime state (session.json, reply-inbox, progress.log)
-library/
-  artifacts/                # Long-term deliverables
-  knowledge/                # Optional Dreaming knowledge pages
-  goals/
+new.md                      # Drop a plain Markdown request and save (no project required)
+action/                     # [A] Work View: needs-you, your-todo, and faulted tasks (error-*)
+done/                       # [D] Work View: finished tasks awaiting acceptance (review)
+later/                      # [L] Work View: deferred tasks (auto-hidden when empty)
+ongoing/                    # [O] Work View: running tasks
+projects/                   # [P] Review / Governance View (vertical project hubs)
+  INDEX.md                  #     Cross-project overview + recent 30 archived tasks
+  <project>/
+    INDEX.md                #     Active tasks, asset links, and archive timeline
+    archive/YYYY-MM/        #     Human-readable symlinks to closed task receipts
+    artifacts/              #     Long-term project deliverables
+    knowledge/              #     Dreaming consolidated project knowledge
+settings/                   # [S] Workspace settings, contract, skills, schedules
+  config.json               #     Workspace settings (defaults to native_config_mode: "inherit")
+  contract.md               #     Agent handoff contract
+  policy.md                 #     Optional personal preferences
+  schedules/                #     Recurring Markdown schedules
 plugins/<id>/               # Optional workspace-local external plugins (plugin.json)
-settings/
-  config.json               # Workspace settings (defaults to native_config_mode: "inherit")
-  contract.md               # Agent handoff contract
-  policy.md                 # Optional personal preferences
-  schedules/                # Recurring Markdown schedules
-.state/
-  watcher.lock              # Kernel-backed single-watcher lock
-  api.json                  # Live Client Interface v1 endpoint discovery file
-  api.sock                  # Unix domain socket (macOS/Linux)
-  config-status.json        # Watcher validation feedback
-  dreaming-state.json       # Dreaming incremental digest ledger (when enabled)
+.inbox/                     # Hidden internal store (never clutters workspace root)
+  queue/                    #     Atomic intake queue for API / CLI / adapters
+  tasks/<id>/               #     Canonical immutable task directories
+    request.md              #       Original request
+    receipt.md              #       Current status (frontmatter), conclusion, artifacts, reply section
+    replies.md              #       Append-only reply history
+    attachments/            #       Task attachments referenced via relative Markdown links
+    scratch/                #       Temporary artifacts (cleaned after retention window)
+    .run/                   #       Watcher-private runtime state (session.json, reply-inbox, progress.log)
+  state/
+    watcher.lock            #     Kernel-backed single-watcher lock
+    api.json                #     Live Client Interface v1 endpoint discovery file
+    api.sock                #     Unix domain socket (macOS/Linux)
+    config-status.json      #     Watcher validation feedback
+    dreaming-state.json     #     Dreaming incremental digest ledger (when enabled)
 ```
 
 ## Core Invariants
 
-1. **Stable task identity**: A task directory (`tasks/<id>/`) never moves when its status changes. `receipt.md` frontmatter is the source of truth.
+1. **Stable task identity**: A canonical task directory (`.inbox/tasks/<id>/`) never moves when its status or project changes. `receipt.md` frontmatter is the source of truth; both the Work View and `projects/` Review View are pure derived projections.
 2. **Editor-agnostic Markdown**: Receipts only contain standard relative paths and `file:///` or `https://` URIs. Visual clients interpret links natively via Client Interface v1 (`POST /v1/links/resolve`).
 3. **Atomic handoff & safe concurrency**: Agents write `.run/next-receipt.md`; the watcher atomically publishes it to `receipt.md` while preserving user replies. Clients submit replies through `POST /v1/tasks/{id}/replies` with `expected_version` CAS or `inbox api reply`, avoiding file-overwrite conflicts.
 4. **No unsolicited global side effects**: `native_config_mode` defaults to `"inherit"` so Inbox does not rewrite global agent CLI configurations unless explicitly set to `"managed"`. Unattended execution is opt-in.

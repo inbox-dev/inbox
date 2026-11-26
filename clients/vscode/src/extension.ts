@@ -3,12 +3,14 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
   InboxClient,
+  inside,
   localize,
   localizeError,
+  type ProjectGroup,
   performAction,
   queueSavedReply,
   readProgressTail,
-  STATUSES,
+  real,
   splitAnswer,
   type TaskAction,
   type TaskRecord,
@@ -29,19 +31,9 @@ import type {
   VsUri,
 } from './vscode-types.ts';
 
-const AUTO_EXPAND = new Set<TaskStatus>(['needs-you', 'your-todo', 'running', 'review']);
-const VIEW_DIRS = [
-  '0-error',
-  '0-needs-you',
-  '1-later',
-  '2-running',
-  '3-done',
-  'errors',
-  'needs-you',
-  'later',
-  'running',
-  'done',
-];
+const WORK_STATUSES: readonly TaskStatus[] = ['needs-you', 'your-todo', 'review', 'running', 'later'];
+const AUTO_EXPAND = new Set<TaskStatus>(['needs-you', 'your-todo', 'review', 'running']);
+const VIEW_DIRS = ['action', 'done', 'later', 'ongoing', '0-action', '1-done', '2-later', '3-ongoing'];
 const ACTIONS: ReadonlyArray<{ action: TaskAction; key: string }> = [
   { action: 'now', key: 'status.running' },
   { action: 'later', key: 'status.later' },
@@ -50,11 +42,49 @@ const ACTIONS: ReadonlyArray<{ action: TaskAction; key: string }> = [
   { action: 'stop', key: 'stop' },
 ];
 
+function findArchiveViewPath(task: TaskRecord): string | undefined {
+  const archiveRoot = path.join(task.workspace.root, 'projects', task.project, 'archive');
+  let months: string[];
+  try {
+    months = fs.readdirSync(archiveRoot);
+  } catch {
+    return undefined;
+  }
+  for (const month of months) {
+    const monthDir = path.join(archiveRoot, month);
+    let files: string[];
+    try {
+      files = fs.readdirSync(monthDir);
+    } catch {
+      continue;
+    }
+    for (const file of files) {
+      if (!file.endsWith('.md')) continue;
+      const candidate = path.join(monthDir, file);
+      try {
+        if (fs.lstatSync(candidate).isSymbolicLink() && fs.realpathSync(candidate) === task.receipt) {
+          return candidate;
+        }
+      } catch {
+        /* Ignore broken archive links. */
+      }
+    }
+  }
+  return undefined;
+}
+
 export function findViewPath(task: TaskRecord | undefined): string {
   if (!task?.workspace?.root || !task?.receipt) return task?.receipt ?? '';
   const names: string[] = [];
-  if (task.title) names.push(`${task.title}.md`, `${task.title}-${task.id}.md`);
-  if (task.id) names.push(`${task.id}.md`);
+  const add = (base: string) => {
+    if (task.fault) names.push(`error-${base}.md`);
+    names.push(`${base}.md`);
+  };
+  if (task.title) {
+    add(task.title);
+    add(`${task.title}-${task.id}`);
+  }
+  if (task.id) add(task.id);
   for (const dir of VIEW_DIRS) {
     for (const name of names) {
       const candidate = path.join(task.workspace.root, dir, name);
@@ -67,7 +97,17 @@ export function findViewPath(task: TaskRecord | undefined): string {
       }
     }
   }
+  if (task.status === 'closed') {
+    const archived = findArchiveViewPath(task);
+    if (archived) return archived;
+  }
   return task.receipt;
+}
+
+function formatDate(mtimeMs: number): string {
+  const d = new Date(mtimeMs);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
 }
 
 export function createTaskTree(vscode: VsCodeApi, store: TaskStore, language: () => string) {
@@ -83,7 +123,7 @@ export function createTaskTree(vscode: VsCodeApi, store: TaskStore, language: ()
     },
     getChildren(parent?: VsTreeItem): VsTreeItem[] {
       if (!parent) {
-        return STATUSES.map((status) => {
+        return WORK_STATUSES.map((status) => {
           const count = store.tasks.filter((task) => task.status === status).length;
           const collapsible =
             AUTO_EXPAND.has(status) && count > 0
@@ -99,8 +139,8 @@ export function createTaskTree(vscode: VsCodeApi, store: TaskStore, language: ()
         .filter((task) => task.status === parent.status)
         .map((task) => {
           const item = new vscode.TreeItem(task.title || task.id, vscode.TreeItemCollapsibleState.None);
-          item.description = task.workspace.label || path.basename(task.workspace.root);
-          item.tooltip = task.receipt;
+          item.description = task.project;
+          item.tooltip = `${task.project} · ${task.receipt}`;
           item.resourceUri = vscode.Uri.file(task.receipt);
           item.contextValue = `inbox-task-${task.status}`;
           item.command = {
@@ -111,6 +151,102 @@ export function createTaskTree(vscode: VsCodeApi, store: TaskStore, language: ()
           item.taskKey = task.key;
           return item;
         });
+    },
+  };
+  return { provider, changes };
+}
+
+export function createProjectsTree(vscode: VsCodeApi, store: TaskStore, language: () => string) {
+  const changes = new vscode.EventEmitter<void>();
+  const projectKey = (group: ProjectGroup) => `${group.workspace.root}::${group.name}`;
+  const findGroup = (key: string | undefined): ProjectGroup | undefined =>
+    store.projects().find((g) => projectKey(g) === key);
+
+  const taskItem = (task: TaskRecord): VsTreeItem => {
+    const item = new vscode.TreeItem(task.title || task.id, vscode.TreeItemCollapsibleState.None);
+    item.description =
+      task.status === 'closed' ? formatDate(task.updated) : localize(language(), `status.${task.status}`);
+    item.tooltip = task.receipt;
+    item.resourceUri = vscode.Uri.file(task.receipt);
+    item.contextValue = `inbox-task-${task.status}`;
+    item.nodeKind = 'task';
+    item.taskKey = task.key;
+    item.command = {
+      command: 'inbox.openReceipt',
+      title: label(language(), 'openReceipt'),
+      arguments: [task.key],
+    };
+    return item;
+  };
+
+  const provider = {
+    onDidChangeTreeData: changes.event,
+    refresh() {
+      changes.fire();
+    },
+    getTreeItem(item: VsTreeItem) {
+      return item;
+    },
+    getChildren(parent?: VsTreeItem): VsTreeItem[] {
+      if (!parent) {
+        return store.projects().map((group) => {
+          const item = new vscode.TreeItem(group.name, vscode.TreeItemCollapsibleState.Collapsed);
+          item.nodeKind = 'project';
+          item.projectKey = projectKey(group);
+          item.description = `${group.active.length} · ${group.archived.length}`;
+          item.tooltip = group.dir;
+          item.contextValue = 'inbox-project';
+          return item;
+        });
+      }
+      const group = findGroup(parent.projectKey);
+      if (!group) return [];
+      if (parent.nodeKind === 'project') {
+        const items: VsTreeItem[] = [];
+        if (fs.existsSync(group.indexPath)) {
+          const idx = new vscode.TreeItem(
+            label(language(), 'projectIndex'),
+            vscode.TreeItemCollapsibleState.None,
+          );
+          idx.nodeKind = 'index';
+          idx.description = group.name;
+          idx.tooltip = group.indexPath;
+          idx.command = {
+            command: 'inbox.openProjectIndex',
+            title: label(language(), 'openProjectIndex'),
+            arguments: [group.indexPath],
+          };
+          items.push(idx);
+        }
+        if (group.active.length > 0) {
+          const active = new vscode.TreeItem(
+            label(language(), 'activeGroup'),
+            vscode.TreeItemCollapsibleState.Expanded,
+          );
+          active.nodeKind = 'section';
+          active.projectKey = parent.projectKey;
+          active.sectionKind = 'active';
+          active.description = String(group.active.length);
+          items.push(active);
+        }
+        const archive = new vscode.TreeItem(
+          label(language(), 'archiveGroup'),
+          group.archived.length > 0
+            ? vscode.TreeItemCollapsibleState.Collapsed
+            : vscode.TreeItemCollapsibleState.None,
+        );
+        archive.nodeKind = 'section';
+        archive.projectKey = parent.projectKey;
+        archive.sectionKind = 'archived';
+        archive.description = String(group.archived.length);
+        items.push(archive);
+        return items;
+      }
+      if (parent.nodeKind === 'section') {
+        const list = parent.sectionKind === 'active' ? group.active : group.archived;
+        return list.map(taskItem);
+      }
+      return [];
     },
   };
   return { provider, changes };
@@ -134,6 +270,33 @@ export function createProgressProvider(vscode: VsCodeApi, store: TaskStore) {
       );
       if (!task) return '';
       return readProgressTail(task, 500);
+    },
+    dispose() {
+      changes.dispose();
+    },
+  };
+}
+
+export function createReadOnlyViewProvider(vscode: VsCodeApi, store: TaskStore) {
+  const changes = new vscode.EventEmitter<VsUri>();
+  return {
+    onDidChange: changes.event,
+    refresh(file: string) {
+      changes.fire(vscode.Uri.from({ scheme: 'inbox-view', path: file }));
+    },
+    provideTextDocumentContent(uri: VsUri): string {
+      const target = uri.fsPath || uri.path;
+      const physical = real(target);
+      if (!physical) return '';
+      const ws = store.workspaceFor(physical);
+      if (!ws || !inside(physical, ws.root)) return '';
+      try {
+        const stat = fs.statSync(physical);
+        if (!stat.isFile() || stat.size > 4 * 1024 * 1024) return '';
+        return fs.readFileSync(physical, 'utf8');
+      } catch {
+        return '';
+      }
     },
     dispose() {
       changes.dispose();
@@ -173,7 +336,13 @@ export function activate(
   ];
   const store = new TaskStore(configuredRoots(), options.home);
   const tree = createTaskTree(vscode, store, language);
+  const projectsTree = createProjectsTree(vscode, store, language);
   const progress = createProgressProvider(vscode, store);
+  const readOnlyView = createReadOnlyViewProvider(vscode, store);
+  const refreshAll = () => {
+    tree.provider.refresh();
+    projectsTree.provider.refresh();
+  };
   const pasteProvider = createPasteProvider(vscode, store, language, () =>
     config().get('longTextThreshold', 100),
   );
@@ -233,6 +402,8 @@ export function activate(
 
   register(vscode.window.registerTreeDataProvider('inbox.tasks', tree.provider));
   register(tree.changes);
+  register(vscode.window.registerTreeDataProvider('inbox.projects', projectsTree.provider));
+  register(projectsTree.changes);
   register(
     vscode.languages.registerDocumentLinkProvider('markdown', createLinkProvider(vscode, store, language)),
   );
@@ -244,6 +415,8 @@ export function activate(
   );
   register(vscode.workspace.registerTextDocumentContentProvider('inbox-progress', progress));
   register(progress);
+  register(vscode.workspace.registerTextDocumentContentProvider('inbox-view', readOnlyView));
+  register(readOnlyView);
 
   register(
     vscode.commands.registerCommand(
@@ -284,7 +457,7 @@ export function activate(
   register(
     vscode.commands.registerCommand('inbox.refresh', () => {
       store.roots = configuredRoots();
-      tree.provider.refresh();
+      refreshAll();
       updatePasteContext();
     }),
   );
@@ -307,6 +480,44 @@ export function activate(
         const workspace = selected?.workspace;
         if (!workspace) return;
         await openDocument(vscode.Uri.file(path.join(workspace.root, 'new.md')), {
+          viewColumn: vscode.ViewColumn.One,
+          preview: false,
+        });
+      }),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.searchTasks',
+      run(async () => {
+        store.refresh();
+        if (!store.tasks.length) {
+          vscode.window.showInformationMessage(label(language(), 'noSearchResults'));
+          return;
+        }
+        const items = store.tasks.map((task) => ({
+          label: task.title || task.id,
+          description: `${task.project} · ${localize(language(), `status.${task.status}`)} · ${formatDate(task.updated)}`,
+          detail: task.id,
+          task,
+        }));
+        const picked = await vscode.window.showQuickPick(items, {
+          placeHolder: label(language(), 'searchPlaceholder'),
+        });
+        if (!picked?.task) return;
+        await openDocument(vscode.Uri.file(findViewPath(picked.task)), {
+          viewColumn: vscode.ViewColumn.One,
+          preview: false,
+        });
+      }),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.openProjectIndex',
+      run(async (indexPath: unknown) => {
+        if (typeof indexPath !== 'string' || !indexPath) return;
+        await openDocument(vscode.Uri.file(indexPath), {
           viewColumn: vscode.ViewColumn.One,
           preview: false,
         });
@@ -416,7 +627,7 @@ export function activate(
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (!event?.affectsConfiguration?.('inbox')) return;
         store.roots = configuredRoots();
-        tree.provider.refresh();
+        refreshAll();
         updatePasteContext();
       }),
     );
@@ -443,10 +654,10 @@ export function activate(
           ev?.type === 'task.status_changed' ||
           ev?.type === 'receipt.published'
         ) {
-          tree.provider.refresh();
+          refreshAll();
         }
         if (ev?.type === 'progress.appended' && ev.task_id) {
-          progress.refresh(path.join(workspace.root, 'tasks', ev.task_id, '.run', 'progress.log'));
+          progress.refresh(path.join(workspace.root, '.inbox', 'tasks', ev.task_id, '.run', 'progress.log'));
         }
       },
       onError() {
@@ -455,19 +666,26 @@ export function activate(
     });
     if (sse) register(sse);
     const tasksWatcher = vscode.workspace.createFileSystemWatcher(
-      new vscode.RelativePattern(workspace.root, 'tasks/*/{receipt.md,.run/session.json}'),
+      new vscode.RelativePattern(workspace.root, '.inbox/tasks/*/{receipt.md,.run/session.json}'),
     );
     for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
-      register(tasksWatcher[event](() => tree.provider.refresh()));
+      register(tasksWatcher[event](refreshAll));
     }
     register(tasksWatcher);
     const progressWatcher = vscode.workspace.createFileSystemWatcher(
-      new vscode.RelativePattern(workspace.root, 'tasks/*/.run/progress.log'),
+      new vscode.RelativePattern(workspace.root, '.inbox/tasks/*/.run/progress.log'),
     );
     for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
       register(progressWatcher[event]((uri) => progress.refresh(uri.fsPath)));
     }
     register(progressWatcher);
+    const chatWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(workspace.root, '.inbox/tasks/*/.run/chat.md'),
+    );
+    for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
+      register(chatWatcher[event]((uri) => readOnlyView.refresh(uri.fsPath)));
+    }
+    register(chatWatcher);
   }
-  return { store, tree, progress };
+  return { store, tree, projectsTree, progress, readOnlyView };
 }

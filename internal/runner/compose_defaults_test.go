@@ -160,7 +160,7 @@ func TestCopyAttachmentsHandlesStagedAndViewRelativeLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	attachTray := filepath.Join(p.Root, "attach")
-	inboxStaged := filepath.Join(p.Root, "inbox", ".attachments")
+	inboxStaged := filepath.Join(p.Queue(), ".attachments")
 	if err := os.MkdirAll(attachTray, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -180,8 +180,8 @@ func TestCopyAttachmentsHandlesStagedAndViewRelativeLinks(t *testing.T) {
 		}
 	}
 
-	// 1. new.md referencing inbox/.attachments/ copies into task attachments and cleans up staging file.
-	updatedNew, cleanupNew, err := copyAttachmentsWithCleanup(p.Root, filepath.Join(p.Root, "new.md"), taskDir, "[pasted-text.txt](inbox/.attachments/abc-note.txt)")
+	// 1. new.md referencing .inbox/queue/.attachments/ copies into task attachments and cleans up staging file.
+	updatedNew, cleanupNew, err := copyAttachmentsWithCleanup(p.Root, filepath.Join(p.Root, "new.md"), taskDir, "[pasted-text.txt](.inbox/queue/.attachments/abc-note.txt)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,12 +189,12 @@ func TestCopyAttachmentsHandlesStagedAndViewRelativeLinks(t *testing.T) {
 		t.Fatalf("unexpected new.md rewrite: %q", updatedNew)
 	}
 	if len(cleanupNew) != 1 || cleanupNew[0] != stagedFile {
-		t.Fatalf("expected inbox/.attachments cleanup, got %v", cleanupNew)
+		t.Fatalf("expected .inbox/queue/.attachments cleanup, got %v", cleanupNew)
 	}
 
-	// 2. Reply from symlinked view referencing ../attach/ and ../tasks/<id>/attachments/
+	// 2. Reply from symlinked view referencing ../attach/ and ../.inbox/tasks/<id>/attachments/
 	receipt := filepath.Join(taskDir, "receipt.md")
-	reply := "![shot](../attach/123-shot.png)\n![existing](../tasks/demo-task/attachments/existing.png)"
+	reply := "![shot](../attach/123-shot.png)\n![existing](../.inbox/tasks/demo-task/attachments/existing.png)"
 	updatedReply, cleanupReply, err := copyAttachmentsWithCleanup(p.Root, receipt, taskDir, reply)
 	if err != nil {
 		t.Fatal(err)

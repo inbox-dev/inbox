@@ -26,8 +26,8 @@ type schedulePending struct {
 const scheduleLookback = 2 * time.Hour
 
 func (s *Service) schedules(ctx context.Context, cfg settings.Config) error {
-	dir := filepath.Join(s.paths.Root, "settings", "schedules")
-	pendingDir := filepath.Join(s.paths.Root, ".state", "schedule-pending")
+	dir := filepath.Join(s.paths.Settings(), "schedules")
+	pendingDir := filepath.Join(s.paths.State(), "schedule-pending")
 	names := map[string]bool{}
 	var failures []error
 	for _, source := range []struct {
@@ -94,7 +94,7 @@ func (s *Service) schedule(ctx context.Context, cfg settings.Config, dir, pendin
 			return nil
 		}
 	}
-	statePath := filepath.Join(s.paths.Root, ".state", "schedule-"+key+".txt")
+	statePath := filepath.Join(s.paths.State(), "schedule-"+key+".txt")
 	old, err := os.ReadFile(statePath)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

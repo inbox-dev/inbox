@@ -52,14 +52,15 @@ type Options struct {
 	Budgets              Budgets  `json:"budgets"`
 }
 
-// DefaultOptions returns portable, zero-assumption Dreaming defaults.
+// DefaultOptions returns portable, zero-assumption Dreaming defaults aligned
+// with the dual-view workspace layout (.inbox/tasks, .inbox/state, projects/).
 func DefaultOptions() Options {
 	return Options{
-		KnowledgeRel:         filepath.Join("library", "knowledge"),
-		ArtifactsRel:         filepath.Join("library", "artifacts"),
-		TasksRel:             "tasks",
-		StateRel:             filepath.Join(".state", "dreaming-state.json"),
-		LegacyStateRel:       filepath.Join(".state", "knowledge-nightly.json"),
+		KnowledgeRel:         "projects",
+		ArtifactsRel:         "projects",
+		TasksRel:             filepath.Join(".inbox", "tasks"),
+		StateRel:             filepath.Join(".inbox", "state", "dreaming-state.json"),
+		LegacyStateRel:       filepath.Join(".inbox", "state", "knowledge-nightly.json"),
 		ExcludedTaskPrefixes: []string{"knowledge-nightly-", "dreaming-nightly-"},
 		ExcludedPlugins:      []string{LegacyAlias, ID},
 		Budgets: Budgets{

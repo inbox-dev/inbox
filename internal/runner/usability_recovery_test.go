@@ -45,7 +45,7 @@ func TestComposeRestoredAfterEachSubmission(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join(p.Root, "tasks"))
+	entries, err := os.ReadDir(p.TasksDir())
 	if err != nil {
 		t.Fatal(err)
 	}

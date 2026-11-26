@@ -9,7 +9,7 @@ function tabUri(tab: VsTab | undefined): VsUri | undefined {
 }
 
 function isRoutableArtifactScheme(scheme: string): boolean {
-  return scheme === 'file' || scheme === 'inbox-progress';
+  return scheme === 'file' || scheme === 'inbox-progress' || scheme === 'inbox-view';
 }
 
 export function isInboxPrimaryDocument(file: string | undefined, store: TaskStore): boolean {

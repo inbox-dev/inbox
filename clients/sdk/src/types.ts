@@ -34,9 +34,30 @@ export interface TaskRecord {
   scratch: string;
   progress: string;
   title: string;
+  project: string;
   status: TaskStatus;
   updated: number;
   fault?: string;
+}
+
+export interface ProjectGroup {
+  workspace: WorkspaceRef;
+  name: string;
+  dir: string;
+  indexPath: string;
+  active: TaskRecord[];
+  archived: TaskRecord[];
+}
+
+export interface ApiProjectSummary {
+  name: string;
+  path: string;
+  index_path: string;
+  active_count: number;
+  archived_count: number;
+  artifact_count: number;
+  knowledge_count: number;
+  last_updated?: string;
 }
 
 export interface ReceiptSnapshot {

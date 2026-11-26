@@ -2,15 +2,18 @@
 
 [中文](README.md)
 
-**A lightweight, text-driven background watcher for AI tasks with a clean multi-client interface.**
+**Maildir for AI Agents — a lightweight, file-driven background watcher with dual-view organization and a clean multi-client interface.**
 
 Write a Markdown request, let the background watcher run Codex, agy, Grok, or pi and hand back an atomic receipt, and continue in the same file. Works with **zero editor plugins**, and exposes **Client Interface v1** (local Unix Socket / HTTP+SSE + `inbox api` JSON) for VS Code, Obsidian, Web UIs, and custom adapters.
 
+Read the design philosophy in [docs/why-files.md](docs/why-files.md).
+
 ## Core Principles
 
-1. **Plain-text foundation**: Tasks, receipts, replies, and attachments live in `tasks/<id>/` as standard Markdown with portable relative paths and `file:///` links — never tied to one editor.
-2. **Single static Go binary**: Zero external Go dependencies and zero Node.js runtime requirement for the watcher/CLI on macOS, Linux, and Windows.
-3. **Thin pluggable clients**: Optional visual clients in `clients/` (zero-patch VS Code extension `inbox-dev.inbox`, Obsidian desktop plugin) talk to the watcher through [Client Protocol v1](docs/client-protocol.md) instead of scraping `.run/` internals.
+1. **Dual-view workspace over a hidden store**: Canonical tasks, queues, and state stay tucked inside `.inbox/`. Top-level folders sort naturally (**A → D → L → O → P → S**, zero `0/1/2/3` prefixes): a focused **Work View** (`new.md`, `action/`, `done/`, `later/` auto-hidden when empty, `ongoing/`) above a project-grouped **Review View** (`projects/<project>/{INDEX.md, archive/, artifacts/, knowledge/}`).
+2. **Zero-friction capture, automatic project governance**: Write freely in `new.md` without picking a project; closed tasks automatically project into `projects/<project>/archive/YYYY-MM/` and `INDEX.md`, and editing `project:` in frontmatter re-files them with zero broken links.
+3. **Single static Go binary**: Zero external Go dependencies and zero Node.js runtime requirement for the watcher/CLI on macOS, Linux, and Windows.
+4. **Thin pluggable clients**: Optional visual clients in `clients/` (zero-patch VS Code extension `inbox-dev.inbox` with Work + Projects sidebars, global search, and virtual log URIs; Obsidian desktop plugin) talk to the watcher through [Client Protocol v1](docs/client-protocol.md).
 
 ## Quick Start
 
@@ -33,10 +36,11 @@ curl -fsSL https://raw.githubusercontent.com/inbox-dev/inbox/main/install.sh | s
 
 ## Client Interface v1
 
-While `inbox run` is active, it publishes `.state/api.json` (Unix socket on macOS/Linux or authenticated loopback HTTP+SSE on Windows). The exact same operations are available offline via `inbox api`:
+While `inbox run` is active, it publishes `.inbox/state/api.json` (Unix socket on macOS/Linux or authenticated loopback HTTP+SSE on Windows). The exact same operations are available offline via `inbox api`:
 
 ```sh
 inbox api workspace
+inbox api projects
 inbox api list
 inbox api receipt TASK_ID
 inbox api reply TASK_ID --expected-version <sha256> "Continue with option A"

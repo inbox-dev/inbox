@@ -18,7 +18,7 @@ func (s *Service) CreateAttachment(taskID string, req AttachmentInput) (Attachme
 	}
 	var dir, sourceDir string
 	if taskID == "" || taskID == "new" {
-		dir = filepath.Join(s.paths.Root, "inbox", ".attachments")
+		dir = filepath.Join(s.paths.Queue(), ".attachments")
 		sourceDir = s.paths.Root
 	} else {
 		t, err := s.loadTask(taskID)

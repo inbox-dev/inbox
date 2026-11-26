@@ -131,7 +131,7 @@ func (s *Service) SubmitTask(req SubmitTaskRequest) (SubmitTaskResponse, error) 
 		return SubmitTaskResponse{}, fmt.Errorf("%w: invalid task id %q", ErrInvalidInput, id)
 	}
 	submissionID := randomHex(12)
-	inboxDir := filepath.Join(s.paths.Root, "inbox")
+	inboxDir := s.paths.Queue()
 	var assetDir string
 	if len(req.Attachments) > 0 {
 		assetDir = filepath.Join(inboxDir, ".api-assets", submissionID)

@@ -78,7 +78,7 @@ func (p *process) detach() {
 }
 
 func serviceStopRequested(root string) bool {
-	_, err := os.Stat(filepath.Join(root, ".state", "service-stop"))
+	_, err := os.Stat(filepath.Join(workspace.New(root).State(), "service-stop"))
 	return err == nil
 }
 
@@ -134,7 +134,7 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 	if err := p.Ensure(); err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(p.Root, ".state", "service-stop")); err == nil {
+	if _, err := os.Stat(filepath.Join(p.State(), "service-stop")); err == nil {
 		return fmt.Errorf("workspace is stopping for service removal")
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -143,7 +143,7 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 	if !once {
 		lockWait = 5 * time.Second
 	}
-	guard, err := acquireWatcherLock(ctx, filepath.Join(p.Root, ".state", "watcher.lock"), lockWait)
+	guard, err := acquireWatcherLock(ctx, filepath.Join(p.State(), "watcher.lock"), lockWait)
 	if err != nil {
 		return fmt.Errorf("workspace already has a watcher: %w", err)
 	}
@@ -153,7 +153,7 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 			defer cleanup()
 		}
 	}
-	if err := os.Remove(filepath.Join(p.Root, ".state", "reload-handoff")); err == nil {
+	if err := os.Remove(filepath.Join(p.State(), "reload-handoff")); err == nil {
 		slog.Info("watcher started after hot handoff", "workspace", p.Root)
 	}
 	s := instance(p)
@@ -215,7 +215,7 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 		case <-time.After(delay):
 		case <-s.wake:
 		}
-		if _, err := os.Stat(filepath.Join(p.Root, ".state", "service-stop")); err == nil {
+		if _, err := os.Stat(filepath.Join(p.State(), "service-stop")); err == nil {
 			return nil
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -360,7 +360,7 @@ func notify(cfg settings.Config, root, id, status string) {
 }
 
 func syncBoundary(name string, p workspace.Paths, err error) {
-	file := filepath.Join(p.Root, ".state", name+"-error.txt")
+	file := filepath.Join(p.State(), name+"-error.txt")
 	if err != nil {
 		slog.Error(name+" failed", "error", err)
 		_ = workspace.AtomicWrite(file, []byte(err.Error()+"\n"), 0600)
@@ -380,12 +380,12 @@ func (s *Service) loadConfig() (settings.Config, error) {
 		reason := err.Error()
 		if reason != s.configError || sourceHash != s.configSourceHash {
 			slog.Error("configuration rejected; using last valid settings", "error", err)
-			_ = workspace.AtomicWrite(filepath.Join(s.paths.Root, ".state", "config-error.txt"), []byte(reason+"\n"), 0600)
+			_ = workspace.AtomicWrite(filepath.Join(s.paths.State(), "config-error.txt"), []byte(reason+"\n"), 0600)
 			s.configError = reason
 			s.configSourceHash = sourceHash
-			message := local(s.config.Language, "Configuration rejected; keeping the last valid settings. Check Settings or .state/config-error.txt for the reason.", "配置未通过校验，继续使用上一份有效设置。原因可在设置或 .state/config-error.txt 查看。")
+			message := local(s.config.Language, "Configuration rejected; keeping the last valid settings. Check Settings or .inbox/state/config-error.txt for the reason.", "配置未通过校验，继续使用上一份有效设置。原因可在设置或 .inbox/state/config-error.txt 查看。")
 			if !s.hasConfig {
-				message = local(s.config.Language, "Configuration rejected; the watcher could not start. Check .state/config-error.txt.", "配置未通过校验，监视进程无法启动。请查看 .state/config-error.txt。")
+				message = local(s.config.Language, "Configuration rejected; the watcher could not start. Check .inbox/state/config-error.txt.", "配置未通过校验，监视进程无法启动。请查看 .inbox/state/config-error.txt。")
 			}
 			s.configFeedback(settings.ConfigStatus{State: "rejected", Message: message, SourceHash: sourceHash})
 		}
@@ -398,7 +398,7 @@ func (s *Service) loadConfig() (settings.Config, error) {
 	recovered := s.configError != ""
 	if s.configError != "" {
 		slog.Info("configuration recovered")
-		_ = os.Remove(filepath.Join(s.paths.Root, ".state", "config-error.txt"))
+		_ = os.Remove(filepath.Join(s.paths.State(), "config-error.txt"))
 		s.configError = ""
 	}
 	if !s.hasConfig || len(keys) > 0 || recovered || sourceHash != s.configSourceHash {
@@ -427,7 +427,7 @@ func (s *Service) configFeedback(status settings.ConfigStatus) {
 	}
 	raw, err := json.Marshal(status)
 	if err == nil {
-		err = workspace.AtomicWrite(filepath.Join(s.paths.Root, ".state", "config-status.json"), append(raw, '\n'), 0600)
+		err = workspace.AtomicWrite(filepath.Join(s.paths.State(), "config-status.json"), append(raw, '\n'), 0600)
 	}
 	if err != nil {
 		slog.Warn("configuration feedback failed", "error", err)

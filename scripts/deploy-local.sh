@@ -6,7 +6,7 @@ usage() {
 Usage: sh scripts/deploy-local.sh [OPTIONS]
 
 Build the local Inbox binary, sign it on macOS with a stable identity so TCC
-permissions survive upgrades, atomically replace <workspace>/.state/bin/inbox,
+permissions survive upgrades, atomically replace <workspace>/.inbox/state/bin/inbox,
 and hot-reload the local LaunchAgent.
 
 Options:
@@ -79,7 +79,8 @@ command -v go >/dev/null 2>&1 || fail 'Go is required.'
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 [ -f "$repo/go.mod" ] && [ -d "$repo/cmd/inbox" ] || fail 'must be run from an Inbox source checkout.'
 
-bin_dir="$workspace/.state/bin"
+state_dir="$workspace/.inbox/state"
+bin_dir="$state_dir/bin"
 target="$bin_dir/inbox"
 mkdir -p "$bin_dir"
 pending=$(mktemp "$bin_dir/.inbox.XXXXXX")
@@ -136,7 +137,7 @@ if [ "$(uname -s)" = Darwin ] && { "$do_restart" || "$do_reload_plist"; }; then
   if "$do_reload_plist"; then
     echo "Updating LaunchAgent plist with AbandonProcessGroup=true and ExitTimeOut=15..."
     ensure_plist_seamless_keys "$plist"
-    printf 'reload\n' > "$workspace/.state/reload-handoff"
+    printf 'reload\n' > "$state_dir/reload-handoff"
     old_pid=$(launchagent_pid "$uid" || true)
     launchctl bootout "gui/$uid/local.inbox" >/dev/null 2>&1 || true
     if [ -n "$old_pid" ]; then
@@ -156,7 +157,7 @@ if [ "$(uname -s)" = Darwin ] && { "$do_restart" || "$do_reload_plist"; }; then
     old_pid=$(launchagent_pid "$uid" || true)
     if [ -n "$old_pid" ]; then
       echo "Hot-reloading LaunchAgent gui/$uid/local.inbox (sending SIGTERM to pid=$old_pid)..."
-      printf 'reload\n' > "$workspace/.state/reload-handoff"
+      printf 'reload\n' > "$state_dir/reload-handoff"
       kill -TERM "$old_pid" 2>/dev/null || true
       new_pid=''
       i=0

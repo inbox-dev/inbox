@@ -19,7 +19,7 @@ export interface ApiError extends Error {
 
 export function discoverEndpoint(root: string): ApiEndpointInfo | null {
   try {
-    const raw = fs.readFileSync(path.join(root, '.state', 'api.json'), 'utf8');
+    const raw = fs.readFileSync(path.join(root, '.inbox', 'state', 'api.json'), 'utf8');
     const info = JSON.parse(raw) as Partial<ApiEndpointInfo> | null;
     if (info?.protocol_version !== 1) return null;
     if (info.transport === 'unix' && info.socket) return info as ApiEndpointInfo;

@@ -35,12 +35,12 @@ type Server struct {
 
 // EndpointPath returns the discovery file clients read to connect to the live daemon.
 func EndpointPath(p workspace.Paths) string {
-	return filepath.Join(p.Root, ".state", "api.json")
+	return filepath.Join(p.State(), "api.json")
 }
 
 // SocketPath returns the Unix domain socket path for a workspace.
 func SocketPath(p workspace.Paths) string {
-	return filepath.Join(p.Root, ".state", "api.sock")
+	return filepath.Join(p.State(), "api.sock")
 }
 
 func Start(paths workspace.Paths, broker *Broker, opts ...ServerOptions) (*Server, error) {
@@ -129,6 +129,7 @@ func (s *Server) Close(ctx context.Context) error {
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/workspace", s.handleWorkspace)
+	mux.HandleFunc("GET /v1/projects", s.handleProjects)
 	mux.HandleFunc("GET /v1/tasks", s.handleListTasks)
 	mux.HandleFunc("POST /v1/tasks", s.handleSubmitTask)
 	mux.HandleFunc("GET /v1/tasks/{id}", s.handleGetTask)
@@ -164,6 +165,15 @@ func (s *Server) handleWorkspace(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) handleProjects(w http.ResponseWriter, _ *http.Request) {
+	projects, err := s.service.ListProjects()
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"projects": projects})
 }
 
 func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {

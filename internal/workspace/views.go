@@ -15,64 +15,67 @@ type ViewProjector interface {
 	Sync(Paths) error
 }
 
-// ViewNames maps task states to top-level navigation directory names.
+// ViewNames maps active work-view task states to top-level navigation directories.
+// Default ("natural") uses A -> D -> L -> O alphabetical order so work buckets
+// naturally sort above projects/ (P) and settings/ (S) with zero numeric prefixes.
 type ViewNames struct {
-	Errors   string
-	NeedsYou string
-	Later    string
-	Running  string
-	Done     string
+	Action  string
+	Done    string
+	Later   string
+	Ongoing string
 }
 
 // ViewsForStyle returns navigation directory names for a configured view style.
-// "numbered" prefixes directories by workflow priority so alphabetical file
-// explorers always show actionable tasks at the top.
 func ViewsForStyle(style string) ViewNames {
 	if style == "numbered" {
 		return ViewNames{
-			Errors:   "0-error",
-			NeedsYou: "0-needs-you",
-			Later:    "1-later",
-			Running:  "2-running",
-			Done:     "3-done",
+			Action:  "0-action",
+			Done:    "1-done",
+			Later:   "2-later",
+			Ongoing: "3-ongoing",
 		}
 	}
 	return ViewNames{
-		Errors:   "errors",
-		NeedsYou: "needs-you",
-		Later:    "later",
-		Running:  "running",
-		Done:     "done",
+		Action:  "action",
+		Done:    "done",
+		Later:   "later",
+		Ongoing: "ongoing",
 	}
 }
 
 func (v ViewNames) all() []string {
-	return []string{v.Errors, v.NeedsYou, v.Later, v.Running, v.Done}
+	return []string{v.Action, v.Done, v.Later, v.Ongoing}
+}
+
+// autoHideEmpty reports whether a work view directory should be removed when it
+// has no tasks so the workspace root stays free of permanently empty buckets.
+func (v ViewNames) autoHideEmpty(group string) bool {
+	return group == v.Later
 }
 
 func (v ViewNames) groupFor(status, fault string) string {
 	switch status {
 	case "needs-you", "your-todo":
-		if fault != "" {
-			return v.Errors
-		}
-		return v.NeedsYou
+		return v.Action
 	case "review":
 		return v.Done
 	case "running":
-		return v.Running
+		return v.Ongoing
 	case "later":
 		return v.Later
 	default:
+		if fault != "" {
+			return v.Action
+		}
 		return ""
 	}
 }
 
-// AllViewDirs returns every status navigation directory name across supported styles.
+// AllViewDirs returns every work-view directory name across supported styles.
 func AllViewDirs() []string {
 	return []string{
-		"errors", "needs-you", "later", "running", "done",
-		"0-error", "0-needs-you", "1-later", "2-running", "3-done",
+		"action", "done", "later", "ongoing",
+		"0-action", "1-done", "2-later", "3-ongoing",
 	}
 }
 
@@ -82,8 +85,9 @@ type PortableViewProjector struct {
 
 func (v PortableViewProjector) Sync(p Paths) error { return syncPortableViews(p, v.Style) }
 
-// SyncViews mirrors receipt status into navigation links. Task files stay put.
-// Windows uses the editor tree because ordinary symlinks may require privileges.
+// SyncViews mirrors receipt status into the top-level Work View and projects
+// closed/active tasks into the project-based Review View (projects/).
+// Canonical task files under .inbox/tasks/ never move.
 func SyncViews(p Paths, style ...string) error {
 	selected := ""
 	if len(style) > 0 {
@@ -92,53 +96,89 @@ func SyncViews(p Paths, style ...string) error {
 	return (PortableViewProjector{Style: selected}).Sync(p)
 }
 
+func viewLinkStem(task Task, counts map[string]int) string {
+	name := task.ID
+	if SafeID(task.Meta.Title) {
+		name = task.Meta.Title
+	}
+	if counts[name] > 1 {
+		name += "-" + task.ID
+	}
+	if task.Meta.Fault != "" {
+		name = "error-" + name
+	}
+	return name
+}
+
 // ViewTarget returns the active navigation symlink for a task when it exists
-// and resolves to the canonical receipt, falling back to tasks/<id>/receipt.md.
+// and resolves to the canonical receipt, falling back to .inbox/tasks/<id>/receipt.md.
 func ViewTarget(p Paths, style, id, status string, meta Meta) string {
 	receipt := filepath.Join(p.Task(id), "receipt.md")
 	if runtime.GOOS == "windows" {
-		return receipt
-	}
-	group := ViewsForStyle(style).groupFor(status, meta.Fault)
-	if group == "" {
 		return receipt
 	}
 	canonical, err := filepath.EvalSymlinks(receipt)
 	if err != nil {
 		return receipt
 	}
-	candidates := []string{}
-	if SafeID(meta.Title) {
-		candidates = append(candidates, meta.Title+".md", meta.Title+"-"+id+".md")
-	}
-	candidates = append(candidates, id+".md")
-	for _, name := range candidates {
-		candidate := filepath.Join(p.Root, group, name)
-		info, statErr := os.Lstat(candidate)
-		if statErr != nil || info.Mode()&os.ModeSymlink == 0 {
-			continue
+	group := ViewsForStyle(style).groupFor(status, meta.Fault)
+	if group != "" {
+		candidates := []string{}
+		addName := func(base string) {
+			if meta.Fault != "" {
+				candidates = append(candidates, "error-"+base+".md")
+			}
+			candidates = append(candidates, base+".md")
 		}
-		if resolved, resolveErr := filepath.EvalSymlinks(candidate); resolveErr == nil && resolved == canonical {
-			return candidate
+		if SafeID(meta.Title) {
+			addName(meta.Title)
+			addName(meta.Title + "-" + id)
+		}
+		addName(id)
+		for _, name := range candidates {
+			candidate := filepath.Join(p.Root, group, name)
+			info, statErr := os.Lstat(candidate)
+			if statErr != nil || info.Mode()&os.ModeSymlink == 0 {
+				continue
+			}
+			if resolved, resolveErr := filepath.EvalSymlinks(candidate); resolveErr == nil && resolved == canonical {
+				return candidate
+			}
+		}
+	}
+	if status == "closed" {
+		if archived := findArchiveSymlink(p, meta.Project, canonical); archived != "" {
+			return archived
 		}
 	}
 	return receipt
 }
 
 func syncPortableViews(p Paths, style string) error {
-	if runtime.GOOS == "windows" {
-		return nil
-	}
 	tasks, err := List(p)
 	if err != nil {
 		return err
 	}
+	var errs []error
+	if runtime.GOOS != "windows" {
+		if err := syncWorkViews(p, style, tasks); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if err := syncProjectViews(p, style, tasks); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+func syncWorkViews(p Paths, style string, tasks []Task) error {
 	active := ViewsForStyle(style)
 	inactive := ViewsForStyle("numbered")
 	if style == "numbered" {
-		inactive = ViewsForStyle("plain")
+		inactive = ViewsForStyle("natural")
 	}
 	wanted := map[string]string{}
+	groupCount := map[string]int{}
 	names := map[string]int{}
 	for _, task := range tasks {
 		name := task.ID
@@ -152,24 +192,23 @@ func syncPortableViews(p Paths, style string) error {
 		if group == "" {
 			continue
 		}
-		name := task.ID
-		if SafeID(task.Meta.Title) {
-			name = task.Meta.Title
-		}
-		if names[name] > 1 {
-			name += "-" + task.ID
-		}
-		view := filepath.Join(p.Root, group, name+".md")
+		stem := viewLinkStem(task, names)
+		view := filepath.Join(p.Root, group, stem+".md")
 		receipt := filepath.Join(task.Path, "receipt.md")
-		wanted[view], err = filepath.Rel(filepath.Dir(view), receipt)
+		rel, err := filepath.Rel(filepath.Dir(view), receipt)
 		if err != nil {
 			return err
 		}
+		wanted[view] = rel
+		groupCount[group]++
 	}
 	for _, group := range active.all() {
 		dir := filepath.Join(p.Root, group)
 		info, err := os.Lstat(dir)
 		if errors.Is(err, os.ErrNotExist) {
+			if active.autoHideEmpty(group) && groupCount[group] == 0 {
+				continue
+			}
 			if err := os.Mkdir(dir, 0700); err != nil {
 				return err
 			}
@@ -181,11 +220,14 @@ func syncPortableViews(p Paths, style string) error {
 		if err := pruneViewDir(p, dir, wanted); err != nil {
 			return err
 		}
+		if active.autoHideEmpty(group) && groupCount[group] == 0 {
+			if remaining, err := os.ReadDir(dir); err == nil && len(remaining) == 0 {
+				_ = os.Remove(dir)
+			}
+		}
 	}
-	// Clean stale symlinks from inactive view directories (e.g. after switching
-	// view_style) and remove them only if they become empty.
-	cleanupDirs := append([]string{filepath.Join("needs-you", "done")}, inactive.all()...)
-	for _, group := range cleanupDirs {
+	// Clean stale symlinks from inactive view styles and remove empty directories.
+	for _, group := range inactive.all() {
 		dir := filepath.Join(p.Root, group)
 		info, err := os.Lstat(dir)
 		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
@@ -225,14 +267,6 @@ func syncPortableViews(p Paths, style string) error {
 			errs = append(errs, err)
 		}
 	}
-	artifacts := filepath.Join(p.Root, "artifacts")
-	if _, err := os.Lstat(artifacts); errors.Is(err, os.ErrNotExist) {
-		if err := os.Symlink(filepath.Join("library", "artifacts"), artifacts); err != nil {
-			errs = append(errs, err)
-		}
-	} else if err != nil {
-		errs = append(errs, err)
-	}
 	return errors.Join(errs...)
 }
 
@@ -241,6 +275,7 @@ func pruneViewDir(p Paths, dir string, wanted map[string]string) error {
 	if err != nil {
 		return err
 	}
+	tasksDir := p.TasksDir()
 	for _, entry := range entries {
 		path := filepath.Join(dir, entry.Name())
 		if _, ok := wanted[path]; ok {
@@ -258,7 +293,7 @@ func pruneViewDir(p Paths, dir string, wanted map[string]string) error {
 			return err
 		}
 		resolved := filepath.Clean(filepath.Join(dir, target))
-		rel, err := filepath.Rel(filepath.Join(p.Root, "tasks"), resolved)
+		rel, err := filepath.Rel(tasksDir, resolved)
 		parts := strings.Split(rel, string(filepath.Separator))
 		if err == nil && len(parts) == 2 && SafeID(parts[0]) && parts[1] == "receipt.md" {
 			if err := os.Remove(path); err != nil {

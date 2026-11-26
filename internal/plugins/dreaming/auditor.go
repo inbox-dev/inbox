@@ -272,6 +272,7 @@ func AuditArtifacts(p workspace.Paths, opts Options) ArtifactAuditReport {
 	bundles := map[string]*bundleAgg{}
 	hashGroups := map[string][]ExactDuplicateFile{}
 
+	projectHubMode := filepath.Clean(opts.ArtifactsRel) == "projects"
 	_ = filepath.WalkDir(artRoot, func(current string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
@@ -290,6 +291,17 @@ func AuditArtifacts(p workspace.Paths, opts Options) ArtifactAuditReport {
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if projectHubMode {
+			if d.IsDir() && len(parts) == 2 && parts[1] != "artifacts" {
+				return filepath.SkipDir
+			}
+			if d.IsDir() && len(parts) >= 3 && (parts[2] == "_archive" || parts[2] == "_trash") {
+				return filepath.SkipDir
+			}
+			if !d.IsDir() && (len(parts) < 3 || parts[1] != "artifacts") {
+				return nil
+			}
 		}
 
 		if d.IsDir() {

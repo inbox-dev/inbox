@@ -44,7 +44,7 @@ func Build(goos, root, home, exe string, uid int) (Plan, error) {
 		for _, a := range args {
 			body += "<string>" + xmlEscape(a) + "</string>"
 		}
-		body += `</array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>AbandonProcessGroup</key><true/><key>ExitTimeOut</key><integer>15</integer><key>StandardOutPath</key><string>` + xmlEscape(filepath.Join(root, ".state", "service.log")) + `</string><key>StandardErrorPath</key><string>` + xmlEscape(filepath.Join(root, ".state", "service.err")) + `</string><key>EnvironmentVariables</key><dict><key>PATH</key><string>` + xmlEscape(os.Getenv("PATH")) + `</string></dict></dict></plist>`
+		body += `</array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>AbandonProcessGroup</key><true/><key>ExitTimeOut</key><integer>15</integer><key>StandardOutPath</key><string>` + xmlEscape(filepath.Join(workspace.New(root).State(), "service.log")) + `</string><key>StandardErrorPath</key><string>` + xmlEscape(filepath.Join(workspace.New(root).State(), "service.err")) + `</string><key>EnvironmentVariables</key><dict><key>PATH</key><string>` + xmlEscape(os.Getenv("PATH")) + `</string></dict></dict></plist>`
 		path := filepath.Join(home, "Library", "LaunchAgents", "local.inbox.plist")
 		domain := "gui/" + strconv.Itoa(uid)
 		return Plan{path, body, []Command{{"launchctl", []string{"bootstrap", domain, path}}}, []Command{{"launchctl", []string{"bootout", domain, path}}}}, nil
@@ -61,7 +61,7 @@ func Build(goos, root, home, exe string, uid int) (Plan, error) {
 		argString := `--workspace "` + strings.ReplaceAll(root, `"`, `\"`) + `" run`
 		body := `<?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure></Settings><Actions Context="Author"><Exec><Command>` + xmlEscape(exe) + `</Command><Arguments>` + xmlEscape(argString) + `</Arguments><WorkingDirectory>` + xmlEscape(root) + `</WorkingDirectory></Exec></Actions></Task>`
 		body = strings.Replace(body, `encoding="UTF-16"`, `encoding="UTF-8"`, 1)
-		path := filepath.Join(root, ".state", "inbox-task.xml")
+		path := filepath.Join(workspace.New(root).State(), "inbox-task.xml")
 		return Plan{path, body, []Command{{"schtasks", []string{"/Create", "/TN", "Inbox", "/XML", path}}, {"schtasks", []string{"/Run", "/TN", "Inbox"}}}, []Command{{"schtasks", []string{"/Delete", "/TN", "Inbox", "/F"}}}}, nil
 	default:
 		return Plan{}, fmt.Errorf("unsupported OS: %s", goos)
@@ -76,7 +76,7 @@ func Current(p workspace.Paths) (Plan, error) {
 	if runtime.GOOS == "windows" {
 		ext = ".exe"
 	}
-	stable := filepath.Join(p.Root, ".state", "bin", "inbox"+ext)
+	stable := filepath.Join(p.State(), "bin", "inbox"+ext)
 	return Build(runtime.GOOS, p.Root, home, stable, os.Getuid())
 }
 func Execute(p workspace.Paths, install bool) error {
@@ -108,7 +108,7 @@ func Execute(p workspace.Paths, install bool) error {
 		if runtime.GOOS == "windows" {
 			ext = ".exe"
 		}
-		if err = workspace.AtomicWrite(filepath.Join(p.Root, ".state", "bin", "inbox"+ext), data, 0700); err != nil {
+		if err = workspace.AtomicWrite(filepath.Join(p.State(), "bin", "inbox"+ext), data, 0700); err != nil {
 			return err
 		}
 		if err = workspace.AtomicWrite(plan.Path, []byte(plan.Body), 0600); err != nil {
@@ -129,14 +129,14 @@ func Execute(p workspace.Paths, install bool) error {
 		if !bytes.Contains(definition, []byte(expected)) {
 			return fmt.Errorf("service belongs to another workspace")
 		}
-		stop := filepath.Join(p.Root, ".state", "service-stop")
+		stop := filepath.Join(p.State(), "service-stop")
 		if err := workspace.AtomicWrite(stop, []byte("stop\n"), 0600); err != nil {
 			return err
 		}
 		deadline := time.Now().Add(20 * time.Second)
 		var guard *lock.Lock
 		for {
-			guard, err = lock.Acquire(filepath.Join(p.Root, ".state", "watcher.lock"))
+			guard, err = lock.Acquire(filepath.Join(p.State(), "watcher.lock"))
 			if err == nil {
 				break
 			}
@@ -162,7 +162,7 @@ func Execute(p workspace.Paths, install bool) error {
 		if err = os.Remove(plan.Path); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		if err = os.Remove(filepath.Join(p.Root, ".state", "service-stop")); err != nil && !os.IsNotExist(err) {
+		if err = os.Remove(filepath.Join(p.State(), "service-stop")); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}

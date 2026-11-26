@@ -88,13 +88,13 @@ test('visual paste handles vscode.markdown.editor Cmd+V hook, Cmd+Option+V clipb
   nextClipboard = { kind: 'text', text: 'a'.repeat(101) };
   expect(await tryPaste({ file: fx.newMd, version: 1 })).toBe(true);
   expect(appliedEdits.at(-1).ops[0].text).toMatch(
-    /\[pasted-text\.txt\]\(inbox\/\.attachments\/[0-9a-f-]+-pasted-text\.txt\)/,
+    /\[pasted-text\.txt\]\(\.inbox\/queue\/\.attachments\/[0-9a-f-]+-pasted-text\.txt\)/,
   );
 
   nextClipboard = { kind: 'text', text: 'short text' };
   expect(await tryPaste({ file: fx.newMd, version: 1 })).toBe(false);
 
-  const viewDir = path.join(fx.workspace, '0-needs-you');
+  const viewDir = path.join(fx.workspace, 'action');
   fs.mkdirSync(viewDir, { recursive: true });
   const viewLink = path.join(viewDir, 'Alpha Task.md');
   fs.symlinkSync(path.relative(viewDir, fx.receiptA), viewLink);
@@ -105,7 +105,7 @@ test('visual paste handles vscode.markdown.editor Cmd+V hook, Cmd+Option+V clipb
   nextClipboard = { kind: 'image', format: 'png' };
   expect(await tryPaste({ file: viewLink, version: 1 })).toBe(true);
   expect(appliedEdits.at(-1).ops[0].text).toMatch(
-    /!\[image\.png\]\(\.\.\/tasks\/alpha\/attachments\/[0-9a-f-]+-image\.png\)/,
+    /!\[image\.png\]\(\.\.\/\.inbox\/tasks\/alpha\/attachments\/[0-9a-f-]+-image\.png\)/,
   );
 
   const doc = makeTextDocument(vscode, fx.receiptA, fs.readFileSync(fx.receiptA, 'utf8'));

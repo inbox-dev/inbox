@@ -22,6 +22,7 @@ func apiCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 		fmt.Fprint(out, `inbox api — Client Interface v1 JSON commands
 
   api workspace
+  api projects
   api list [--status STATUS]
   api get TASK_ID
   api receipt TASK_ID
@@ -44,6 +45,12 @@ func apiCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 			return err
 		}
 		return printJSON(out, info)
+	case "projects":
+		projects, err := svc.ListProjects()
+		if err != nil {
+			return err
+		}
+		return printJSON(out, map[string]any{"projects": projects})
 	case "list":
 		fs := flag.NewFlagSet("api list", flag.ContinueOnError)
 		status := fs.String("status", "", "filter by task status")

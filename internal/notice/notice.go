@@ -92,14 +92,15 @@ var runNoticeCommand = func(ctx context.Context, name string, args, env []string
 
 func resolveNoticeTask(root, viewStyle, id, status string) (display, target string, fault bool) {
 	display = id
-	meta, err := workspace.ReadMeta(filepath.Join(root, "tasks", id))
+	p := workspace.New(root)
+	meta, err := workspace.ReadMeta(p.Task(id))
 	if err == nil {
 		fault = meta.Fault != ""
 		if workspace.SafeID(meta.Title) {
 			display = meta.Title
 		}
 	}
-	target = workspace.ViewTarget(workspace.New(root), viewStyle, id, status, meta)
+	target = workspace.ViewTarget(p, viewStyle, id, status, meta)
 	return display, target, fault
 }
 

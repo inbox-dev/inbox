@@ -61,7 +61,7 @@ func backupAndReplace(p workspace.Paths, c fileChange) error {
 	}
 	// Native files may include credentials unrelated to Inbox. Their complete
 	// backups stay beside the executor's private config, outside the workspace.
-	if c.old != nil && !within(filepath.Join(p.Root, ".state"), c.path) {
+	if c.old != nil && !within(p.State(), c.path) {
 		dir := filepath.Dir(nativeBackupPath(c.path, c.old))
 		if info, err := os.Lstat(dir); err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
 			return fmt.Errorf("native backup directory is not a private directory")

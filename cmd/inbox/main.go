@@ -81,6 +81,10 @@ func run(args []string, in io.Reader, out, errOut io.Writer) error {
 		return apiCommand(p, args[1:], in, out)
 	case "list":
 		return listCommand(p, args[1:], out)
+	case "projects":
+		return projectsCommand(p, args[1:], out)
+	case "archive":
+		return archiveCommand(p, args[1:], out)
 	case "search":
 		return searchCommand(p, args[1:], out)
 	case "status":
@@ -157,13 +161,13 @@ func statusCommand(p workspace.Paths, out io.Writer) error {
 		return err
 	}
 	values := map[string]any{"service": status}
-	if raw, err := os.ReadFile(filepath.Join(p.Root, ".state", "intake-status.txt")); err == nil {
+	if raw, err := os.ReadFile(filepath.Join(p.State(), "intake-status.txt")); err == nil {
 		values["intake"] = strings.TrimSpace(string(raw))
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	var notice settings.ConfigStatus
-	if raw, err := os.ReadFile(filepath.Join(p.Root, ".state", "config-status.json")); err == nil {
+	if raw, err := os.ReadFile(filepath.Join(p.State(), "config-status.json")); err == nil {
 		if err := json.Unmarshal(raw, &notice); err != nil {
 			return err
 		}
@@ -246,7 +250,9 @@ inbox [--workspace PATH] COMMAND
   doctor                         Check dependencies and workspace
   status                         Show actual watcher state as JSON
   run [--once]                   Watch this workspace
-  list [--json]                  List stable task receipts
+  list [--all] [--project NAME] [--json]  Work view: active tasks (or all with --all)
+  projects [--json]              Review view: projects overview & asset counts
+  archive [--project NAME] [--json]       Review view: archived tasks by project/date
   search [--json] [--project NAME] WORDS  Find previous tasks, including archived tasks
   submit [--id NAME] [--plugin dreaming] [TEXT]
   reply ID [TEXT]                Continue a task or change its status
@@ -268,7 +274,9 @@ inbox [--workspace PATH] COMMAND
   doctor                         检查执行器和工作区
   status                         以 JSON 查看监视进程状态
   run [--once]                   运行工作区监视进程
-  list [--json]                  列出任务回执
+  list [--all] [--project NAME] [--json]  工作视图：列出活跃任务（加 --all 含归档）
+  projects [--json]              回顾视图：按项目查看任务与资产总览
+  archive [--project NAME] [--json]       回顾视图：查看按项目归档的历史任务
   search [--json] [--project NAME] 关键词  搜索任务及归档历史
   submit [--id NAME] [--plugin dreaming] [TEXT]
   reply ID [TEXT]                继续任务或改变状态

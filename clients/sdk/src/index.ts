@@ -4,7 +4,9 @@ export { CoreError, ERROR_CODES, localize, localizeError, STATUSES } from './mes
 export {
   type AttachmentContext,
   createAttachment,
+  DEFAULT_PROJECT,
   discoverWorkspaces,
+  normalizeProject,
   PROTOCOL_VERSION,
   parseLink,
   performAction,

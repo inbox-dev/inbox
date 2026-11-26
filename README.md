@@ -17,7 +17,7 @@ Write a Markdown request, let a single static Go watcher drive your local harnes
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-111827?style=flat-square)](#30-second-quick-start)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111827?style=flat-square)](LICENSE)
 
-[中文](README.zh.md) · [Quick Start](#30-second-quick-start) · [Workspace](#dual-view-workspace) · [Why Files?](docs/why-files.md)
+[中文](README.zh.md) · [Quick Start](#30-second-quick-start) · [Workspace](#dual-view-workspace) · [Design Notes](docs/design/README.md)
 
 </div>
 
@@ -164,7 +164,7 @@ Canonical task directories and daemon state stay tucked inside `.inbox/`. Top-le
 
 | Doc | Topic |
 |---|---|
-| [docs/why-files.md](docs/why-files.md) | Why plain Markdown files and dual-view organization |
+| [docs/design/](docs/design/README.md) | Design notes & trade-offs (start with [Why Files?](docs/design/why-files.md)) |
 | [docs/architecture.md](docs/architecture.md) | Repository layout, on-disk format, and core invariants |
 | [docs/client-protocol.md](docs/client-protocol.md) | Client Interface v1 (Unix Socket / HTTP+SSE / `inbox api`) |
 | [docs/plugins.md](docs/plugins.md) | Plugin Contract v1 and built-in pure-Go **Dreaming** plugin |
@@ -179,6 +179,8 @@ pnpm --dir clients install --frozen-lockfile
 pnpm --dir clients check
 ```
 
-## License
+## Author & License
 
-[MIT](LICENSE)
+Built by [Novice (@Nov1c444)](https://github.com/Nov1c444) · [novice1218.xyz](https://novice1218.xyz) · [Feedback & Issues](https://github.com/inbox-dev/inbox/issues)
+
+Licensed under the [MIT License](LICENSE).

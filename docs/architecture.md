@@ -46,7 +46,7 @@ clients/                    Modern pnpm + TypeScript (strict ESM) + tsdown + Vit
   vscode/                   Zero-patch VS Code extension (`inbox-dev.inbox`)
   obsidian/                 Obsidian desktop adapter (split into helpers, views, modal, main)
 docs/
-  why-files.md              File-driven design philosophy and dual-view mental model
+  design/                   Design notes & trade-offs (`README.md`, `why-files.md`, ...)
   architecture.md           System overview and invariants
   client-protocol.md        Client Interface v1 specification
   plugins.md                Plugin Contract v1 & Dreaming guide

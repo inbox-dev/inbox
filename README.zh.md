@@ -17,7 +17,7 @@
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-111827?style=flat-square)](#30-秒快速开始)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111827?style=flat-square)](LICENSE)
 
-[English](README.md) · [快速开始](#30-秒快速开始) · [工作区视图](#双视图工作区结构) · [为什么用文件？](docs/why-files.md)
+[English](README.md) · [快速开始](#30-秒快速开始) · [工作区视图](#双视图工作区结构) · [设计笔记](docs/design/README.md)
 
 </div>
 
@@ -164,7 +164,7 @@ $ inbox projects && inbox search "架构"       # 8. 按项目回顾或全文检
 
 | 文档 | 内容 |
 |---|---|
-| [docs/why-files.md](docs/why-files.md) | 为什么选择纯文本文件与双视图架构 |
+| [docs/design/](docs/design/README.md) | 设计笔记与架构取舍（先看 [Why Files?](docs/design/why-files.md)） |
 | [docs/architecture.md](docs/architecture.md) | 仓库结构、磁盘格式与核心不变量 |
 | [docs/client-protocol.md](docs/client-protocol.md) | Client Interface v1（Unix Socket / HTTP+SSE / `inbox api`） |
 | [docs/plugins.md](docs/plugins.md) | Plugin Contract v1 与内置纯 Go **Dreaming** 插件 |
@@ -179,6 +179,8 @@ pnpm --dir clients install --frozen-lockfile
 pnpm --dir clients check
 ```
 
-## 开源许可
+## 作者与开源许可
 
-[MIT](LICENSE)
+由 [Novice (@Nov1c444)](https://github.com/Nov1c444) 构建并自用维护 · [novice1218.xyz](https://novice1218.xyz) · [问题反馈与讨论](https://github.com/inbox-dev/inbox/issues)
+
+基于 [MIT License](LICENSE) 开源。

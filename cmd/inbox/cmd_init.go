@@ -168,7 +168,7 @@ func installWelcomeTask(p workspace.Paths, cfg settings.Config) error {
 		conclusion = `Welcome to **Inbox** — *Maildir for AI Agents*.
 
 This workspace separates daily execution from long-term project history:
-- **Work View** (` + "`new.md`" + `, ` + "`action/`" + `, ` + "`done/`" + `, ` + "`ongoing/`" + `, and ` + "`later/`" + ` when needed): write freely in ` + "`new.md`" + ` without picking a project first.
+- **Work View** (` + "`new.md`" + `, ` + "`action/`" + `, ` + "`doing/`" + `, ` + "`done/`" + `, and ` + "`later/`" + ` when needed): write freely in ` + "`new.md`" + ` without picking a project first.
 - **Projects View** (` + "`projects/`" + `): closed tasks, deliverables (` + "`artifacts/`" + `), and knowledge (` + "`knowledge/`" + `) are organized automatically by project with ` + "`INDEX.md`" + ` timelines.
 - **Hidden Store** (` + "`.inbox/`" + `): canonical task records and daemon state stay out of your way.
 
@@ -180,7 +180,7 @@ This workspace separates daily execution from long-term project history:
 		conclusion = `欢迎来到 **Inbox** —— *AI Agent 的纯文本收件箱（Maildir for AI Agents）*。
 
 工作区把**每日工作台**与**长期项目沉淀**自然分开：
-- **工作视图**（` + "`new.md`" + `、` + "`action/`" + `、` + "`done/`" + `、` + "`ongoing/`" + `，有暂缓项时自动出现 ` + "`later/`" + `）：在 ` + "`new.md`" + ` 写下需求保存即可，不必提前选项目。
+- **工作视图**（` + "`new.md`" + `、` + "`action/`" + `、` + "`doing/`" + `、` + "`done/`" + `，有暂缓项时自动出现 ` + "`later/`" + `）：在 ` + "`new.md`" + ` 写下需求保存即可，不必提前选项目。
 - **项目回顾视图**（` + "`projects/`" + `）：任务关闭后自动按项目与月份归档进 ` + "`projects/<project>/archive/`" + `，并刷新 ` + "`INDEX.md`" + ` 总览，产出物（` + "`artifacts/`" + `）与知识（` + "`knowledge/`" + `）也聚在同一处。
 - **隐藏底座**（` + "`.inbox/`" + `）：原始任务目录与守护状态藏在后台，不打扰日常视野。
 

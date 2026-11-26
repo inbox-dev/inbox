@@ -16,7 +16,7 @@
 
 ## 设计原则
 
-1. **双视图 + 隐藏底座**：原始任务数据、状态与队列收进隐藏目录 `.inbox/`；顶层按天然字母序 **A → D → L → O → P → S** 展开：**工作视图**（`new.md`、`action/`、`done/`、`later/`、`ongoing/`，无 `0/1/2/3` 前缀，空 `later/` 自动隐藏）与**项目回顾视图**（`projects/<project>/{INDEX.md, archive/, artifacts/, knowledge/}`）。
+1. **双视图 + 隐藏底座**：原始任务数据、状态与队列收进隐藏目录 `.inbox/`；顶层按天然字母序 **`action` → `doing` → `done` → `later` → `projects` → `settings`** 展开：**工作视图**（`new.md`、`action/`、`doing/`、`done/`、空时自动隐藏的 `later/`，零 `0/1/2/3` 前缀）与**项目回顾视图**（`projects/<project>/{INDEX.md, archive/, artifacts/, knowledge/}`）。
 2. **零负担投递，自动项目治理**：在 `new.md` 写需求时不用提前选项目；任务闭环后自动按项目与月份归档进 `projects/<project>/archive/` 并刷新 `INDEX.md`，改一行 frontmatter 的 `project:` 即可无损重分类。
 3. **单一静态 Go 二进制**：核心 Watcher 零第三方 Go 依赖、零 Node 运行时依赖，支持 macOS / Linux / Windows。
 4. **客户端即薄适配器**：VS Code（`inbox-dev.inbox`，工作视图 + 项目与归档双面板 + 全局搜索 + 虚拟日志防炸树，零应用包补丁）与 Obsidian 插件位于 `clients/`，统一经由 [Client Protocol v1](docs/client-protocol.md) 与后台交互。
@@ -43,7 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/inbox-dev/inbox/main/install.sh | s
 ## 工作流
 
 1. 运行 `inbox --workspace ~/inbox init` 后，打开 `action/welcome.md` 30 秒上手；在 `~/inbox/new.md` 写下需求并保存（或运行 `inbox submit "解释登录错误的原因"`），不必提前选项目。
-2. Watcher 收到任务后自动调度执行器处理，并将结果原子写入 `.inbox/tasks/<id>/receipt.md`，同时在顶层 `action/`、`done/`、`ongoing/` 投影可读链接。
+2. Watcher 收到任务后自动调度执行器处理，并将结果原子写入 `.inbox/tasks/<id>/receipt.md`，同时在顶层 `action/`、`doing/`、`done/` 投影可读链接。
 3. 用任意编辑器打开回执，在 `## 你的答复` 下继续回复并保存（或运行 `inbox reply TASK_ID "按建议继续"`），即可在原会话续聊或中断改向。
 4. 输入 `close` 归档后，任务立刻离开工作视图，自动出现在 `projects/<project>/archive/YYYY-MM/` 与 `INDEX.md` 中；也可随时用 `inbox projects`、`inbox archive` 或 `inbox search` 回顾历史。
 

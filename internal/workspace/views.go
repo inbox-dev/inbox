@@ -16,35 +16,35 @@ type ViewProjector interface {
 }
 
 // ViewNames maps active work-view task states to top-level navigation directories.
-// Default ("natural") uses A -> D -> L -> O alphabetical order so work buckets
-// naturally sort above projects/ (P) and settings/ (S) with zero numeric prefixes.
+// Default ("natural") uses action -> doing -> done -> later alphabetical order so
+// work buckets naturally sort above projects/ (P) and settings/ (S) with zero numeric prefixes.
 type ViewNames struct {
-	Action  string
-	Done    string
-	Later   string
-	Ongoing string
+	Action string
+	Doing  string
+	Done   string
+	Later  string
 }
 
 // ViewsForStyle returns navigation directory names for a configured view style.
 func ViewsForStyle(style string) ViewNames {
 	if style == "numbered" {
 		return ViewNames{
-			Action:  "0-action",
-			Done:    "1-done",
-			Later:   "2-later",
-			Ongoing: "3-ongoing",
+			Action: "0-action",
+			Doing:  "1-doing",
+			Done:   "2-done",
+			Later:  "3-later",
 		}
 	}
 	return ViewNames{
-		Action:  "action",
-		Done:    "done",
-		Later:   "later",
-		Ongoing: "ongoing",
+		Action: "action",
+		Doing:  "doing",
+		Done:   "done",
+		Later:  "later",
 	}
 }
 
 func (v ViewNames) all() []string {
-	return []string{v.Action, v.Done, v.Later, v.Ongoing}
+	return []string{v.Action, v.Doing, v.Done, v.Later}
 }
 
 // autoHideEmpty reports whether a work view directory should be removed when it
@@ -57,10 +57,10 @@ func (v ViewNames) groupFor(status, fault string) string {
 	switch status {
 	case "needs-you", "your-todo":
 		return v.Action
+	case "running":
+		return v.Doing
 	case "review":
 		return v.Done
-	case "running":
-		return v.Ongoing
 	case "later":
 		return v.Later
 	case "closed":
@@ -76,8 +76,8 @@ func (v ViewNames) groupFor(status, fault string) string {
 // AllViewDirs returns every work-view directory name across supported styles.
 func AllViewDirs() []string {
 	return []string{
-		"action", "done", "later", "ongoing",
-		"0-action", "1-done", "2-later", "3-ongoing",
+		"action", "doing", "done", "later",
+		"0-action", "1-doing", "2-done", "3-later",
 	}
 }
 
@@ -228,8 +228,16 @@ func syncWorkViews(p Paths, style string, tasks []Task) error {
 			}
 		}
 	}
-	// Clean stale symlinks from inactive view styles and remove empty directories.
-	for _, group := range inactive.all() {
+	// Clean stale symlinks from inactive view styles and retired names, removing empty dirs.
+	cleanupGroups := append([]string{"ongoing", "3-ongoing", "1-done", "2-later"}, inactive.all()...)
+	activeSet := map[string]bool{}
+	for _, g := range active.all() {
+		activeSet[g] = true
+	}
+	for _, group := range cleanupGroups {
+		if activeSet[group] {
+			continue
+		}
 		dir := filepath.Join(p.Root, group)
 		info, err := os.Lstat(dir)
 		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {

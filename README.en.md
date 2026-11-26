@@ -16,7 +16,7 @@ Read the design philosophy in [docs/why-files.md](docs/why-files.md).
 
 ## Core Principles
 
-1. **Dual-view workspace over a hidden store**: Canonical tasks, queues, and state stay tucked inside `.inbox/`. Top-level folders sort naturally (**A → D → L → O → P → S**, zero `0/1/2/3` prefixes): a focused **Work View** (`new.md`, `action/`, `done/`, `later/` auto-hidden when empty, `ongoing/`) above a project-grouped **Review View** (`projects/<project>/{INDEX.md, archive/, artifacts/, knowledge/}`).
+1. **Dual-view workspace over a hidden store**: Canonical tasks, queues, and state stay tucked inside `.inbox/`. Top-level folders sort naturally (**`action` → `doing` → `done` → `later` → `projects` → `settings`**, zero `0/1/2/3` prefixes): a focused **Work View** (`new.md`, `action/`, `doing/`, `done/`, `later/` auto-hidden when empty) above a project-grouped **Review View** (`projects/<project>/{INDEX.md, archive/, artifacts/, knowledge/}`).
 2. **Zero-friction capture, automatic project governance**: Write freely in `new.md` without picking a project; closed tasks automatically project into `projects/<project>/archive/YYYY-MM/` and `INDEX.md`, and editing `project:` in frontmatter re-files them with zero broken links.
 3. **Single static Go binary**: Zero external Go dependencies and zero Node.js runtime requirement for the watcher/CLI on macOS, Linux, and Windows.
 4. **Thin pluggable clients**: Optional visual clients in `clients/` (zero-patch VS Code extension `inbox-dev.inbox` with Work + Projects sidebars, global search, and virtual log URIs; Obsidian desktop plugin) talk to the watcher through [Client Protocol v1](docs/client-protocol.md).

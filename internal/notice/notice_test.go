@@ -125,7 +125,7 @@ func TestSendUsesTaskTitleAndNamedViewTarget(t *testing.T) {
 		t.Fatalf("notification did not open named view link: %q", joined)
 	}
 
-	// Verify numbered view style resolves 1-done/<title>.md.
+	// Verify numbered view style resolves 2-done/<title>.md.
 	if err := workspace.SyncViews(p, "numbered"); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestSendUsesTaskTitleAndNamedViewTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined = strings.Join(gotArgs, "\n") + "\n"
-	numberedView := filepath.Join(root, "1-done", "fix-orders-api.md")
+	numberedView := filepath.Join(root, "2-done", "fix-orders-api.md")
 	if !strings.Contains(joined, "-open\nvscode://file"+filepath.ToSlash(numberedView)+"\n") {
 		t.Fatalf("notification did not open numbered view link: %q", joined)
 	}

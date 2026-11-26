@@ -15,9 +15,9 @@ Inbox is a local-first, file-driven workspace for delegating work to AI coding a
 
 Most task tools fail because they force one hierarchy to serve two conflicting brain modes:
 
-- **Work View (top-level `new.md`, `action/`, `done/`, `later/`, `ongoing/`)**
+- **Work View (top-level `new.md`, `action/`, `doing/`, `done/`, `later/`)**
   - Answers: *"What needs my attention right now?"*
-  - Naturally ordered **A → D → L → O** with zero numeric prefixes (`0-`, `1-`, `2-`). Empty `later/` hides itself automatically.
+  - Naturally ordered **`action` → `doing` → `done` → `later`** with zero numeric prefixes (`0-`, `1-`, `2-`). Empty `later/` hides itself automatically.
   - **Zero-friction capture**: write freely in `new.md` and save — you do not have to pick a project or folder up front.
 - **Projects / Review View (`projects/`)**
   - Answers: *"What did we ship for this project? Where is that receipt or report from last month?"*

@@ -33,7 +33,7 @@ import type {
 
 const WORK_STATUSES: readonly TaskStatus[] = ['needs-you', 'your-todo', 'review', 'running', 'later'];
 const AUTO_EXPAND = new Set<TaskStatus>(['needs-you', 'your-todo', 'review', 'running']);
-const VIEW_DIRS = ['action', 'done', 'later', 'ongoing', '0-action', '1-done', '2-later', '3-ongoing'];
+const VIEW_DIRS = ['action', 'doing', 'done', 'later', '0-action', '1-doing', '2-done', '3-later'];
 const ACTIONS: ReadonlyArray<{ action: TaskAction; key: string }> = [
   { action: 'now', key: 'status.running' },
   { action: 'later', key: 'status.later' },

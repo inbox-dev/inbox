@@ -56,9 +56,9 @@ docs/
 ```text
 new.md                      # Drop a plain Markdown request and save (no project required)
 action/                     # [A] Work View: needs-you, your-todo, and faulted tasks (error-*)
+doing/                      # [D] Work View: running tasks (sorts before done/)
 done/                       # [D] Work View: finished tasks awaiting acceptance (review)
 later/                      # [L] Work View: deferred tasks (auto-hidden when empty)
-ongoing/                    # [O] Work View: running tasks
 projects/                   # [P] Review / Governance View (vertical project hubs)
   INDEX.md                  #     Cross-project overview + recent 30 archived tasks
   <project>/

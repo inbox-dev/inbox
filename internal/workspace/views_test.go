@@ -177,8 +177,8 @@ func TestPortableViewsConflictDoesNotBlockOtherTasks(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(p.Root, "action", "beta.md")); err != nil {
 		t.Fatalf("beta.md was blocked by alpha conflict: %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(p.Root, "ongoing", "beta.md")); !os.IsNotExist(err) {
-		t.Fatalf("stale ongoing/beta.md survived: %v", err)
+	if _, err := os.Lstat(filepath.Join(p.Root, "doing", "beta.md")); !os.IsNotExist(err) {
+		t.Fatalf("stale doing/beta.md survived: %v", err)
 	}
 }
 
@@ -204,16 +204,16 @@ func TestNumberedViewStyleAndCleanup(t *testing.T) {
 	if err := SyncViews(p, "numbered"); err != nil {
 		t.Fatal(err)
 	}
-	expected := filepath.Join(p.Root, "1-done", "fix-login.md")
+	expected := filepath.Join(p.Root, "2-done", "fix-login.md")
 	if got := ViewTarget(p, "numbered", "pending-abc", "review", meta); got != expected {
 		t.Fatalf("ViewTarget = %q, want %q", got, expected)
 	}
-	for _, oldDir := range []string{"action", "done", "later", "ongoing"} {
+	for _, oldDir := range []string{"action", "doing", "done", "later"} {
 		if _, err := os.Lstat(filepath.Join(p.Root, oldDir)); !os.IsNotExist(err) {
 			t.Fatalf("inactive empty view dir %s should be cleaned up, err=%v", oldDir, err)
 		}
 	}
-	for _, newDir := range []string{"0-action", "1-done", "3-ongoing"} {
+	for _, newDir := range []string{"0-action", "1-doing", "2-done"} {
 		if info, err := os.Stat(filepath.Join(p.Root, newDir)); err != nil || !info.IsDir() {
 			t.Fatalf("numbered view dir %s missing: %v", newDir, err)
 		}

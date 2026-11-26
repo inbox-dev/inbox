@@ -31,8 +31,8 @@ import type {
   VsUri,
 } from './vscode-types.ts';
 
-const WORK_STATUSES: readonly TaskStatus[] = ['needs-you', 'your-todo', 'review', 'running', 'later'];
-const AUTO_EXPAND = new Set<TaskStatus>(['needs-you', 'your-todo', 'review', 'running']);
+const WORK_STATUSES: readonly TaskStatus[] = ['needs-you', 'your-todo', 'running', 'review', 'later'];
+const AUTO_EXPAND = new Set<TaskStatus>(['needs-you', 'your-todo', 'running', 'review']);
 const VIEW_DIRS = ['action', 'doing', 'done', 'later', '0-action', '1-doing', '2-done', '3-later'];
 const ACTIONS: ReadonlyArray<{ action: TaskAction; key: string }> = [
   { action: 'now', key: 'status.running' },
@@ -312,6 +312,9 @@ export interface ActivateOptions {
 }
 
 function loadDefaultVsCode(): VsCodeApi {
+  if (typeof require === 'function') {
+    return require('vscode') as VsCodeApi;
+  }
   const req = createRequire(import.meta.url);
   return req('vscode') as VsCodeApi;
 }
@@ -456,9 +459,7 @@ export function activate(
   );
   register(
     vscode.commands.registerCommand('inbox.refresh', () => {
-      store.roots = configuredRoots();
-      refreshAll();
-      updatePasteContext();
+      reloadWorkspaces();
     }),
   );
   register(
@@ -622,15 +623,114 @@ export function activate(
     }),
   );
 
+  const workspaceListeners = new Map<string, VsDisposable>();
+  const attachWorkspace = (root: string): VsDisposable => {
+    const disposables: VsDisposable[] = [];
+    let sse: VsDisposable | null = null;
+    const connectSse = () => {
+      sse?.dispose();
+      sse = null;
+      const client = new InboxClient(root);
+      sse = client.subscribeEvents({
+        onEvent(ev) {
+          if (
+            ev?.type === 'task.created' ||
+            ev?.type === 'task.submitted' ||
+            ev?.type === 'task.status_changed' ||
+            ev?.type === 'receipt.published'
+          ) {
+            refreshAll();
+          }
+          if (ev?.type === 'progress.appended' && ev.task_id) {
+            progress.refresh(path.join(root, '.inbox', 'tasks', ev.task_id, '.run', 'progress.log'));
+          }
+        },
+        onError() {
+          /* Fall back quietly to file-system watchers when daemon is offline. */
+        },
+      });
+    };
+    connectSse();
+
+    const apiWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(root, '.inbox/state/api.json'),
+    );
+    const onApiReady = () => {
+      connectSse();
+      refreshAll();
+    };
+    disposables.push(apiWatcher.onDidCreate(onApiReady), apiWatcher.onDidChange(onApiReady), apiWatcher);
+
+    const tasksWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(root, '.inbox/tasks/*/{receipt.md,.run/session.json}'),
+    );
+    for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
+      disposables.push(tasksWatcher[event](refreshAll));
+    }
+    disposables.push(tasksWatcher);
+
+    const progressWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(root, '.inbox/tasks/*/.run/progress.log'),
+    );
+    for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
+      disposables.push(progressWatcher[event]((uri) => progress.refresh(uri.fsPath)));
+    }
+    disposables.push(progressWatcher);
+
+    const chatWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(root, '.inbox/tasks/*/.run/chat.md'),
+    );
+    for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
+      disposables.push(chatWatcher[event]((uri) => readOnlyView.refresh(uri.fsPath)));
+    }
+    disposables.push(chatWatcher);
+
+    return {
+      dispose() {
+        sse?.dispose();
+        sse = null;
+        for (const item of disposables) item.dispose();
+      },
+    };
+  };
+  const syncWorkspaceListeners = () => {
+    const activeRoots = new Set(store.workspaces.map((ws) => ws.root));
+    for (const [root, listener] of workspaceListeners) {
+      if (!activeRoots.has(root)) {
+        listener.dispose();
+        workspaceListeners.delete(root);
+      }
+    }
+    for (const root of activeRoots) {
+      if (!workspaceListeners.has(root)) {
+        workspaceListeners.set(root, attachWorkspace(root));
+      }
+    }
+  };
+  register({
+    dispose() {
+      for (const listener of workspaceListeners.values()) listener.dispose();
+      workspaceListeners.clear();
+    },
+  });
+
+  const reloadWorkspaces = () => {
+    store.roots = configuredRoots();
+    refreshAll();
+    syncWorkspaceListeners();
+    updatePasteContext();
+  };
+
   if (typeof vscode.workspace.onDidChangeConfiguration === 'function') {
     register(
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (!event?.affectsConfiguration?.('inbox')) return;
-        store.roots = configuredRoots();
-        refreshAll();
-        updatePasteContext();
+        reloadWorkspaces();
       }),
     );
+  }
+  if (typeof vscode.workspace.onDidChangeWorkspaceFolders === 'function') {
+    register(vscode.workspace.onDidChangeWorkspaceFolders(reloadWorkspaces));
   }
   if (typeof vscode.window.tabGroups?.onDidChangeTabs === 'function') {
     register(vscode.window.tabGroups.onDidChangeTabs(updatePasteContext));
@@ -643,49 +743,6 @@ export function activate(
   }
   register(createSplitLayout(vscode, store));
   updatePasteContext();
-
-  for (const workspace of store.workspaces) {
-    const client = new InboxClient(workspace.root);
-    const sse = client.subscribeEvents({
-      onEvent(ev) {
-        if (
-          ev?.type === 'task.created' ||
-          ev?.type === 'task.submitted' ||
-          ev?.type === 'task.status_changed' ||
-          ev?.type === 'receipt.published'
-        ) {
-          refreshAll();
-        }
-        if (ev?.type === 'progress.appended' && ev.task_id) {
-          progress.refresh(path.join(workspace.root, '.inbox', 'tasks', ev.task_id, '.run', 'progress.log'));
-        }
-      },
-      onError() {
-        /* Fall back quietly to file-system watchers when daemon is offline. */
-      },
-    });
-    if (sse) register(sse);
-    const tasksWatcher = vscode.workspace.createFileSystemWatcher(
-      new vscode.RelativePattern(workspace.root, '.inbox/tasks/*/{receipt.md,.run/session.json}'),
-    );
-    for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
-      register(tasksWatcher[event](refreshAll));
-    }
-    register(tasksWatcher);
-    const progressWatcher = vscode.workspace.createFileSystemWatcher(
-      new vscode.RelativePattern(workspace.root, '.inbox/tasks/*/.run/progress.log'),
-    );
-    for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
-      register(progressWatcher[event]((uri) => progress.refresh(uri.fsPath)));
-    }
-    register(progressWatcher);
-    const chatWatcher = vscode.workspace.createFileSystemWatcher(
-      new vscode.RelativePattern(workspace.root, '.inbox/tasks/*/.run/chat.md'),
-    );
-    for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
-      register(chatWatcher[event]((uri) => readOnlyView.refresh(uri.fsPath)));
-    }
-    register(chatWatcher);
-  }
+  syncWorkspaceListeners();
   return { store, tree, projectsTree, progress, readOnlyView };
 }

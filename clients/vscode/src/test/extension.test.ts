@@ -360,6 +360,9 @@ test('symlinked view saves queue replies, session.json refreshes titles, and vsc
   );
   expect(taskWatcher).toBeTruthy();
 
+  const apiWatcher = state.watchers.find((w) => w.pattern.pattern === '.inbox/state/api.json');
+  expect(apiWatcher).toBeTruthy();
+
   const provider = state.linkProviders[0]!.provider;
   const linkDoc = makeTextDocument(vscode, fx.receiptA, `[note](vscode://file${fx.notesA}#L2)\n`);
   const links = provider.provideDocumentLinks(linkDoc);

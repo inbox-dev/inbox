@@ -191,6 +191,7 @@ export interface VsCodeApi {
     onDidChangeConfiguration?: (
       listener: (event: { affectsConfiguration?: (section: string) => boolean }) => unknown,
     ) => VsDisposable;
+    onDidChangeWorkspaceFolders?: (listener: () => unknown) => VsDisposable;
     createFileSystemWatcher(pattern: unknown): VsFileSystemWatcher;
     openTextDocument(uri: VsUri): Promise<VsTextDocument>;
     applyEdit(edit: VsWorkspaceEdit): Promise<boolean>;

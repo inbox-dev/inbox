@@ -29,4 +29,4 @@ status: review
 
 ## 你的答复
 
-答复标题下留空。不凑空标题或强制行数。保留整条当前状态和仍有效的成果链接。详细证据放 TASK/scratch/，长期成果放 WORKSPACE/projects/<project>/artifacts/。工作区内文件使用相对本回执的路径链接，工作区外文件使用 file:/// URI；编码空格和括号。本轮用户请求优先于此约定。
+答复标题下留空。不凑空标题或强制行数。保留整条当前状态和仍有效的成果链接。详细证据放 TASK/scratch/，长期成果放 WORKSPACE/projects/<project>/artifacts/。工作区内文件使用以 `/` 开头的工作区根相对路径链接（如 `/projects/<project>/artifacts/...` 或 `/.inbox/tasks/<id>/scratch/...`），工作区外文件使用 file:/// URI；编码空格和括号。本轮用户请求优先于此约定。

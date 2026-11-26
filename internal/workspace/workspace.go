@@ -257,10 +257,10 @@ func FileLink(path string, baseDir ...string) string {
 
 // ReceiptFileLink formats a Markdown link for a task-internal file shown in a
 // receipt. When receiptDir lives under <workspace>/.inbox/tasks/<id>, it emits a
-// standard file:/// URI so links resolve unambiguously whether the receipt is
-// opened via a top-level work view symlink (action/, doing/, done/, later/), a
-// project archive symlink, a canonical .inbox/tasks/<id>/receipt.md path, or a
-// multi-root VS Code workspace where Inbox is not the first folder.
+// workspace-root-relative path (/.inbox/tasks/<id>/...) so links resolve
+// identically in VS Code's visual Markdown editor, plain-text Markdown, and
+// Obsidian whether opened via work views (action/, doing/, done/, later/),
+// project archives, or canonical .inbox/tasks/<id>/receipt.md.
 func ReceiptFileLink(path, receiptDir string) string {
 	absPath, err := filepath.Abs(path)
 	if err == nil {
@@ -271,7 +271,13 @@ func ReceiptFileLink(path, receiptDir string) string {
 		receiptDir = absDir
 	}
 	if filepath.Base(filepath.Dir(receiptDir)) == "tasks" && filepath.Base(filepath.Dir(filepath.Dir(receiptDir))) == ".inbox" {
-		return FileLink(path)
+		root := filepath.Dir(filepath.Dir(filepath.Dir(receiptDir)))
+		if rel, err := filepath.Rel(root, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			target := "/" + (&url.URL{Path: filepath.ToSlash(rel)}).String()
+			target = strings.ReplaceAll(strings.ReplaceAll(target, "(", "%28"), ")", "%29")
+			label := strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ").Replace(filepath.Base(path))
+			return "[" + label + "](" + target + ")"
+		}
 	}
 	return FileLink(path, receiptDir)
 }

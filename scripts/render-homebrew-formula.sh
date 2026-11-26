@@ -5,7 +5,10 @@ usage() {
   cat <<'HELP'
 Usage: sh scripts/render-homebrew-formula.sh --tag TAG --checksums FILE [--output FILE] [--repo OWNER/REPO] [--base-url URL]
 
-Render a Homebrew Formula/inbox.rb from a release tag and scripts/build.sh checksums.txt.
+Render a Homebrew Formula/inbox.rb from a release tag and checksums.txt.
+When bottle tarballs (`inbox-<version>.<tag>.bottle.tar.gz`) are listed in
+checksums.txt, a `bottle do` block is emitted so macOS installs pour bottles
+directly without requiring Xcode Command Line Tools.
 HELP
 }
 
@@ -60,10 +63,27 @@ lookup_sha() {
   ' "$checksums" || fail "missing or invalid SHA-256 entry for $asset in $checksums"
 }
 
+lookup_optional_sha() {
+  asset=$1
+  LC_ALL=C awk -v asset="$asset" '
+    NF == 2 && ($2 == asset || $2 == "*" asset) {
+      if (length($1) != 64 || $1 ~ /[^0-9a-fA-F]/) exit 1
+      digest = tolower($1)
+      count++
+    }
+    END { if (count == 1) print digest }
+  ' "$checksums"
+}
+
 sha_darwin_arm64=$(lookup_sha 'inbox-darwin-arm64')
 sha_darwin_amd64=$(lookup_sha 'inbox-darwin-amd64')
 sha_linux_arm64=$(lookup_sha 'inbox-linux-arm64')
 sha_linux_amd64=$(lookup_sha 'inbox-linux-amd64')
+
+bottle_arm64_monterey=$(lookup_optional_sha "inbox-${version}.arm64_monterey.bottle.tar.gz")
+bottle_monterey=$(lookup_optional_sha "inbox-${version}.monterey.bottle.tar.gz")
+bottle_arm64_linux=$(lookup_optional_sha "inbox-${version}.arm64_linux.bottle.tar.gz")
+bottle_x86_64_linux=$(lookup_optional_sha "inbox-${version}.x86_64_linux.bottle.tar.gz")
 
 render() {
   # Quoted heredoc prevents any shell/backtick expansion inside Ruby text.
@@ -75,8 +95,25 @@ render() {
     -v sha_darwin_arm64="$sha_darwin_arm64" \
     -v sha_darwin_amd64="$sha_darwin_amd64" \
     -v sha_linux_arm64="$sha_linux_arm64" \
-    -v sha_linux_amd64="$sha_linux_amd64" '
+    -v sha_linux_amd64="$sha_linux_amd64" \
+    -v b_arm64_monterey="$bottle_arm64_monterey" \
+    -v b_monterey="$bottle_monterey" \
+    -v b_arm64_linux="$bottle_arm64_linux" \
+    -v b_x86_64_linux="$bottle_x86_64_linux" '
     {
+      if ($0 == "__BOTTLE_BLOCK__") {
+        if (b_arm64_monterey != "" && b_monterey != "" && b_arm64_linux != "" && b_x86_64_linux != "") {
+          print ""
+          print "  bottle do"
+          print "    root_url \"" base_url "\""
+          print "    sha256 cellar: :any_skip_relocation, arm64_monterey: \"" b_arm64_monterey "\""
+          print "    sha256 cellar: :any_skip_relocation, monterey:       \"" b_monterey "\""
+          print "    sha256 cellar: :any_skip_relocation, arm64_linux:    \"" b_arm64_linux "\""
+          print "    sha256 cellar: :any_skip_relocation, x86_64_linux:   \"" b_x86_64_linux "\""
+          print "  end"
+        }
+        next
+      }
       gsub(/__TAG__/, tag)
       gsub(/__REPO__/, repo)
       gsub(/__VERSION__/, version)
@@ -97,6 +134,7 @@ class Inbox < Formula
   homepage "https://github.com/__REPO__"
   version "__VERSION__"
   license "MIT"
+__BOTTLE_BLOCK__
 
   on_macos do
     on_arm do

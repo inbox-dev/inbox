@@ -18,9 +18,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
@@ -65,6 +65,12 @@ jobs:
         run: |
           sh scripts/build.sh dist
 
+      - name: Package Homebrew bottles
+        run: |
+          sh scripts/package-homebrew-bottles.sh \
+            --version "${{ steps.meta.outputs.version }}" \
+            --dist dist
+
       - name: Check and package VS Code and Obsidian clients
         working-directory: clients
         run: |
@@ -92,7 +98,7 @@ jobs:
           ruby -c dist/inbox.rb
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: inbox-${{ steps.meta.outputs.tag }}
           path: dist/*
@@ -102,34 +108,27 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
           IS_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
+          set -- \
+            dist/inbox-darwin-amd64 \
+            dist/inbox-darwin-arm64 \
+            dist/inbox-linux-amd64 \
+            dist/inbox-linux-arm64 \
+            dist/inbox-windows-amd64.exe \
+            dist/inbox-windows-arm64.exe \
+            "dist/inbox-${VERSION}.arm64_monterey.bottle.tar.gz" \
+            "dist/inbox-${VERSION}.monterey.bottle.tar.gz" \
+            "dist/inbox-${VERSION}.arm64_linux.bottle.tar.gz" \
+            "dist/inbox-${VERSION}.x86_64_linux.bottle.tar.gz" \
+            dist/inbox-vscode.vsix \
+            dist/inbox-obsidian.zip \
+            dist/checksums.txt
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" \
-              dist/inbox-darwin-amd64 \
-              dist/inbox-darwin-arm64 \
-              dist/inbox-linux-amd64 \
-              dist/inbox-linux-arm64 \
-              dist/inbox-windows-amd64.exe \
-              dist/inbox-windows-arm64.exe \
-              dist/inbox-vscode.vsix \
-              dist/inbox-obsidian.zip \
-              dist/checksums.txt \
-              --clobber
+            gh release upload "$TAG" "$@" --clobber
           else
-            set -- \
-              dist/inbox-darwin-amd64 \
-              dist/inbox-darwin-arm64 \
-              dist/inbox-linux-amd64 \
-              dist/inbox-linux-arm64 \
-              dist/inbox-windows-amd64.exe \
-              dist/inbox-windows-arm64.exe \
-              dist/inbox-vscode.vsix \
-              dist/inbox-obsidian.zip \
-              dist/checksums.txt \
-              --title "$TAG" \
-              --generate-notes \
-              --verify-tag
+            set -- "$@" --title "$TAG" --generate-notes --verify-tag
             if [ "$IS_PRERELEASE" = "true" ]; then
               set -- "$@" --prerelease
             fi

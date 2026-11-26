@@ -263,10 +263,9 @@ func localized(p workspace.Paths, en, zh string) string {
 	return zh
 }
 func help(out io.Writer, lang string) {
+	printBanner(out, lang)
 	if lang == "en" {
-		fmt.Fprint(out, `Inbox — delegate in files and continue where you left off.
-
-inbox [--workspace PATH] COMMAND
+		fmt.Fprint(out, `inbox [--workspace PATH] COMMAND
   init [--yes] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
   doctor                         Check dependencies and workspace
@@ -286,9 +285,7 @@ Install and sign in to your agent CLI separately.
 `)
 		return
 	}
-	fmt.Fprint(out, `Inbox — 用文件委托任务，在同一处继续。
-
-inbox [--workspace PATH] COMMAND
+	fmt.Fprint(out, `inbox [--workspace PATH] COMMAND
   init [--yes] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
   doctor                         检查执行器和工作区
@@ -356,6 +353,7 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 		return zh
 	}
 	if !*yes {
+		printBanner(out, *lang)
 		if *lang, err = ask(scanner, out, "Choose your language (zh/en)", *lang); err != nil {
 			return err
 		}

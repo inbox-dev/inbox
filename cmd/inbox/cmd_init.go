@@ -25,6 +25,18 @@ const vscodeWorkspaceSettings = `{
   },
   "explorer.sortOrder": "filesFirst",
   "markdown.links.openLocation": "beside",
+  "markdown.copyFiles.destination": {
+    "**/new.md": "${documentDirName}/attach/${unixTime}-${fileName}",
+    "**/action/*.md": "${documentDirName}/../attach/${unixTime}-${fileName}",
+    "**/doing/*.md": "${documentDirName}/../attach/${unixTime}-${fileName}",
+    "**/done/*.md": "${documentDirName}/../attach/${unixTime}-${fileName}",
+    "**/later/*.md": "${documentDirName}/../attach/${unixTime}-${fileName}",
+    "**/0-action/*.md": "${documentDirName}/../attach/${unixTime}-${fileName}",
+    "**/1-doing/*.md": "${documentDirName}/../attach/${unixTime}-${fileName}",
+    "**/2-done/*.md": "${documentDirName}/../attach/${unixTime}-${fileName}",
+    "**/3-later/*.md": "${documentDirName}/../attach/${unixTime}-${fileName}",
+    "**/.inbox/tasks/*/receipt.md": "${documentDirName}/../../../attach/${unixTime}-${fileName}"
+  },
   "files.exclude": {
     "**/.inbox": true,
     "**/.agents": true,

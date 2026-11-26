@@ -33,6 +33,13 @@ test('package manifest defines inbox-dev.inbox extension and complete bilingual 
   expect(pkg.name).toBe('inbox');
   expect(pkg.publisher).toBe('inbox-dev');
   expect(pkg.engines.vscode).toBe('^1.90.0');
+  expect(pkg.contributes.configurationDefaults?.['markdown.copyFiles.destination']?.['**/inbox/new.md']).toBe(
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: VS Code configuration variable syntax
+    '${documentDirName}/attach/${unixTime}-${fileName}',
+  );
+  const svg = fs.readFileSync(path.join(vscodeDir, 'icons', 'inbox.svg'), 'utf8');
+  expect(svg).toContain('width="24"');
+  expect(svg).toContain('height="24"');
   expect(pkg.contributes.commands.every((cmd: { command: string }) => cmd.command.startsWith('inbox.'))).toBe(
     true,
   );
@@ -179,7 +186,7 @@ test('DocumentPasteEditProvider handles images, text/uri-list files, long text, 
   expect(outsideEdits).toBeUndefined();
 });
 
-test('sidebar task tree renders localized status groups, task commands, and refreshes', async () => {
+test('sidebar task tree mirrors workspace work-view buckets (action/doing/done/later) and refreshes', async () => {
   const fx = createWorkspaceFixture(registerCleanup);
   const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'zh-cn' });
   activate({ subscriptions: [] }, vscode, { home: fx.home });
@@ -187,15 +194,15 @@ test('sidebar task tree renders localized status groups, task commands, and refr
   const tree = state.treeProviders.get('inbox.tasks');
   expect(tree).toBeTruthy();
   const groups = tree.getChildren();
-  expect(groups).toHaveLength(5);
-  const needsYou = groups.find((item: any) => item.status === 'needs-you');
-  expect(needsYou.label).toBe('待处理');
-  expect(needsYou.description).toBe('1');
-  expect(needsYou.collapsibleState).toBe(vscode.TreeItemCollapsibleState.Expanded);
-  const later = groups.find((item: any) => item.status === 'later');
+  expect(groups.map((item: any) => item.label)).toEqual(['action', 'doing', 'done', 'later']);
+  const action = groups.find((item: any) => item.bucket === 'action');
+  expect(action.label).toBe('action');
+  expect(action.description).toBe('1');
+  expect(action.collapsibleState).toBe(vscode.TreeItemCollapsibleState.Expanded);
+  const later = groups.find((item: any) => item.bucket === 'later');
   expect(later.collapsibleState).toBe(vscode.TreeItemCollapsibleState.Collapsed);
 
-  const tasks = tree.getChildren(needsYou);
+  const tasks = tree.getChildren(action);
   expect(tasks).toHaveLength(1);
   expect(tasks[0].label).toBe('Alpha Task');
   expect(tasks[0].contextValue).toBe('inbox-task-needs-you');
@@ -239,12 +246,15 @@ test('sidebar task tree renders localized status groups, task commands, and refr
   expect(projectNodes).toHaveLength(1);
   expect(projectNodes[0].label).toBe('inbox');
   const sections = projectsTree.getChildren(projectNodes[0]);
-  expect(sections.some((s: any) => s.sectionKind === 'active')).toBe(true);
-  expect(sections.some((s: any) => s.sectionKind === 'archived')).toBe(true);
+  const activeSection = sections.find((s: any) => s.sectionKind === 'active');
+  expect(activeSection?.label).toBe('active');
+  expect(sections.find((s: any) => s.sectionKind === 'archived')?.label).toBe('archive');
+  const activeProjectTasks = projectsTree.getChildren(activeSection);
+  expect(activeProjectTasks.map((t: any) => t.description).sort()).toEqual(['action', 'doing']);
 
-  const running = groups.find((item: any) => item.status === 'running');
-  expect(running.description).toBe('1');
-  expect(tree.getChildren(running)[0].contextValue).toBe('inbox-task-running');
+  const doing = groups.find((item: any) => item.bucket === 'doing');
+  expect(doing.description).toBe('1');
+  expect(tree.getChildren(doing)[0].contextValue).toBe('inbox-task-running');
 
   let changed = 0;
   tree.onDidChangeTreeData(() => {

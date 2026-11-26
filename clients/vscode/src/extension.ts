@@ -4,7 +4,6 @@ import path from 'node:path';
 import {
   InboxClient,
   inside,
-  localize,
   localizeError,
   type ProjectGroup,
   performAction,
@@ -14,7 +13,6 @@ import {
   splitAnswer,
   type TaskAction,
   type TaskRecord,
-  type TaskStatus,
   TaskStore,
 } from '../../sdk/src/index.ts';
 import type { ClipboardSnapshot } from './clipboard.ts';
@@ -31,16 +29,36 @@ import type {
   VsUri,
 } from './vscode-types.ts';
 
-const WORK_STATUSES: readonly TaskStatus[] = ['needs-you', 'your-todo', 'running', 'review', 'later'];
-const AUTO_EXPAND = new Set<TaskStatus>(['needs-you', 'your-todo', 'running', 'review']);
+export type WorkBucket = 'action' | 'doing' | 'done' | 'later';
+
+const WORK_BUCKETS: readonly WorkBucket[] = ['action', 'doing', 'done', 'later'];
+const AUTO_EXPAND_BUCKETS = new Set<WorkBucket>(['action', 'doing', 'done']);
 const VIEW_DIRS = ['action', 'doing', 'done', 'later', '0-action', '1-doing', '2-done', '3-later'];
-const ACTIONS: ReadonlyArray<{ action: TaskAction; key: string }> = [
-  { action: 'now', key: 'status.running' },
-  { action: 'later', key: 'status.later' },
-  { action: 'close', key: 'status.closed' },
-  { action: 'restore', key: 'status.needs-you' },
-  { action: 'stop', key: 'stop' },
+const ACTIONS: ReadonlyArray<{ action: TaskAction; label: string }> = [
+  { action: 'now', label: 'doing' },
+  { action: 'later', label: 'later' },
+  { action: 'close', label: 'archive' },
+  { action: 'restore', label: 'action' },
+  { action: 'stop', label: 'stop' },
 ];
+
+export function workBucketFor(task: Pick<TaskRecord, 'status' | 'fault'>): WorkBucket | undefined {
+  switch (task.status) {
+    case 'needs-you':
+    case 'your-todo':
+      return 'action';
+    case 'running':
+      return 'doing';
+    case 'review':
+      return 'done';
+    case 'later':
+      return 'later';
+    case 'closed':
+      return undefined;
+    default:
+      return task.fault ? 'action' : undefined;
+  }
+}
 
 function findArchiveViewPath(task: TaskRecord): string | undefined {
   const archiveRoot = path.join(task.workspace.root, 'projects', task.project, 'archive');
@@ -123,23 +141,23 @@ export function createTaskTree(vscode: VsCodeApi, store: TaskStore, language: ()
     },
     getChildren(parent?: VsTreeItem): VsTreeItem[] {
       if (!parent) {
-        return WORK_STATUSES.map((status) => {
-          const count = store.tasks.filter((task) => task.status === status).length;
+        return WORK_BUCKETS.map((bucket) => {
+          const count = store.tasks.filter((task) => workBucketFor(task) === bucket).length;
           const collapsible =
-            AUTO_EXPAND.has(status) && count > 0
+            AUTO_EXPAND_BUCKETS.has(bucket) && count > 0
               ? vscode.TreeItemCollapsibleState.Expanded
               : vscode.TreeItemCollapsibleState.Collapsed;
-          const item = new vscode.TreeItem(localize(language(), `status.${status}`), collapsible);
-          item.status = status;
+          const item = new vscode.TreeItem(bucket, collapsible);
+          item.bucket = bucket;
           item.description = String(count);
           return item;
         });
       }
       return store.tasks
-        .filter((task) => task.status === parent.status)
+        .filter((task) => workBucketFor(task) === parent.bucket)
         .map((task) => {
           const item = new vscode.TreeItem(task.title || task.id, vscode.TreeItemCollapsibleState.None);
-          item.description = task.project;
+          item.description = task.fault ? `${task.project} · error` : task.project;
           item.tooltip = `${task.project} · ${task.receipt}`;
           item.resourceUri = vscode.Uri.file(task.receipt);
           item.contextValue = `inbox-task-${task.status}`;
@@ -165,7 +183,7 @@ export function createProjectsTree(vscode: VsCodeApi, store: TaskStore, language
   const taskItem = (task: TaskRecord): VsTreeItem => {
     const item = new vscode.TreeItem(task.title || task.id, vscode.TreeItemCollapsibleState.None);
     item.description =
-      task.status === 'closed' ? formatDate(task.updated) : localize(language(), `status.${task.status}`);
+      task.status === 'closed' ? formatDate(task.updated) : (workBucketFor(task) ?? task.status);
     item.tooltip = task.receipt;
     item.resourceUri = vscode.Uri.file(task.receipt);
     item.contextValue = `inbox-task-${task.status}`;
@@ -498,7 +516,7 @@ export function activate(
         }
         const items = store.tasks.map((task) => ({
           label: task.title || task.id,
-          description: `${task.project} · ${localize(language(), `status.${task.status}`)} · ${formatDate(task.updated)}`,
+          description: `${task.project} · ${workBucketFor(task) ?? 'archive'} · ${formatDate(task.updated)}`,
           detail: task.id,
           task,
         }));
@@ -584,7 +602,7 @@ export function activate(
         if (!action) {
           const choice = await vscode.window.showQuickPick(
             ACTIONS.map((entry) => ({
-              label: entry.key === 'stop' ? label(language(), 'stop') : localize(language(), entry.key),
+              label: entry.action === 'stop' ? label(language(), 'stop') : entry.label,
               action: entry.action,
             })),
           );

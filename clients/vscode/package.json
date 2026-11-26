@@ -3,7 +3,7 @@
   "publisher": "inbox-dev",
   "displayName": "Inbox",
   "description": "Local Inbox tasks, receipts, attachments, and progress in VS Code.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icon": "icons/icon.png",
   "license": "MIT",
   "repository": "https://github.com/inbox-dev/inbox",
@@ -183,6 +183,13 @@
           "group": "navigation"
         }
       ]
+    },
+    "configurationDefaults": {
+      "markdown.copyFiles.destination": {
+        "**/inbox/new.md": "${documentDirName}/attach/${unixTime}-${fileName}",
+        "**/inbox/{action,doing,done,later,0-action,1-doing,2-done,3-later}/*.md": "${documentDirName}/../attach/${unixTime}-${fileName}",
+        "**/inbox/.inbox/tasks/*/receipt.md": "${documentDirName}/../../../attach/${unixTime}-${fileName}"
+      }
     }
   }
 }

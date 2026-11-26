@@ -63,6 +63,7 @@ export interface VsTabChangeEvent {
 export interface VsTreeItem {
   label: string;
   collapsibleState?: number;
+  bucket?: 'action' | 'doing' | 'done' | 'later';
   status?: string;
   description?: string;
   tooltip?: string;

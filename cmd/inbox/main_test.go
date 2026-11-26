@@ -229,6 +229,15 @@ func TestInitDisablesMarkdownFormatOnSave(t *testing.T) {
 	if got["markdown.links.openLocation"] != "beside" {
 		t.Fatalf("expected markdown.links.openLocation=beside, got %#v", got["markdown.links.openLocation"])
 	}
+	copyDest, ok := got["markdown.copyFiles.destination"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing markdown.copyFiles.destination in .vscode/settings.json: %s", raw)
+	}
+	if copyDest["**/new.md"] != "${documentDirName}/attach/${unixTime}-${fileName}" ||
+		copyDest["**/action/*.md"] != "${documentDirName}/../attach/${unixTime}-${fileName}" ||
+		copyDest["**/.inbox/tasks/*/receipt.md"] != "${documentDirName}/../../../attach/${unixTime}-${fileName}" {
+		t.Fatalf("unexpected markdown.copyFiles.destination: %#v", copyDest)
+	}
 }
 
 func TestInitAutoDetectsCLIAndInteractiveDefaults(t *testing.T) {

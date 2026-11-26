@@ -1,171 +1,144 @@
-<div align="center">
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/inbox-logo-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/inbox-logo.svg">
-  <img src="assets/inbox-logo.svg" alt="Inbox" width="88">
-</picture>
-
-# Inbox
-
-**[Maildir](https://cr.yp.to/proto/maildir.html) for AI Agents — a lightweight, file-driven background watcher for local AI harnesses.**
-
-Write a Markdown request, let a single static Go watcher drive your local harness asynchronously and hand back an atomic receipt, then continue or archive in the same file.
-
-[![CI](https://img.shields.io/github/actions/workflow/status/inbox-dev/inbox/check.yml?branch=main&style=flat-square&label=CI)](https://github.com/inbox-dev/inbox/actions/workflows/check.yml)
-[![Release](https://img.shields.io/github/v/release/inbox-dev/inbox?style=flat-square&label=release&color=2563EB)](https://github.com/inbox-dev/inbox/releases)
-[![Go 1.26 · Zero Deps](https://img.shields.io/badge/Go-1.26%20%C2%B7%200%20deps-2563EB?style=flat-square)](go.mod)
-[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-111827?style=flat-square)](#30-second-quick-start)
-[![License: MIT](https://img.shields.io/badge/license-MIT-111827?style=flat-square)](LICENSE)
-
-[中文](README.zh.md) · [Quick Start](#30-second-quick-start) · [Workspace](#dual-view-workspace) · [Design Notes](docs/design/README.md)
-
-</div>
-
-<!-- 15-second demo GIF slot: record to assets/demo.gif and uncomment below
 <p align="center">
-  <img src="assets/demo.gif" alt="Inbox 15-second demo: init, submit, receipt, reply, archive" width="760">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/inbox-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/inbox-logo.svg">
+    <img src="assets/inbox-logo.svg" alt="Inbox" width="84">
+  </picture>
+</p>
+
+<h1 align="center">Inbox</h1>
+
+<p align="center">
+  <a href="https://cr.yp.to/proto/maildir.html">Maildir</a> for local AI coding agents.
+</p>
+
+<p align="center">
+  <a href="https://github.com/inbox-dev/inbox/actions/workflows/check.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/inbox-dev/inbox/check.yml?branch=main&style=flat-square&label=CI"></a>
+  <a href="https://github.com/inbox-dev/inbox/releases"><img alt="Release" src="https://img.shields.io/github/v/release/inbox-dev/inbox?style=flat-square&label=release&color=2563EB"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-111827?style=flat-square"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <a href="README.zh.md">简体中文</a>
+</p>
+
+<!-- Demo slot: place recording at assets/demo.gif and uncomment
+<p align="center">
+  <img src="assets/demo.gif" alt="Inbox demo" width="760">
 </p>
 -->
 
----
+Write a task in a Markdown file and save. Inbox runs your local AI CLI (`codex`, `agy`, `grok`, or `pi`) in the background, writes the result back to the same file, and archives it by project when you're done.
 
-## 30-Second Quick Start
+Single Go binary, no external dependencies, works with any text editor or plain CLI.
 
-> Prerequisite: install and sign in to at least one supported harness (`codex`, `agy`, `grok`, or `pi`).
-
-### macOS / Linux (Homebrew)
+## Installation
 
 ```sh
+# macOS / Linux (Homebrew)
 brew install inbox-dev/tap/inbox
-inbox init
-inbox run
-```
 
-### macOS / Linux (`install.sh`)
-
-```sh
+# macOS / Linux (install script)
 curl -fsSL https://raw.githubusercontent.com/inbox-dev/inbox/main/install.sh | sh
-inbox init
-inbox run
-```
 
-### Windows (PowerShell)
-
-```powershell
+# Windows (PowerShell)
 irm https://raw.githubusercontent.com/inbox-dev/inbox/main/install.ps1 | iex
-inbox init
-inbox run
 ```
 
 <details>
-<summary>Build from source / use a custom workspace path</summary>
-
-Requires Go 1.26+ (zero external Go dependencies):
+<summary>Build from source (Go 1.26+)</summary>
 
 ```sh
 git clone https://github.com/inbox-dev/inbox.git && cd inbox
 sh install.sh --from-source
 ```
 
-The default workspace is `~/inbox`. Override it anytime via `INBOX_HOME=/path/to/ws` or `inbox --workspace /path/to/ws <cmd>`.
-
 </details>
 
----
+> Prerequisite: install and sign in to at least one supported CLI (`codex`, `agy`, `grok`, or `pi`).
 
-## Pure CLI Loop in 10 Seconds
+## Quick Start
 
-`inbox init` auto-detects installed harnesses and creates your workspace in seconds — zero editor plugins required:
+Initialize a workspace (default `~/inbox`, override with `INBOX_HOME`) and start the watcher:
 
 ```sh
-$ inbox doctor                                        # 1. Verify harness & workspace health
-$ TASK=$(inbox submit "Summarize this repository")    # 2. Submit a task (or save ~/inbox/new.md)
-$ inbox run --once                                    # 3. Process one cycle (use `inbox run` to watch)
-$ inbox list                                          # 4. List active tasks
-$ inbox show "$TASK"                                  # 5. Read the receipt right in your terminal
-$ inbox reply "$TASK" "Turn that into 3 bullets"      # 6. Resume the same session (or save under ## Your reply)
-$ inbox close "$TASK" && inbox run --once             # 7. Close & auto-archive under projects/
-$ inbox projects && inbox search "repository"         # 8. Browse project hubs or search full history
+inbox init
+inbox run
 ```
 
----
+Then submit tasks either by editing files or from the terminal:
 
-## Dual-View Workspace
+**With any editor** — write a request in `~/inbox/new.md` and save. Finished tasks appear in `~/inbox/done/`. To follow up, write under `## Your reply` and save (even while a round is still running, to interrupt and continue). Write `close` to archive.
 
-Canonical task directories and daemon state stay tucked inside `.inbox/`. Top-level folders sort naturally (**`action` → `doing` → `done` → `later`** above **`projects`** and **`settings`**) with zero `0-/1-/2-` numeric prefixes:
+**With the CLI** — in another terminal (or pass `--once` to `inbox run` instead of keeping it running):
+
+```sh
+inbox doctor
+TASK=$(inbox submit "Summarize this repository")
+inbox list
+inbox show "$TASK"
+inbox reply "$TASK" "Turn that into 3 bullets"
+inbox close "$TASK"
+inbox projects && inbox search "repository"
+```
+
+## Workspace
 
 ```text
 ~/inbox/
-├── new.md                      # Drop a Markdown request and save (no project required)
-├── action/                     # [Work View] Needs decision, user action, or fault recovery
-├── doing/                      # [Work View] Currently running in background
-├── done/                       # [Work View] Completed and ready for review
-├── later/                      # [Work View] Deferred items (auto-hidden when empty)
-├── projects/                   # [Review View] Project-grouped history, artifacts & knowledge
-│   ├── INDEX.md                #   Cross-project overview + 30 most recent archives
-│   └── <project>/
-│       ├── INDEX.md            #   Active tasks, asset links, and archive timeline
-│       ├── archive/YYYY-MM/    #   Monthly archive links to closed receipts
-│       ├── artifacts/          #   Durable project deliverables
-│       └── knowledge/          #   Consolidated knowledge via built-in Dreaming plugin (optional)
-├── settings/                   # config.json, contract.md, schedules/, skills/
-└── .inbox/                     # Hidden store (queue/, tasks/<id>/, state/api.json)
+├── new.md              # Drop a Markdown request and save
+├── action/             # Waiting on your input or failed
+├── doing/              # Running in the background
+├── done/               # Finished, ready for review
+├── later/              # Deferred (hidden when empty)
+├── projects/           # Archived tasks, artifacts, and knowledge by project
+├── settings/           # config.json, contract.md, schedules
+└── .inbox/             # Internal task store and daemon state
 ```
 
-> **Windows note**: Windows runs in no-symlink mode by default (no Admin or Developer Mode required). Browse tasks via `inbox list`, `inbox show`, `projects/INDEX.md`, or the optional editor clients.
-
----
+On Windows, Inbox skips symlinks by default so no Admin or Developer Mode is needed — browse tasks with `inbox list`, `inbox show`, `projects/INDEX.md`, or an editor client.
 
 ## Supported Harnesses
 
 | Harness | CLI | Status | Notes |
 |---|---|---|---|
 | **Codex** | `codex` | Ready | Session resume, streaming progress, quota snapshots, sandbox control |
-| **Antigravity** | `agy` | Ready | Native hook protocol, session resume, transient connection retries |
-| **Grok Build** | `grok` | Ready | Streaming JSON parsing, session resume, sandbox profiles |
-| **Pi** | `pi` | Ready | JSON mode, session resume, configurable thinking effort |
+| **Antigravity** | `agy` | Ready | Native hooks, session resume, connection retries |
+| **Grok Build** | `grok` | Ready | Streaming JSON, session resume, sandbox profiles |
+| **Pi** | `pi` | Ready | JSON mode, session resume, thinking effort |
 | **Claude Code** | `claude` | Not planned | Anthropic banned my account, so we've mutually agreed not to support each other |
 
----
+## Commands
 
-## CLI Command Reference
-
-| Command | Purpose |
+| Command | Description |
 |---|---|
-| `inbox init` | Auto-detect installed harnesses, initialize workspace, and create the `welcome` task |
-| `inbox doctor` | Check harness binary, project paths, and platform diagnostics |
-| `inbox run [--once]` | Start the background watcher (`--once` processes the current queue and exits) |
-| `inbox submit [TEXT]` | Queue a new task from the CLI (`--id`, `--project`, `--model`) |
-| `inbox list [--all] [--json]` | Show active Work View tasks (`--all` includes archived tasks) |
-| `inbox show [--path] ID` | Print a task's current receipt (`--path` prints its file path) |
-| `inbox reply ID [TEXT]` | Continue a task or send a control action (`stop` / `later` / `now` / `close` / `restore`) |
-| `inbox close ID` | Queue a task for closing and project archiving |
-| `inbox projects` / `archive` / `search` | Browse project hubs, archived receipts, and full-text history |
-| `inbox service plan\|install\|uninstall` | Manage per-user background service (launchd / systemd / Task Scheduler) |
-| `inbox api <subcommand>` | Offline Client Interface v1 JSON commands (`workspace`, `list`, `receipt`, `events`, ...) |
+| `inbox init` | Detect installed CLIs, set up workspace, create the `welcome` task |
+| `inbox doctor` | Check harness binary, project paths, and environment |
+| `inbox run [--once]` | Start the watcher (`--once` processes the current queue and exits) |
+| `inbox submit [TEXT]` | Queue a task (`--id`, `--project`, `--model`, `--plugin`) |
+| `inbox list [--all] [--json]` | List active tasks (`--all` includes archived) |
+| `inbox show [--path] ID` | Print a task's current receipt (`--path` prints its path) |
+| `inbox reply ID [TEXT]` | Follow up or send a control action (`stop` / `later` / `now` / `close` / `restore`) |
+| `inbox close ID` | Close and archive a task |
+| `inbox projects` / `archive` / `search` | Browse projects, monthly archives, and full-text history |
+| `inbox service plan\|install\|uninstall` | Manage background service (`launchd` / `systemd` / Task Scheduler) |
+| `inbox api <subcommand>` | JSON commands for [Client Interface v1](docs/client-protocol.md) |
 
----
+## Editor Clients
 
-## Highlights & Optional Clients
+Inbox works out of the box with any editor, and ships optional adapters in [`clients/`](clients/README.md) (prebuilt `inbox-vscode.vsix` and `inbox-obsidian.zip` are attached to every [GitHub Release](https://github.com/inbox-dev/inbox/releases)):
 
-- **Single static binary**: Pure Go standard library (`0` external Go deps, `0` Node.js runtime needed), cross-compiled for macOS, Linux, and Windows (`amd64` / `arm64`).
-- **Atomic handoffs & safe interrupts**: Harnesses write `.run/next-receipt.md`; the watcher publishes atomically without losing your unsent draft. Replying mid-run interrupts cleanly and resumes the same session.
-- **Non-invasive defaults**: `native_config_mode` defaults to `"inherit"` so Inbox never rewrites your global harness settings unless explicitly opted in.
-- **Thin visual adapters ([Client Interface v1](docs/client-protocol.md))**: Optional zero-patch **VS Code / Cursor extension** (`inbox-dev.inbox`), **Obsidian desktop plugin**, and zero-dependency **TypeScript SDK** live in [`clients/`](clients/README.md) (prebuilt `.vsix` and Obsidian `.zip` packages are also attached to [GitHub Releases](https://github.com/inbox-dev/inbox/releases)).
-
----
+- **VS Code / Cursor extension** (`inbox-dev.inbox`) — task & project sidebars, attachment paste, live progress view
+- **Obsidian plugin** — browse and reply to local Inbox workspaces inside Obsidian
+- **TypeScript SDK** — build custom clients over [Client Interface v1](docs/client-protocol.md)
 
 ## Documentation
 
-| Doc | Topic |
-|---|---|
-| [docs/design/](docs/design/README.md) | Design notes & trade-offs (start with [Why Files?](docs/design/why-files.md)) |
-| [docs/architecture.md](docs/architecture.md) | Repository layout, on-disk format, and core invariants |
-| [docs/client-protocol.md](docs/client-protocol.md) | Client Interface v1 (Unix Socket / HTTP+SSE / `inbox api`) |
-| [docs/plugins.md](docs/plugins.md) | Plugin Contract v1 and built-in pure-Go **Dreaming** plugin |
-| [docs/homebrew-tap.md](docs/homebrew-tap.md) | Homebrew tap setup and automated release updates |
-| [clients/README.md](clients/README.md) | Building and packaging VS Code, Obsidian, and SDK adapters |
+- [Design Notes](docs/design/README.md) — start with [Why Files?](docs/design/why-files.md)
+- [Architecture](docs/architecture.md) — disk layout and core invariants
+- [Client Protocol](docs/client-protocol.md) — local IPC HTTP/SSE & `inbox api`
+- [Plugins](docs/plugins.md) — Plugin Contract v1 and built-in Dreaming plugin
+- [Homebrew Tap](docs/homebrew-tap.md) — tap setup and release automation
 
 ## Development
 
@@ -175,8 +148,8 @@ pnpm --dir clients install --frozen-lockfile
 pnpm --dir clients check
 ```
 
-## Author & License
+## License
 
 Built by [Novice (@Nov1c444)](https://github.com/Nov1c444) · [novice1218.xyz](https://novice1218.xyz) · [Issues](https://github.com/inbox-dev/inbox/issues) · [Discussions](https://github.com/inbox-dev/inbox/discussions) · [Contributing](CONTRIBUTING.md)
 
-Licensed under the [MIT License](LICENSE).
+[MIT](LICENSE)

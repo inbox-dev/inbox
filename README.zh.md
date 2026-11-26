@@ -30,7 +30,7 @@
 > [!NOTE]
 > **当前版本定位（`v0.1` 自用开源）**
 > Inbox 目前是作者高频自用并持续打磨的 `v0.1` 开源版本，**纯命令行 / 任意文本编辑器开箱即用，不强制装任何插件**。
-> 当前内置支持 **`codex`**、**`agy`**、**`grok`**、**`pi`** 四个本机 AI Harness；**Claude Code 支持计划后续补齐**。
+> 当前内置支持 **`codex`**、**`agy`**、**`grok`**、**`pi`** 四个本机 AI Harness。
 
 ---
 
@@ -129,7 +129,7 @@ $ inbox projects && inbox search "架构"       # 8. 按项目回顾或全文检
 | **Antigravity** | `agy` | 已支持 | 原生 Hook 协议、会话续聊、瞬态连接退避重试 |
 | **Grok Build** | `grok` | 已支持 | 流式 JSON 解析、会话续聊、沙箱配置 |
 | **Pi** | `pi` | 已支持 | JSON 模式、会话续聊、思考强度配置 |
-| **Claude Code** | `claude` | 计划中 | 后续版本补齐 |
+| **Claude Code** | `claude` | 不支持 | 作者已经被封号了，礼尚往来，不准备支持 |
 
 ---
 

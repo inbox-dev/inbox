@@ -30,7 +30,7 @@ Write a Markdown request, let a single static Go watcher drive your local harnes
 > [!NOTE]
 > **Project status (`v0.1` dogfooded open source)**
 > Inbox is an actively dogfooded `v0.1` release built for daily personal use. **Works out of the box with pure CLI or any text editor — zero plugins required.**
-> Currently supports **`codex`**, **`agy`**, **`grok`**, and **`pi`** harnesses; **Claude Code support is planned next**.
+> Currently supports **`codex`**, **`agy`**, **`grok`**, and **`pi`** harnesses.
 
 ---
 
@@ -129,7 +129,7 @@ Canonical task directories and daemon state stay tucked inside `.inbox/`. Top-le
 | **Antigravity** | `agy` | Ready | Native hook protocol, session resume, transient connection retries |
 | **Grok Build** | `grok` | Ready | Streaming JSON parsing, session resume, sandbox profiles |
 | **Pi** | `pi` | Ready | JSON mode, session resume, configurable thinking effort |
-| **Claude Code** | `claude` | Planned | Coming in a follow-up release |
+| **Claude Code** | `claude` | Not planned | Anthropic banned my account, so we've mutually agreed not to support each other |
 
 ---
 

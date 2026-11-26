@@ -47,7 +47,7 @@ func SafeProjectName(name string) bool {
 		return false
 	}
 	for _, r := range name {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '_' {
 			return false
 		}
 	}
@@ -88,7 +88,7 @@ func AtomicWrite(path string, data []byte, mode os.FileMode) (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() { f.Close(); os.Remove(f.Name()) }()
+	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
 	if err = f.Chmod(mode); err != nil {
 		return err
 	}

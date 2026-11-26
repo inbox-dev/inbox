@@ -86,12 +86,12 @@ func backupAndReplace(p workspace.Paths, c fileChange) error {
 		} else {
 			if _, err = f.Write(c.old); err != nil {
 				f.Close()
-				os.Remove(bpath)
+				_ = os.Remove(bpath)
 				return err
 			}
 			if err = f.Sync(); err != nil {
 				f.Close()
-				os.Remove(bpath)
+				_ = os.Remove(bpath)
 				return err
 			}
 			if err = f.Close(); err != nil {

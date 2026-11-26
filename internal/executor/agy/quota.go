@@ -124,7 +124,7 @@ func FormatQuota(raw json.RawMessage, model, lang string) string {
 	reset := map[string]string{}
 	for _, group := range data.Groups {
 		name := strings.ToLower(group.Name)
-		if wantThirdParty && !(strings.Contains(name, "claude") || strings.Contains(name, "gpt")) || !wantThirdParty && !strings.Contains(name, "gemini") {
+		if wantThirdParty && !strings.Contains(name, "claude") && !strings.Contains(name, "gpt") || !wantThirdParty && !strings.Contains(name, "gemini") {
 			continue
 		}
 		for _, bucket := range group.Buckets {

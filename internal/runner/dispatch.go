@@ -34,7 +34,6 @@ type eventState struct {
 	agyRawStatus        string
 	agyTurnComplete     bool
 	agyDenied           []string
-	agyLastCLIErrAt     time.Time
 	answer              string
 	resume              bool
 }
@@ -402,7 +401,9 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 			s.finish(parent, cfg, task, selection, state, waitErr, job)
 		case <-job.detachCh:
 			cancelQuota()
-			<-tailErr
+			if err := <-tailErr; err != nil {
+				slog.Debug("stream tail ended during detach", "task", id, "error", err)
+			}
 			<-drained
 			_ = stream.Close()
 			_ = stderr.Close()

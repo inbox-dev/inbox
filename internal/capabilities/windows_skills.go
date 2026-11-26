@@ -114,33 +114,33 @@ func publishWindowsSkills(base, root string, selected []string, previous map[str
 			return e
 		}
 		if e = copySkillTree(src, fresh); e != nil {
-			os.RemoveAll(fresh)
+			_ = os.RemoveAll(fresh)
 			return e
 		}
 		if !exists {
 			if e = os.Rename(fresh, target); e != nil {
-				os.RemoveAll(fresh)
+				_ = os.RemoveAll(fresh)
 				return e
 			}
 			continue
 		}
 		if e = backupSkill(target, name, previous[name]); e != nil {
-			os.RemoveAll(fresh)
+			_ = os.RemoveAll(fresh)
 			return e
 		}
 		old, e := os.MkdirTemp(base, ".inbox-old-")
 		if e != nil {
-			os.RemoveAll(fresh)
+			_ = os.RemoveAll(fresh)
 			return e
 		}
-		os.Remove(old)
+		_ = os.Remove(old)
 		if e = os.Rename(target, old); e != nil {
-			os.RemoveAll(fresh)
+			_ = os.RemoveAll(fresh)
 			return e
 		}
 		if e = os.Rename(fresh, target); e != nil {
 			_ = os.Rename(old, target)
-			os.RemoveAll(fresh)
+			_ = os.RemoveAll(fresh)
 			return e
 		}
 		if e = os.RemoveAll(old); e != nil {
@@ -170,7 +170,7 @@ func backupSkill(path, name, hash string) error {
 		return err
 	}
 	if err := copySkillTree(path, target); err != nil {
-		os.RemoveAll(target)
+		_ = os.RemoveAll(target)
 		return err
 	}
 	return nil

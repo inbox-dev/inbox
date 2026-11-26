@@ -237,11 +237,11 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		if cfgErr == nil && !pluginDisabled && workspace.Status(string(current)) == "running" {
 			if meta.Pending != "" {
 				if err := s.start(parent, cfg, task, meta.Pending, true); err != nil {
-					s.fail(task, cfg, err.Error())
+					_ = s.fail(task, cfg, err.Error())
 				}
 			} else if meta.Queued {
 				if err := s.start(parent, cfg, task, "", false); err != nil {
-					s.fail(task, cfg, err.Error())
+					_ = s.fail(task, cfg, err.Error())
 				}
 			}
 		}
@@ -279,13 +279,13 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 			final = string(content)
 		}
 		if strings.TrimSpace(final) == "" {
-			s.fail(task, cfg, "no receipt or final message")
+			_ = s.fail(task, cfg, "no receipt or final message")
 			return
 		}
 		quoted := "> " + strings.ReplaceAll(strings.TrimSpace(final), "\n", "\n> ")
 		next = []byte(workspace.Receipt("needs-you", cfg.Language, local(cfg.Language, "Agent replied:\n", "执行器已回答：\n")+quoted))
 	} else if err != nil {
-		s.fail(task, cfg, err.Error())
+		_ = s.fail(task, cfg, err.Error())
 		return
 	}
 	if s.acceptReceipt(task, cfg, meta, draft, next, engine) {
@@ -298,7 +298,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	next = []byte(rewriteReceiptSelfLinks(string(next), task))
 	status := workspace.Status(string(next))
 	if !isOne(status, "needs-you", "your-todo", "review", "closed", "later") {
-		s.fail(task, cfg, "invalid receipt status")
+		_ = s.fail(task, cfg, "invalid receipt status")
 		return false
 	}
 	// An agent cannot submit a user reply by filling the handoff's answer slot.
@@ -365,7 +365,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	_ = os.MkdirAll(filepath.Dir(prev), 0755)
 	_ = workspace.AtomicWrite(prev, next, 0600)
 	_ = appendChat(task, "agent", string(next))
-	if !(engine == "agy" && meta.PID != 0) {
+	if engine != "agy" || meta.PID == 0 {
 		_ = os.Remove(draft)
 	}
 	meta.Updated = time.Now().Format(time.RFC3339)

@@ -67,12 +67,12 @@ func (c appleClient) call(ctx context.Context, request map[string]any, target an
 	out, err := cmd.Output()
 	if err != nil {
 		if e, ok := err.(*exec.ExitError); ok {
-			return fmt.Errorf("Apple Notes %v failed: %s", request["op"], string(e.Stderr))
+			return fmt.Errorf("apple notes %v failed: %s", request["op"], string(e.Stderr))
 		}
-		return fmt.Errorf("Apple Notes %v: %w", request["op"], err)
+		return fmt.Errorf("apple notes %v: %w", request["op"], err)
 	}
 	if err = json.Unmarshal(out, target); err != nil {
-		return fmt.Errorf("Apple Notes %v JSON: %w", request["op"], err)
+		return fmt.Errorf("apple notes %v JSON: %w", request["op"], err)
 	}
 	return nil
 }

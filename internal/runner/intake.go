@@ -376,7 +376,7 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(stage)
+	defer func() { _ = os.RemoveAll(stage) }()
 	for _, part := range []string{"attachments", "scratch", ".run"} {
 		if err := os.MkdirAll(filepath.Join(stage, part), 0755); err != nil {
 			return err

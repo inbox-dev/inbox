@@ -56,11 +56,6 @@ func rewriteReceiptSelfLinks(markdown, task string) string {
 	})
 }
 
-func copyAttachments(source, task, text string) (string, error) {
-	updated, _, err := copyAttachmentsWithCleanup("", source, task, text)
-	return updated, err
-}
-
 func isCleanupEligibleAttachment(root, source, original string) bool {
 	if root == "" {
 		return false

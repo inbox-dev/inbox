@@ -147,7 +147,7 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 	if err != nil {
 		return fmt.Errorf("workspace already has a watcher: %w", err)
 	}
-	defer guard.Close()
+	defer func() { _ = guard.Close() }()
 	if opts.OnLocked != nil {
 		if cleanup := opts.OnLocked(); cleanup != nil {
 			defer cleanup()
@@ -249,7 +249,7 @@ func (s *Service) detachAndDrain() {
 		time.Sleep(50 * time.Millisecond)
 	}
 	s.ioMu.Lock()
-	s.ioMu.Unlock()
+	s.ioMu.Unlock() //nolint:staticcheck // barrier: wait for any in-flight ioMu holder to finish
 	slog.Info("watcher detached for reload", "detached_jobs", len(jobs))
 }
 
@@ -270,7 +270,7 @@ func (s *Service) stopAndDrain() {
 		s.mu.Unlock()
 		if n == 0 && classificationsPending(s.paths.Root) == 0 {
 			s.ioMu.Lock()
-			s.ioMu.Unlock()
+			s.ioMu.Unlock() //nolint:staticcheck // barrier: wait for any in-flight ioMu holder to finish
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -335,7 +335,7 @@ func (s *Service) tickLocked(ctx context.Context) error {
 		}
 		if err := s.task(ctx, cfg, task); err != nil {
 			slog.Error("task tick failed", "task", task.ID, "error", err)
-			s.fail(task.Path, cfg, err.Error())
+			_ = s.fail(task.Path, cfg, err.Error())
 		}
 	}
 	peerErr := s.peer(ctx, cfg, tasks)

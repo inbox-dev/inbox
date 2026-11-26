@@ -484,9 +484,8 @@ func TestComposeTemplateAndLinkedAttachment(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(p.Root, "image 1.png"), []byte("png bytes"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	text := "> 2026-10-26 13:00 Accepted / 已收下。\n\n---\nproject: demo\n---\nUse ![reference](image%201.png)\n"
 	// The accepted line is normally below the frontmatter, like the generated compose receipt.
-	text = "---\nproject: demo\n---\n> 2026-10-26 13:00 Accepted / 已收下。\n\nUse ![reference](image%201.png)\n"
+	text := "---\nproject: demo\n---\n> 2026-10-26 13:00 Accepted / 已收下。\n\nUse ![reference](image%201.png)\n"
 	if err := os.WriteFile(compose, []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}

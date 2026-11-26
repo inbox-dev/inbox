@@ -54,7 +54,7 @@ func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 		return nil
 	}
 	if runtime.GOOS != "darwin" {
-		return errors.New("Apple Notes sync is available only on macOS")
+		return errors.New("apple notes sync is available only on macOS")
 	}
 	return SyncWithClient(ctx, p, cfg, appleClient{account: cfg.Phone.Account, folder: cfg.Phone.Folder})
 }

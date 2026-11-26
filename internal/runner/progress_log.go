@@ -128,11 +128,12 @@ func extractProgressEvents(engine string, rawLine []byte, turn executor.TurnStat
 				if name == "" {
 					name = jsonString(step["tool_name"])
 				}
-				if stepState == "ACTIVE" {
+				switch stepState {
+				case "ACTIVE":
 					label := formatToolLine(name, formatAgyToolParams(name, tool["parameters"]))
 					state.agyTools[stepID] = label
 					entries = append(entries, label)
-				} else if stepState == "DONE" {
+				case "DONE":
 					dur := jsonFloatVal(step["duration_seconds"])
 					fail := toolFailureSnippet(jsonString(tool["output"]))
 					label, seen := state.agyTools[stepID]

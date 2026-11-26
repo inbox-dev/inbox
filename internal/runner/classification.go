@@ -328,7 +328,7 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 	sort.Strings(projects)
 	taskText := cleanRequestForPrompt([]byte(raw))
 	prompt := fmt.Sprintf("Name and route this task. Return only one JSON object with keys slug and project. slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q; when no project applies, return an empty string so the configured default project can be used. Do not call tools or read files. Need slug: %t. Need project: %t. Task:\n<<<\n%s\n>>>", projects, needSlug, needProject, taskText[:min(len(taskText), 4000)])
-	args := []string{}
+	var args []string
 	var outputPath string
 	switch cfg.DefaultExecutor {
 	case "codex":
@@ -338,7 +338,7 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 		}
 		outputPath = file.Name()
 		file.Close()
-		defer os.Remove(outputPath)
+		defer func() { _ = os.Remove(outputPath) }()
 		args = []string{"exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-m", engine.Model, "-o", outputPath,
 			"-c", `approval_policy="never"`, "-c", "features.computer_use=false", "-c", "features.browser_use=false"}
 		if engine.ReasoningEffort != "" {

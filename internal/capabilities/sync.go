@@ -110,7 +110,7 @@ func Sync(p workspace.Paths, c settings.Config, engine string) (result error) {
 	if err != nil {
 		return err
 	}
-	defer guard.Close()
+	defer func() { _ = guard.Close() }()
 	ownerPath := filepath.Join(nativeRoot, ".inbox-owner.json")
 	var owner struct {
 		Workspace string `json:"workspace"`

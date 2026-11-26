@@ -187,7 +187,7 @@ func jsonMCP(path, engine string, registry map[string]registryEntry, selected []
 		for name := range servers {
 			key := strings.ReplaceAll(name, "-", "_")
 			if prev, ok := normalized[key]; ok && prev != name {
-				return nil, nil, fmt.Errorf("Pi MCP names %q and %q collide", prev, name)
+				return nil, nil, fmt.Errorf("pi MCP names %q and %q collide", prev, name)
 			}
 			normalized[key] = name
 		}

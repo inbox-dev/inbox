@@ -27,7 +27,11 @@ type Plan struct {
 	Uninstall []Command `json:"uninstall"`
 }
 
-func xmlEscape(s string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(s)); return b.String() }
+func xmlEscape(s string) string {
+	var b bytes.Buffer
+	_ = xml.EscapeText(&b, []byte(s))
+	return b.String()
+}
 func systemdQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`).Replace(s) + `"`
 }
@@ -97,7 +101,7 @@ func Execute(p workspace.Paths, install bool) error {
 			return err
 		}
 		if runtime.GOOS == "windows" && exec.Command("schtasks", "/Query", "/TN", "Inbox").Run() == nil {
-			return fmt.Errorf("Inbox is already registered; uninstall its original workspace service first")
+			return fmt.Errorf("inbox is already registered; uninstall its original workspace service first")
 		}
 		if err = p.Ensure(); err != nil {
 			return err
@@ -127,9 +131,10 @@ func Execute(p workspace.Paths, install bool) error {
 			return fmt.Errorf("service definition: %w", err)
 		}
 		expected := "<string>" + xmlEscape(p.Root) + "</string>"
-		if runtime.GOOS == "windows" {
+		switch runtime.GOOS {
+		case "windows":
 			expected = "<WorkingDirectory>" + xmlEscape(p.Root) + "</WorkingDirectory>"
-		} else if runtime.GOOS == "linux" {
+		case "linux":
 			expected = systemdQuote("--workspace") + " " + systemdQuote(p.Root) + " "
 		}
 		if !bytes.Contains(definition, []byte(expected)) {
@@ -151,7 +156,7 @@ func Execute(p workspace.Paths, install bool) error {
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
-		defer guard.Close()
+		defer func() { _ = guard.Close() }()
 	}
 	commands := plan.Uninstall
 	if install {

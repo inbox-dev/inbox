@@ -64,7 +64,7 @@ func selectedFingerprint(p workspace.Paths, selected settings.Engine) (string, e
 		if err != nil {
 			return "", err
 		}
-		io.WriteString(h, "skill\x00"+name+"\x00")
+		_, _ = io.WriteString(h, "skill\x00"+name+"\x00")
 		h.Write(sum[:])
 	}
 	if len(skillNames) == 0 && len(mcpNames) == 0 {
@@ -93,7 +93,7 @@ func selectedFingerprint(p workspace.Paths, selected settings.Engine) (string, e
 		if err != nil {
 			return "", err
 		}
-		io.WriteString(h, "mcp\x00"+name+"\x00")
+		_, _ = io.WriteString(h, "mcp\x00"+name+"\x00")
 		h.Write(raw)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

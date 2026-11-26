@@ -96,7 +96,9 @@ func (s *Service) adoptProcess(ctx context.Context, cfg settings.Config, task wo
 			}
 		}
 		if detached {
-			<-tailErr
+			if err := <-tailErr; err != nil {
+				slog.Debug("stream tail ended during detach", "task", task.ID, "error", err)
+			}
 			<-drained
 			s.mu.Lock()
 			if s.active[task.ID] == job {

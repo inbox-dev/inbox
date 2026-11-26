@@ -137,10 +137,6 @@ func progressSummary(kind string, event map[string]json.RawMessage) string {
 			if state == "" {
 				state = strings.TrimPrefix(kind, "item.")
 			}
-			name := jsonString(item["tool"])
-			if typ == "mcp_tool_call" && name != "" {
-				typ += "/" + name
-			}
 			label := map[string]string{"command_execution": "执行检查 / Check", "mcp_tool_call": "调用工具 / Tool", "file_change": "更新文件 / File update"}[jsonString(item["type"])]
 			status := map[string]string{"in_progress": "进行中 / running", "started": "开始 / started", "completed": "完成 / completed", "failed": "失败 / failed"}[state]
 			if status == "" {

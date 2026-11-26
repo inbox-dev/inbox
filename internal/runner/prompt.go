@@ -6,10 +6,6 @@ import (
 	"strings"
 )
 
-func (s *Service) prompt(task string, request []byte, answer string, resume bool, cfg settings.Config) string {
-	return s.buildPrompt(task, request, answer, resume, false, cfg)
-}
-
 func (s *Service) buildPrompt(task string, request []byte, answer string, resume, nativeProtocol bool, cfg settings.Config) string {
 	lang := cfg.Language
 	taskGoal := func() string {

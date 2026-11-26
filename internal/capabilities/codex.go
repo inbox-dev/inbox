@@ -50,22 +50,22 @@ func codexLinks(base, root string, selected, previous []string) ([]skillLink, er
 			return nil, err
 		}
 		if info.Mode()&os.ModeSymlink == 0 {
-			return nil, fmt.Errorf("Codex skill %q conflicts with existing path", name)
+			return nil, fmt.Errorf("codex skill %q conflicts with existing path", name)
 		}
 		actual, err := filepath.EvalSymlinks(path)
 		want, e2 := filepath.EvalSymlinks(target)
 		if err != nil || e2 != nil {
-			return nil, fmt.Errorf("Codex skill %q link is broken", name)
+			return nil, fmt.Errorf("codex skill %q link is broken", name)
 		}
 		if actual != want {
 			oldTarget, readErr := os.Readlink(path)
 			if !have[name] || readErr != nil || !strings.HasSuffix(filepath.ToSlash(actual), "/box/config/skills/"+name) {
-				return nil, fmt.Errorf("Codex skill %q conflicts with existing link", name)
+				return nil, fmt.Errorf("codex skill %q conflicts with existing link", name)
 			}
 			left, e1 := skillDigest(actual)
 			right, e2 := skillDigest(want)
 			if e1 != nil || e2 != nil || left != right {
-				return nil, fmt.Errorf("Codex skill %q differs from legacy link", name)
+				return nil, fmt.Errorf("codex skill %q differs from legacy link", name)
 			}
 			out = append(out, skillLink{path: path, target: target, oldTarget: oldTarget})
 			continue
@@ -111,7 +111,7 @@ func skillDigest(root string) ([32]byte, error) {
 		if e != nil {
 			return e
 		}
-		io.WriteString(h, rel+"\x00")
+		_, _ = io.WriteString(h, rel+"\x00")
 		if d.IsDir() {
 			return nil
 		}
@@ -120,7 +120,7 @@ func skillDigest(root string) ([32]byte, error) {
 			if e != nil {
 				return e
 			}
-			io.WriteString(h, "link:"+target)
+			_, _ = io.WriteString(h, "link:"+target)
 			return nil
 		}
 		if !d.Type().IsRegular() {

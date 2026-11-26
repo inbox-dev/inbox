@@ -131,7 +131,7 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 		sound, selected = cfg.NotificationSound[status]
 	}
 	if !selected {
-		sound, selected = cfg.NotificationSound["default"]
+		sound = cfg.NotificationSound["default"]
 	}
 	budget := 5 * time.Second
 	if runtime.GOOS == "windows" {

@@ -32,7 +32,7 @@ func TestProgressLogNewestFirstAndVerbatimMultiLine(t *testing.T) {
 	if idxMulti < 0 || idxSecond < 0 || idxFirst < 0 {
 		t.Fatalf("missing expected entries:\n%s", text)
 	}
-	if !(idxMulti < idxSecond && idxSecond < idxFirst) {
+	if idxMulti >= idxSecond || idxSecond >= idxFirst {
 		t.Fatalf("expected newest-first ordering (assistant < second < first):\n%s", text)
 	}
 	if !strings.Contains(text, "\n| col1 | col2 |\n```go\nfmt.Println(\"ok\")\n```") {

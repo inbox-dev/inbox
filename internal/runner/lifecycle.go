@@ -440,10 +440,10 @@ func appendReply(task, text string) error {
 	return err
 }
 func local(lang, en, zh string) string {
-	if lang == "en" {
-		return en
+	if lang == "zh" {
+		return zh
 	}
-	return zh
+	return en
 }
 func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion string, silent ...bool) error {
 	if status == "" {

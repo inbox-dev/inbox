@@ -28,11 +28,6 @@ Write a Markdown request, let a single static Go watcher drive your local harnes
 </p>
 -->
 
-> [!NOTE]
-> **Project status (`v0.1` dogfooded open source)**
-> Inbox is an actively dogfooded `v0.1` release built for daily personal use. **Works out of the box with pure CLI or any text editor — zero plugins required.**
-> Currently supports **`codex`**, **`agy`**, **`grok`**, and **`pi`** harnesses.
-
 ---
 
 ## 30-Second Quick Start

@@ -62,19 +62,19 @@ func detectInstalledCLIs() []detectedCLI {
 
 func formatDetectedCLIs(found []detectedCLI, lang string) string {
 	if len(found) == 0 {
-		if lang == "en" {
-			return "No supported harness found in PATH (codex / agy / grok / pi); defaulting to codex."
+		if lang == "zh" {
+			return "未在 PATH 中检测到已安装的 Harness（codex / agy / grok / pi），默认设为 codex（稍后安装登录即可）。"
 		}
-		return "未在 PATH 中检测到已安装的 Harness（codex / agy / grok / pi），默认设为 codex（稍后安装登录即可）。"
+		return "No supported harness found in PATH (codex / agy / grok / pi); defaulting to codex."
 	}
 	parts := make([]string, 0, len(found))
 	for _, item := range found {
 		parts = append(parts, fmt.Sprintf("%s (%s)", item.ID, item.Path))
 	}
-	if lang == "en" {
-		return "Detected harnesses: " + strings.Join(parts, ", ")
+	if lang == "zh" {
+		return "检测到本机 Harness：" + strings.Join(parts, "、")
 	}
-	return "检测到本机 Harness：" + strings.Join(parts, "、")
+	return "Detected harnesses: " + strings.Join(parts, ", ")
 }
 
 func parseYesNo(raw string) (bool, bool) {
@@ -108,7 +108,7 @@ func displayCLICommandPrefix(root string) string {
 func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) error {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	yes := fs.Bool("yes", false, localized(p, "use supplied values", "使用指定值"))
-	lang := fs.String("language", "zh", "zh or en")
+	lang := fs.String("language", "en", "en or zh")
 	project := fs.String("project", "", "default project directory")
 	engine := fs.String("engine", "", "codex, agy, grok or pi (auto-detected if omitted)")
 	model := fs.String("model", "", "agent model (leave blank for CLI default)")
@@ -149,14 +149,14 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	}
 	scanner := bufio.NewScanner(in)
 	choose := func(en, zh string) string {
-		if *lang == "en" {
-			return en
+		if *lang == "zh" {
+			return zh
 		}
-		return zh
+		return en
 	}
 	if !*yes {
 		printBanner(out, *lang)
-		if *lang, err = ask(scanner, out, "Language / 语言 (zh/en)", *lang); err != nil {
+		if *lang, err = ask(scanner, out, "Language / 语言 (en/zh)", *lang); err != nil {
 			return err
 		}
 		*lang = strings.ToLower(strings.TrimSpace(*lang))
@@ -257,7 +257,7 @@ func printInitSummary(out io.Writer, p workspace.Paths, cfg settings.Config, det
 			break
 		}
 	}
-	if cfg.Language == "en" {
+	if cfg.Language != "zh" {
 		fmt.Fprintf(out, "\nWorkspace ready: %s\n", p.Root)
 		if runtime.GOOS == "windows" {
 			fmt.Fprintln(out, "Note: Windows skips symlink folders (action/doing/done) so no Admin/Developer Mode is required; use `inbox list`, `inbox show`, or `projects/INDEX.md`.")
@@ -328,7 +328,7 @@ func installWelcomeTask(p workspace.Paths, cfg settings.Config) error {
 		return err
 	}
 	var requestBody, conclusion string
-	if cfg.Language == "en" {
+	if cfg.Language != "zh" {
 		requestBody = "Welcome to Inbox! How does this workspace work?\n"
 		conclusion = `Welcome to **Inbox** — *Maildir for AI Agents*.
 

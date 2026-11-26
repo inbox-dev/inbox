@@ -99,14 +99,17 @@ func Compose(language string) []byte {
 }
 
 func ComposeForConfig(cfg settings.Config) []byte {
-	body := "\n<!-- 在此写委托并保存，保存稳定后派发。project 默认 auto 自动判断；engine / model / effort 默认来自 config.json，可直接修改。 -->\n"
-	if cfg.Language == "en" {
-		body = "\n<!-- Write your request here and save to dispatch. project defaults to auto for automatic classification; engine, model, and effort default from config.json and can be edited per task. -->\n"
+	body := "\n<!-- Write your request here and save to dispatch. project defaults to auto for automatic classification; engine, model, and effort default from config.json and can be edited per task. -->\n"
+	if cfg.Language == "zh" {
+		body = "\n<!-- 在此写委托并保存，保存稳定后派发。project 默认 auto 自动判断；engine / model / effort 默认来自 config.json，可直接修改。 -->\n"
 	}
 	return []byte(composeFrontmatter(cfg) + body)
 }
 
 func Install(p workspace.Paths, language string, configs ...settings.Config) error {
+	if language == "" {
+		language = "en"
+	}
 	for _, lang := range []string{"zh", "en"} {
 		body, err := contracts.ReadFile("contract." + lang + ".md")
 		if err != nil {

@@ -231,24 +231,24 @@ func language(p workspace.Paths) string {
 	var choice struct {
 		Language string `json:"language"`
 	}
-	if data, err := os.ReadFile(p.Config()); err == nil && json.Unmarshal(data, &choice) == nil && choice.Language == "en" {
-		return "en"
+	if data, err := os.ReadFile(p.Config()); err == nil && json.Unmarshal(data, &choice) == nil && choice.Language == "zh" {
+		return "zh"
 	}
-	return "zh"
+	return "en"
 }
 
 func localized(p workspace.Paths, en, zh string) string {
-	if language(p) == "en" {
-		return en
+	if language(p) == "zh" {
+		return zh
 	}
-	return zh
+	return en
 }
 
 func help(out io.Writer, lang string) {
 	printBanner(out, lang)
-	if lang == "en" {
+	if lang != "zh" {
 		fmt.Fprint(out, `inbox [--workspace PATH] COMMAND
-  init [--yes] [--unattended] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
+  init [--yes] [--unattended] [--language en|zh] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
   doctor                         Check harness and workspace
   status                         Show actual watcher state as JSON
@@ -272,7 +272,7 @@ Install and sign in to your harness separately.
 		return
 	}
 	fmt.Fprint(out, `inbox [--workspace PATH] COMMAND
-  init [--yes] [--unattended] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
+  init [--yes] [--unattended] [--language en|zh] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
   doctor                         检查 Harness 和工作区
   status                         以 JSON 查看监视进程状态

@@ -67,11 +67,11 @@ func TestInitConfigAndReply(t *testing.T) {
 	if err := call("config", "set", "engines.codex.skills", `["test-skill"]`); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "下一轮前同步") || !strings.Contains(out.String(), "监视进程未运行") {
+	if !strings.Contains(out.String(), "publish before the next round") || !strings.Contains(out.String(), "Watcher stopped") {
 		t.Fatalf("configuration effect missing: %s", out.String())
 	}
 	cfg, err := settings.Load(workspace.New(root))
-	if err != nil || len(cfg.Engines["codex"].Skills) != 1 || !cfg.Plugins["dreaming"].Enabled {
+	if err != nil || cfg.Language != "en" || len(cfg.Engines["codex"].Skills) != 1 || !cfg.Plugins["dreaming"].Enabled {
 		t.Fatal(cfg, err)
 	}
 	before, _ := os.ReadFile(filepath.Join(root, "settings", "config.json"))
@@ -82,15 +82,15 @@ func TestInitConfigAndReply(t *testing.T) {
 	if string(before) != string(after) {
 		t.Fatal("bad setting changed configuration")
 	}
-	if err := call("config", "set", "language", "en"); err != nil {
+	if err := call("config", "set", "language", "zh"); err != nil {
 		t.Fatal(err)
 	}
 	contract, _ := os.ReadFile(filepath.Join(root, "settings", "contract.md"))
-	if !strings.Contains(string(contract), "# Inbox task contract") {
+	if !strings.Contains(string(contract), "# Inbox 委托契约") {
 		t.Fatal("language not applied")
 	}
 	os.WriteFile(filepath.Join(root, "settings", "contract.md"), []byte("my local contract"), 0600)
-	if err := call("config", "set", "language", "zh"); err == nil {
+	if err := call("config", "set", "language", "en"); err == nil {
 		t.Fatal("overwrote custom contract")
 	}
 	if err := call("submit", "--id", "hello", "A task"); err != nil {
@@ -167,21 +167,31 @@ func TestPluginDreamingCLITools(t *testing.T) {
 }
 
 func TestGlobalHelpUsesSavedLanguageAndSucceeds(t *testing.T) {
-	p := workspace.New(t.TempDir())
-	cfg := settings.Defaults()
-	cfg.Language = "en"
-	if err := settings.Save(p, cfg); err != nil {
-		t.Fatal(err)
-	}
+	// Uninitialized workspace defaults to English help.
 	out := new(bytes.Buffer)
-	if err := run([]string{"--workspace", p.Root, "--help"}, strings.NewReader(""), out, out); err != nil {
+	if err := run([]string{"--workspace", t.TempDir(), "--help"}, strings.NewReader(""), out, out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "submit") || strings.Contains(out.String(), "初始化") {
-		t.Fatalf("wrong help: %s", out)
+	if !strings.Contains(out.String(), "Delegate in files") || strings.Contains(out.String(), "检查 Harness") {
+		t.Fatalf("expected English default help, got: %s", out)
 	}
 	if !strings.Contains(out.String(), "+---------+") || !strings.Contains(out.String(), "|/") {
 		t.Fatalf("missing ASCII logo banner in help: %s", out)
+	}
+
+	// Saved zh workspace switches help to Chinese.
+	p := workspace.New(t.TempDir())
+	cfg := settings.Defaults()
+	cfg.Language = "zh"
+	if err := settings.Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := run([]string{"--workspace", p.Root, "--help"}, strings.NewReader(""), out, out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "用文件委托任务") || !strings.Contains(out.String(), "检查 Harness") {
+		t.Fatalf("expected Chinese help for saved zh workspace: %s", out)
 	}
 }
 
@@ -238,13 +248,16 @@ func TestInitAutoDetectsCLIAndInteractiveDefaults(t *testing.T) {
 
 	root := filepath.Join(t.TempDir(), "ws-detected")
 	out := new(bytes.Buffer)
-	// Five Enters accept defaults: zh, agy (first detected), cwd, blank model, unattended=yes.
+	// Five Enters accept defaults: en, agy (first detected), cwd, blank model, unattended=yes.
 	if err := run([]string{"--workspace", root, "init"}, strings.NewReader("\n\n\n\n\n"), out, out); err != nil {
 		t.Fatalf("interactive init failed: %v\n%s", err, out.String())
 	}
 	cfg, err := settings.Load(workspace.New(root))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.Language != "en" {
+		t.Fatalf("expected default language en, got %q", cfg.Language)
 	}
 	if cfg.DefaultExecutor != "agy" {
 		t.Fatalf("expected auto-detected default executor agy, got %q", cfg.DefaultExecutor)
@@ -259,7 +272,7 @@ func TestInitAutoDetectsCLIAndInteractiveDefaults(t *testing.T) {
 	if !strings.Contains(rendered, "agy (/usr/local/bin/agy)") || !strings.Contains(rendered, "pi (/usr/local/bin/pi)") {
 		t.Fatalf("missing detected CLI summary: %s", rendered)
 	}
-	if !strings.Contains(rendered, "留空直接回车走默认") || !strings.Contains(rendered, "--workspace "+root+" doctor") {
+	if !strings.Contains(rendered, "Model (Enter for default)") || !strings.Contains(rendered, "--workspace "+root+" doctor") {
 		t.Fatalf("missing model hint or copyable next steps: %s", rendered)
 	}
 

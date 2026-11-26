@@ -277,9 +277,9 @@ func CompareTimestamps(a, b string) int {
 
 func Status(text string) string { f, _ := ReadDocument(text); return f["status"] }
 func Receipt(status, language, conclusion string) string {
-	first, last := "结论", "你的答复"
-	if language == "en" {
-		first, last = "Conclusion", "Your reply"
+	first, last := "Conclusion", "Your reply"
+	if language == "zh" {
+		first, last = "结论", "你的答复"
 	}
 	body := fmt.Sprintf("## %s\n\n%s\n\n## %s\n", first, conclusion, last)
 	return Document(map[string]string{"status": status, "updated": FormatTimestamp(time.Now())}, body)

@@ -182,6 +182,7 @@ func TestSyncTaskEffortFromReceiptFrontmatter(t *testing.T) {
 	cfg := settings.Defaults()
 	cfg.DefaultExecutor = "agy"
 	cfg.Engines["agy"] = settings.Engine{Command: "agy", Model: "gemini-flash", ReasoningEffort: "high"}
+	cfg.Language = "zh"
 	cfg.Engines["codex"] = settings.Engine{Command: "codex", Model: "gpt-5-mini", ReasoningEffort: "medium"}
 	cfg.Engines["pi"] = settings.Engine{Command: "pi", Model: "deepseek-flash"}
 	if err := settings.Save(paths, cfg); err != nil {

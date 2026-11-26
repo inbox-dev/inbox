@@ -183,7 +183,7 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 	}
 	lang := strings.TrimSpace(os.Getenv("INBOX_LANGUAGE"))
 	if lang == "" {
-		lang = "zh"
+		lang = "en"
 	}
 
 	switch event {

@@ -75,10 +75,10 @@ func ChangedKeys(old, next Config) []string {
 // ChangeMessage describes the actual boundary of a setting, not just a save.
 func ChangeMessage(language, key string) string {
 	pick := func(en, zh string) string {
-		if language == "en" {
-			return en
+		if language == "zh" {
+			return zh
 		}
-		return zh
+		return en
 	}
 	switch {
 	case key == "native_config_mode":

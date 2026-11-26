@@ -50,12 +50,12 @@ func (Plugin) Descriptor(language string, config settings.PluginConfig) plugin.D
 		Enabled:       config.Enabled,
 		Maintenance:   config.Maintenance,
 	}
-	if language == "en" {
-		item.Name = "Dreaming"
-		item.Description = "Consolidate knowledge pages, enforce budgets/links, and audit artifacts with zero external runtime."
-	} else {
+	if language == "zh" {
 		item.Name = "Dreaming（知识与成果巩固）"
 		item.Description = "零外部依赖的纯 Go 知识巩固、预算/断链门禁与成果体检插件。"
+	} else {
+		item.Name = "Dreaming"
+		item.Description = "Consolidate knowledge pages, enforce budgets/links, and audit artifacts with zero external runtime."
 	}
 	return item
 }
@@ -118,10 +118,10 @@ func (Plugin) AllowTask(_ settings.Config, _ string) bool { return true }
 
 func (Plugin) PromptFragment(p workspace.Paths, c settings.Config) string {
 	root := p.ProjectsDir()
-	if c.Language == "en" {
-		return "Dreaming knowledge plugin is enabled. If this task relates to previous work, check the relevant project's INDEX.md and one or two knowledge pages under " + root + "/<project>/knowledge/. Treat historical or agent-consolidated notes as leads; verify current facts and cite original records when answering history questions.\n"
+	if c.Language == "zh" {
+		return "Dreaming 知识插件已启用。如果本任务涉及过去的工作，先查看 " + root + "/<project>/INDEX.md 与 knowledge/ 下的相关主题页；历史或 AI 整理内容只作线索，当前事实需核验，回答历史问题时链接原始记录。\n"
 	}
-	return "Dreaming 知识插件已启用。如果本任务涉及过去的工作，先查看 " + root + "/<project>/INDEX.md 与 knowledge/ 下的相关主题页；历史或 AI 整理内容只作线索，当前事实需核验，回答历史问题时链接原始记录。\n"
+	return "Dreaming knowledge plugin is enabled. If this task relates to previous work, check the relevant project's INDEX.md and one or two knowledge pages under " + root + "/<project>/knowledge/. Treat historical or agent-consolidated notes as leads; verify current facts and cite original records when answering history questions.\n"
 }
 
 func (Plugin) TransformDraft(_ workspace.Paths, _ settings.Config, _, draft string) string {
@@ -136,15 +136,15 @@ func (Plugin) RunAction(p workspace.Paths, c settings.Config, action, query stri
 		if query == "" {
 			return "", "", errors.New(localized(c.Language, "A recall question is required", "请先输入要查询的历史问题"))
 		}
-		if c.Language == "en" {
-			return "Recall previous work", "Answer this history question: " + query + "\nStart with relevant project indexes and knowledge pages in " + root + "/<project>/knowledge/, then inspect original requests, replies, receipts and artifacts in this workspace as needed. Cite original file links for each conclusion. Distinguish user-confirmed decisions, agent summaries and facts verified now. Do not mutate the knowledge base.\n", nil
+		if c.Language == "zh" {
+			return "查询过去的工作", "回答这条历史问题：" + query + "\n先查 " + root + "/<project>/knowledge/ 的相关主题页与项目 INDEX.md，再按需查本工作区原始委托、答复、回执和成果。每项结论附原始文件链接，区分用户确认的决定、AI 整理和本轮核验的事实。不要修改知识库。\n", nil
 		}
-		return "查询过去的工作", "回答这条历史问题：" + query + "\n先查 " + root + "/<project>/knowledge/ 的相关主题页与项目 INDEX.md，再按需查本工作区原始委托、答复、回执和成果。每项结论附原始文件链接，区分用户确认的决定、AI 整理和本轮核验的事实。不要修改知识库。\n", nil
+		return "Recall previous work", "Answer this history question: " + query + "\nStart with relevant project indexes and knowledge pages in " + root + "/<project>/knowledge/, then inspect original requests, replies, receipts and artifacts in this workspace as needed. Cite original file links for each conclusion. Distinguish user-confirmed decisions, agent summaries and facts verified now. Do not mutate the knowledge base.\n", nil
 	case "update":
-		if c.Language == "en" {
-			return "Dreaming consolidation", "Run `inbox --workspace " + p.Root + " plugin dreaming collect --out TASK/scratch/dreaming-batch.json` and `audit-artifacts`, consolidate changed topics in " + root + "/<project>/knowledge/ in place without inventing user approval, then verify with `validate` and finalize with `commit`.\n", nil
+		if c.Language == "zh" {
+			return "Dreaming 知识巩固", "运行 `inbox --workspace " + p.Root + " plugin dreaming collect --out TASK/scratch/dreaming-batch.json` 与 `audit-artifacts`，按主题原位更新 " + root + "/<project>/knowledge/（保留来源链接，AI 整理内容标明未经用户复核），最后用 `validate` 校验并通过 `commit` 原子提交。\n", nil
 		}
-		return "Dreaming 知识巩固", "运行 `inbox --workspace " + p.Root + " plugin dreaming collect --out TASK/scratch/dreaming-batch.json` 与 `audit-artifacts`，按主题原位更新 " + root + "/<project>/knowledge/（保留来源链接，AI 整理内容标明未经用户复核），最后用 `validate` 校验并通过 `commit` 原子提交。\n", nil
+		return "Dreaming consolidation", "Run `inbox --workspace " + p.Root + " plugin dreaming collect --out TASK/scratch/dreaming-batch.json` and `audit-artifacts`, consolidate changed topics in " + root + "/<project>/knowledge/ in place without inventing user approval, then verify with `validate` and finalize with `commit`.\n", nil
 	default:
 		return "", "", fmt.Errorf(localized(c.Language, "Unsupported Dreaming action %q", "不支持的 Dreaming 操作 %q"), action)
 	}
@@ -321,17 +321,17 @@ func (Plugin) RunTool(p workspace.Paths, cfg settings.Config, args []string, out
 // MaintenanceTemplate returns the default nightly schedule document for Dreaming.
 func MaintenanceTemplate(language string) string {
 	body := "Run Dreaming nightly consolidation:\n1. `inbox plugin dreaming collect --require-clean --out TASK/scratch/dreaming-batch.json`\n2. `inbox plugin dreaming audit-artifacts --out-json TASK/scratch/artifacts-audit.json --out-md TASK/scratch/artifacts-suggestions.md`\n3. Consolidate changed topics in `projects/<project>/knowledge/` following `inbox plugin dreaming prompts consolidate-topic`.\n4. Validate with `inbox plugin dreaming validate` and finalize with `inbox plugin dreaming commit --batch-json TASK/scratch/dreaming-batch.json`.\n"
-	if language != "en" {
+	if language == "zh" {
 		body = "执行每日 Dreaming 知识与成果巩固：\n1. 运行 `inbox plugin dreaming collect --require-clean --out TASK/scratch/dreaming-batch.json` 采集增量任务。\n2. 运行 `inbox plugin dreaming audit-artifacts --out-json TASK/scratch/artifacts-audit.json --out-md TASK/scratch/artifacts-suggestions.md` 执行只读成果体检。\n3. 参照 `inbox plugin dreaming prompts consolidate-topic` 按主题原位更新 `projects/<project>/knowledge/`（AI 整理内容标明未经用户复核）。\n4. 运行 `inbox plugin dreaming validate` 通过预算与断链校验后，执行 `inbox plugin dreaming commit --batch-json TASK/scratch/dreaming-batch.json` 完成原子提交。\n"
 	}
 	return workspace.Document(map[string]string{"schedule": "0 23 * * *", "plugin": ID}, body)
 }
 
 func localized(lang, en, zh string) string {
-	if lang == "en" {
-		return en
+	if lang == "zh" {
+		return zh
 	}
-	return zh
+	return en
 }
 
 func encodeJSON(out io.Writer, value any) error {

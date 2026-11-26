@@ -101,28 +101,28 @@ func saveState(path string, state phoneState) error {
 func digest(s string) string { sum := sha256.Sum256([]byte(s)); return hex.EncodeToString(sum[:12]) }
 func title(id string) string { return id }
 func heading(lang string) string {
-	if lang == "en" {
-		return "Your reply"
+	if lang == "zh" {
+		return "你的答复"
 	}
-	return "你的答复"
+	return "Your reply"
 }
 func newTitle(lang string) string {
-	if lang == "en" {
-		return "New request"
+	if lang == "zh" {
+		return "新委托"
 	}
-	return "新委托"
+	return "New request"
 }
 func sentTitle(lang string) string {
-	if lang == "en" {
-		return "Received"
+	if lang == "zh" {
+		return "已收到"
 	}
-	return "已收到"
+	return "Received"
 }
 func hint(lang string) string {
-	if lang == "en" {
-		return sendHintEN
+	if lang == "zh" {
+		return sendHintZH
 	}
-	return sendHintZH
+	return sendHintEN
 }
 func stripLinks(text string) string {
 	return markdownLinkRE.ReplaceAllString(commentRE.ReplaceAllString(strings.ReplaceAll(text, "&nbsp;", " "), ""), "$1")

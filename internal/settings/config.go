@@ -65,7 +65,7 @@ type Engine struct {
 
 func Defaults() Config {
 	return Config{
-		Version: 1, Language: "zh", Mode: "normal", DefaultExecutor: "codex",
+		Version: 1, Language: "en", Mode: "normal", DefaultExecutor: "codex",
 		Projects:         map[string]string{},
 		Engines:          defaultEngines(),
 		NativeConfigMode: "inherit", Editor: "auto",

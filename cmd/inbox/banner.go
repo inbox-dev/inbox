@@ -6,9 +6,9 @@ import (
 )
 
 func printBanner(out io.Writer, lang string) {
-	tagline := "用文件委托任务，在同一处继续。"
-	if lang == "en" {
-		tagline = "Delegate in files, continue where you left off."
+	tagline := "Delegate in files, continue where you left off."
+	if lang == "zh" {
+		tagline = "用文件委托任务，在同一处继续。"
 	}
 	fmt.Fprintf(out, ` .---------.
  |  +---------+

@@ -77,6 +77,7 @@ func TestPhoneSyncPreservesDraftsAndSendsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := settings.Defaults()
+	cfg.Language = "zh"
 	cfg.Phone.Enabled = true
 	f := &fakeClient{notes: map[string]Note{}, bodies: map[string]string{}}
 	state := phoneState{Items: map[string]record{}}

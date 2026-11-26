@@ -2,10 +2,16 @@ import type { TaskStore } from '../../sdk/src/index.ts';
 import { pasteContext } from './paste.ts';
 import type { VsCodeApi, VsDisposable, VsTab, VsTabChangeEvent, VsUri } from './vscode-types.ts';
 
-const RECENT_OPEN_TTL_MS = 1500;
+const RECENT_OPEN_TTL_MS = 2500;
 
 function tabUri(tab: VsTab | undefined): VsUri | undefined {
-  return tab?.input?.uri;
+  const input = tab?.input as { uri?: VsUri; modified?: VsUri } | undefined;
+  return input?.uri ?? input?.modified;
+}
+
+function tabKey(uri: VsUri | undefined): string {
+  if (!uri) return '';
+  return `${uri.scheme}:${uri.fsPath || uri.path}`;
 }
 
 function isRoutableArtifactScheme(scheme: string): boolean {
@@ -14,6 +20,13 @@ function isRoutableArtifactScheme(scheme: string): boolean {
 
 export function isInboxPrimaryDocument(file: string | undefined, store: TaskStore): boolean {
   return Boolean(file && pasteContext(file, store));
+}
+
+function isInboxSecondaryUri(uri: VsUri, store: TaskStore): boolean {
+  if (uri.scheme === 'inbox-progress' || uri.scheme === 'inbox-view') return true;
+  if (uri.scheme !== 'file' || !uri.fsPath) return false;
+  if (isInboxPrimaryDocument(uri.fsPath, store)) return false;
+  return Boolean(store.workspaceFor(uri.fsPath));
 }
 
 export interface SplitLayoutController extends VsDisposable {
@@ -30,24 +43,26 @@ export function createSplitLayout(vscode: VsCodeApi, store: TaskStore): SplitLay
   }
 
   let routing = false;
+  let pending = false;
   let lastColOnePrimary = false;
-  const recentlyOpened = new Map<VsTab, number>();
+  const recentlyOpened = new Map<string, number>();
+  const draggedToColOne = new Set<string>();
 
   const pruneRecentlyOpened = (now: number) => {
-    for (const [tab, at] of recentlyOpened) {
-      if (now - at > RECENT_OPEN_TTL_MS) recentlyOpened.delete(tab);
+    for (const [key, at] of recentlyOpened) {
+      if (now - at > RECENT_OPEN_TTL_MS) recentlyOpened.delete(key);
     }
   };
 
-  const colOneHasPrimary = (excludeTab: VsTab): boolean => {
+  const colOneHasPrimary = (excludeKey: string): boolean => {
     const first =
       (tabGroups.all || []).find((group) => group.viewColumn === vscode.ViewColumn.One) ||
       (tabGroups.activeTabGroup?.viewColumn === vscode.ViewColumn.One ? tabGroups.activeTabGroup : undefined);
     const tabs = first?.tabs || [];
     return tabs.some((candidate) => {
-      if (candidate === excludeTab) return false;
       const uri = tabUri(candidate);
-      return uri?.scheme === 'file' && isInboxPrimaryDocument(uri.fsPath, store);
+      if (!uri || tabKey(uri) === excludeKey) return false;
+      return uri.scheme === 'file' && isInboxPrimaryDocument(uri.fsPath, store);
     });
   };
 
@@ -56,37 +71,49 @@ export function createSplitLayout(vscode: VsCodeApi, store: TaskStore): SplitLay
     return groups.length >= 2 || groups.some((group) => group.viewColumn === vscode.ViewColumn.Two);
   };
 
-  const handleChange = async (event?: VsTabChangeEvent): Promise<void> => {
-    if (routing) return;
-    const now = Date.now();
-    pruneRecentlyOpened(now);
-
-    if (event) {
-      const closedPaths = new Set(
-        (event.closed || []).map((tab) => tabUri(tab)?.fsPath).filter((p): p is string => Boolean(p)),
-      );
-      for (const tab of event.opened || []) {
-        const uri = tabUri(tab);
-        if (!uri || !isRoutableArtifactScheme(uri.scheme)) continue;
-        // A same-URI close + open in one event indicates a manual drag between groups.
-        if (uri.fsPath && closedPaths.has(uri.fsPath)) continue;
-        recentlyOpened.set(tab, now);
+  const recordEvent = (event: VsTabChangeEvent | undefined, now: number) => {
+    if (!event) return;
+    const closedKeys = new Set(
+      (event.closed || []).map((tab) => tabKey(tabUri(tab))).filter((k) => Boolean(k)),
+    );
+    const openedKeys = new Set<string>();
+    for (const tab of event.opened || []) {
+      const uri = tabUri(tab);
+      const key = tabKey(uri);
+      if (!uri || !key || !isRoutableArtifactScheme(uri.scheme)) continue;
+      openedKeys.add(key);
+      // A same-URI close + open in one event indicates a manual drag between groups.
+      if (closedKeys.has(key)) {
+        recentlyOpened.delete(key);
+        draggedToColOne.add(key);
+        continue;
       }
-      for (const tab of event.closed || []) {
-        recentlyOpened.delete(tab);
+      draggedToColOne.delete(key);
+      recentlyOpened.set(key, now);
+    }
+    for (const key of closedKeys) {
+      if (!openedKeys.has(key)) {
+        recentlyOpened.delete(key);
+        draggedToColOne.delete(key);
       }
     }
+  };
 
+  const routeActiveTab = async (): Promise<void> => {
     const group = tabGroups.activeTabGroup;
     const tab = group?.activeTab;
     const uri = tabUri(tab);
-    if (!group || !tab || !uri) return;
+    const key = tabKey(uri);
+    if (!group || !tab || !uri || !key) return;
 
     const primary = uri.scheme === 'file' && isInboxPrimaryDocument(uri.fsPath, store);
     if (primary) {
-      recentlyOpened.delete(tab);
-      routing = true;
+      recentlyOpened.delete(key);
+      draggedToColOne.delete(key);
       try {
+        if (tab.isPreview) {
+          await vscode.commands.executeCommand?.('workbench.action.keepEditor');
+        }
         if (group.viewColumn !== vscode.ViewColumn.One) {
           await vscode.commands.executeCommand?.('moveActiveEditor', {
             to: 'position',
@@ -94,31 +121,38 @@ export function createSplitLayout(vscode: VsCodeApi, store: TaskStore): SplitLay
             value: vscode.ViewColumn.One,
           });
         }
-        if (tab.isPreview) {
-          await vscode.commands.executeCommand?.('workbench.action.keepEditor');
-        }
         lastColOnePrimary = true;
       } catch {
         // Ignore transient tab-race errors when user switches tabs mid-navigation.
-      } finally {
-        routing = false;
       }
       return;
     }
 
     if (group.viewColumn !== vscode.ViewColumn.One) return;
-
-    const wasJustOpened = recentlyOpened.has(tab);
-    if (wasJustOpened) recentlyOpened.delete(tab);
-
-    if (!wasJustOpened || !isRoutableArtifactScheme(uri.scheme)) {
+    if (!isRoutableArtifactScheme(uri.scheme)) {
       lastColOnePrimary = false;
       return;
     }
 
-    if (!lastColOnePrimary && !colOneHasPrimary(tab)) return;
+    if (draggedToColOne.has(key)) {
+      lastColOnePrimary = false;
+      return;
+    }
 
-    routing = true;
+    const wasJustOpened = recentlyOpened.has(key);
+    if (wasJustOpened) recentlyOpened.delete(key);
+
+    const secondaryInbox = isInboxSecondaryUri(uri, store);
+    if (!wasJustOpened && !secondaryInbox) {
+      lastColOnePrimary = false;
+      return;
+    }
+
+    if (!lastColOnePrimary && !colOneHasPrimary(key)) {
+      lastColOnePrimary = false;
+      return;
+    }
+
     try {
       if (hasSecondGroup()) {
         await vscode.commands.executeCommand?.('moveActiveEditor', {
@@ -132,6 +166,21 @@ export function createSplitLayout(vscode: VsCodeApi, store: TaskStore): SplitLay
       await vscode.commands.executeCommand?.('workbench.action.focusFirstEditorGroup');
     } catch {
       // Ignore transient tab-race errors when user closes or moves the tab.
+    }
+  };
+
+  const handleChange = async (event?: VsTabChangeEvent): Promise<void> => {
+    const now = Date.now();
+    pruneRecentlyOpened(now);
+    recordEvent(event, now);
+    pending = true;
+    if (routing) return;
+    routing = true;
+    try {
+      while (pending) {
+        pending = false;
+        await routeActiveTab();
+      }
     } finally {
       routing = false;
     }
@@ -158,6 +207,7 @@ export function createSplitLayout(vscode: VsCodeApi, store: TaskStore): SplitLay
     handleChange,
     dispose() {
       recentlyOpened.clear();
+      draggedToColOne.clear();
       for (const subscription of subscriptions) subscription.dispose();
     },
   };

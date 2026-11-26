@@ -3,6 +3,7 @@
 package runner
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -25,9 +26,14 @@ func TestPublicReceiptUsesPortableLinks(t *testing.T) {
 
 	wsTask := workspace.New(t.TempDir()).Task("demo-task")
 	gotWS := sessionReceipt(input, wsTask, settings.Defaults(), workspace.Meta{})
-	for _, want := range []string{"[progress.log](/.inbox/tasks/demo-task/.run/progress.log)", "[chat.md](/.inbox/tasks/demo-task/.run/chat.md)"} {
+	wantProgress := workspace.FileLink(filepath.Join(wsTask, ".run", "progress.log"))
+	wantChat := workspace.FileLink(filepath.Join(wsTask, ".run", "chat.md"))
+	for _, want := range []string{wantProgress, wantChat} {
+		if !strings.Contains(want, "](file:///") {
+			t.Fatalf("expected file:/// URI in %q", want)
+		}
 		if !strings.Contains(gotWS, want) {
-			t.Fatalf("missing workspace-root-relative link %q in receipt: %s", want, gotWS)
+			t.Fatalf("missing file URI link %q in receipt: %s", want, gotWS)
 		}
 	}
 	if strings.Contains(gotWS, "vscode://") {

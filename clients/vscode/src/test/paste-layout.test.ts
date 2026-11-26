@@ -212,5 +212,42 @@ test('split layout keeps receipts in Column One and moves opened artifacts to Co
   tabGroups.activeTabGroup = group2;
   await layout.handleChange({ opened: [], closed: [], changed: [artifactTab2] });
   expect(commands).toEqual([]);
+
+  // Different VsTab wrapper object identity between opened and changed events
+  // must still route external artifacts opened alongside a receipt to Column Two.
+  commands.length = 0;
+  const externalFile2 = path.join(fx.base, 'service.ts');
+  fs.writeFileSync(externalFile2, 'export const ok = true;\n');
+  const openedWrapper = { input: { uri: vscode.Uri.file(externalFile2) }, isPreview: true };
+  const changedWrapper = { input: { uri: vscode.Uri.file(externalFile2) }, isPreview: true };
+  group1.tabs = [receiptTab, openedWrapper];
+  group1.activeTab = receiptTab;
+  tabGroups.activeTabGroup = group1;
+  await layout.handleChange({ opened: [openedWrapper], closed: [], changed: [] });
+  expect(commands).toEqual([]);
+  group1.tabs = [receiptTab, changedWrapper];
+  group1.activeTab = changedWrapper;
+  await layout.handleChange({ opened: [], closed: [], changed: [changedWrapper] });
+  expect(commands).toHaveLength(2);
+  expect(commands[0]?.cmd).toBe('moveActiveEditor');
+  expect(commands[0]?.args[0]).toEqual({ to: 'position', by: 'group', value: vscode.ViewColumn.Two });
+  expect(commands[1]?.cmd).toBe('workbench.action.focusFirstEditorGroup');
+
+  // Secondary Inbox workspace file activated via preview replacement (changed only,
+  // not opened) still routes to Column Two when Column One has a receipt.
+  commands.length = 0;
+  const indexMd = path.join(fx.workspace, 'projects', 'INDEX.md');
+  fs.mkdirSync(path.dirname(indexMd), { recursive: true });
+  fs.writeFileSync(indexMd, '# Projects\n');
+  const indexTab = { input: { uri: vscode.Uri.file(indexMd) }, isPreview: true };
+  group1.tabs = [receiptTab, indexTab];
+  group1.activeTab = indexTab;
+  tabGroups.activeTabGroup = group1;
+  await layout.handleChange({ opened: [], closed: [], changed: [indexTab] });
+  expect(commands).toHaveLength(2);
+  expect(commands[0]?.cmd).toBe('moveActiveEditor');
+  expect(commands[0]?.args[0]).toEqual({ to: 'position', by: 'group', value: vscode.ViewColumn.Two });
+  expect(commands[1]?.cmd).toBe('workbench.action.focusFirstEditorGroup');
+
   layout.dispose();
 });

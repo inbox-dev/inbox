@@ -17,6 +17,9 @@ import (
 )
 
 const vscodeWorkspaceSettings = `{
+  "[markdown]": {
+    "editor.formatOnSave": false
+  },
   "explorer.sortOrder": "filesFirst",
   "markdown.links.openLocation": "beside",
   "files.exclude": {

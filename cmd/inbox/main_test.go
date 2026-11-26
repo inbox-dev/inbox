@@ -194,3 +194,29 @@ func TestVersionRemainsPlainSingleLine(t *testing.T) {
 		t.Fatalf("unexpected version output: %q", out.String())
 	}
 }
+
+func TestInitDisablesMarkdownFormatOnSave(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "workspace")
+	out := new(bytes.Buffer)
+	if err := run([]string{"--workspace", root, "init", "--yes", "--project", t.TempDir()}, strings.NewReader(""), out, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, ".vscode", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("invalid .vscode/settings.json: %v\n%s", err, raw)
+	}
+	md, ok := got["[markdown]"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing [markdown] block in .vscode/settings.json: %s", raw)
+	}
+	if v, ok := md["editor.formatOnSave"].(bool); !ok || v {
+		t.Fatalf("expected [markdown].editor.formatOnSave=false, got %#v", md["editor.formatOnSave"])
+	}
+	if got["markdown.links.openLocation"] != "beside" {
+		t.Fatalf("expected markdown.links.openLocation=beside, got %#v", got["markdown.links.openLocation"])
+	}
+}

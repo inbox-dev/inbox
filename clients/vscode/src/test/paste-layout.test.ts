@@ -162,10 +162,7 @@ test('split layout keeps receipts in Column One and moves opened artifacts to Co
   group1.tabs = [receiptTab, artifactTab1];
   group1.activeTab = artifactTab1;
   await layout.handleChange({ opened: [artifactTab1], closed: [], changed: [] });
-  expect(commands.map((c) => c.cmd)).toEqual([
-    'workbench.action.moveEditorToRightGroup',
-    'workbench.action.focusFirstEditorGroup',
-  ]);
+  expect(commands.map((c) => c.cmd)).toEqual(['workbench.action.moveEditorToRightGroup']);
 
   tabGroups.all = [group1, group2];
   group1.tabs = [receiptTab];
@@ -183,10 +180,9 @@ test('split layout keeps receipts in Column One and moves opened artifacts to Co
   expect(commands).toEqual([]);
   group1.activeTab = artifactTab2;
   await layout.handleChange({ opened: [], closed: [], changed: [artifactTab2] });
-  expect(commands).toHaveLength(2);
+  expect(commands).toHaveLength(1);
   expect(commands[0]?.cmd).toBe('moveActiveEditor');
   expect(commands[0]?.args[0]).toEqual({ to: 'position', by: 'group', value: vscode.ViewColumn.Two });
-  expect(commands[1]?.cmd).toBe('workbench.action.focusFirstEditorGroup');
 
   commands.length = 0;
   const receiptBTab = { input: { uri: vscode.Uri.file(fx.receiptB) }, isPreview: false };
@@ -228,10 +224,9 @@ test('split layout keeps receipts in Column One and moves opened artifacts to Co
   group1.tabs = [receiptTab, changedWrapper];
   group1.activeTab = changedWrapper;
   await layout.handleChange({ opened: [], closed: [], changed: [changedWrapper] });
-  expect(commands).toHaveLength(2);
+  expect(commands).toHaveLength(1);
   expect(commands[0]?.cmd).toBe('moveActiveEditor');
   expect(commands[0]?.args[0]).toEqual({ to: 'position', by: 'group', value: vscode.ViewColumn.Two });
-  expect(commands[1]?.cmd).toBe('workbench.action.focusFirstEditorGroup');
 
   // Secondary Inbox workspace file activated via preview replacement (changed only,
   // not opened) still routes to Column Two when Column One has a receipt.
@@ -244,10 +239,9 @@ test('split layout keeps receipts in Column One and moves opened artifacts to Co
   group1.activeTab = indexTab;
   tabGroups.activeTabGroup = group1;
   await layout.handleChange({ opened: [], closed: [], changed: [indexTab] });
-  expect(commands).toHaveLength(2);
+  expect(commands).toHaveLength(1);
   expect(commands[0]?.cmd).toBe('moveActiveEditor');
   expect(commands[0]?.args[0]).toEqual({ to: 'position', by: 'group', value: vscode.ViewColumn.Two });
-  expect(commands[1]?.cmd).toBe('workbench.action.focusFirstEditorGroup');
 
   layout.dispose();
 });

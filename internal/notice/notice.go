@@ -151,6 +151,28 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 	}
 	ctx, cancel := context.WithTimeout(ctx, options.budget)
 	defer cancel()
+
+	// Start custom audio concurrently with the visual banner on macOS so the sound
+	// plays in sync with the notification instead of trailing behind process exit.
+	var soundErrCh chan error
+	if soundFile != "" && runtime.GOOS == "darwin" {
+		soundErrCh = make(chan error, 1)
+		go func() {
+			soundErrCh <- playSound(ctx, soundFile)
+		}()
+	}
+
+	waitSound := func(noticeErr error) error {
+		var soundErr error
+		if soundErrCh != nil {
+			soundErr = <-soundErrCh
+		}
+		if noticeErr != nil {
+			return noticeErr
+		}
+		return soundErr
+	}
+
 	commands := []string{cfg.NotificationCommand}
 	for _, command := range commands {
 		if runtime.GOOS == "darwin" && command != "" {
@@ -171,15 +193,15 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 				err = runNoticeCommand(attempt, command, args, nil)
 				stop()
 				if err == nil {
-					return playSound(ctx, soundFile)
+					return waitSound(nil)
 				}
 			}
 		}
 	}
 	if err = runNoticeCommand(ctx, c.Name, c.Args, c.Env); err != nil {
-		return fmt.Errorf("notification: %w", err)
+		return waitSound(fmt.Errorf("notification: %w", err))
 	}
-	return playSound(ctx, soundFile)
+	return waitSound(nil)
 }
 
 func playSound(ctx context.Context, path string) error {

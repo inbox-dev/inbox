@@ -232,3 +232,49 @@ func TestFaultUsesErrorSoundAndSubtleStatesAreSoundOnly(t *testing.T) {
 		t.Fatalf("unconfigured running played sound: %v", played)
 	}
 }
+
+func TestCustomSoundStartsConcurrentlyWithBanner(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS sound playback")
+	}
+	root := t.TempDir()
+	soundsDir := filepath.Join(root, "settings", "sounds")
+	if err := os.MkdirAll(soundsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(soundsDir, "done.wav"), []byte("RIFF"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	command := filepath.Join(root, "notifier")
+	if err := os.WriteFile(command, []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	soundStarted := make(chan struct{})
+	prevRun := runNoticeCommand
+	prevPlay := runPlaySound
+	runNoticeCommand = func(ctx context.Context, name string, args, env []string) error {
+		// Block until sound playback has started; sequential execution would time out.
+		select {
+		case <-soundStarted:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	runPlaySound = func(ctx context.Context, path string) error {
+		close(soundStarted)
+		return nil
+	}
+	t.Cleanup(func() {
+		runNoticeCommand = prevRun
+		runPlaySound = prevPlay
+	})
+
+	cfg := settings.Defaults()
+	cfg.NotificationCommand = command
+	cfg.NotificationSound = map[string]string{"review": "settings/sounds/done.wav"}
+	if err := Send(context.Background(), cfg, root, "task-sync", "review"); err != nil {
+		t.Fatalf("expected sound to run concurrently with banner: %v", err)
+	}
+}

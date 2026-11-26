@@ -163,7 +163,6 @@ export function createSplitLayout(vscode: VsCodeApi, store: TaskStore): SplitLay
       } else {
         await vscode.commands.executeCommand?.('workbench.action.moveEditorToRightGroup');
       }
-      await vscode.commands.executeCommand?.('workbench.action.focusFirstEditorGroup');
     } catch {
       // Ignore transient tab-race errors when user closes or moves the tab.
     }

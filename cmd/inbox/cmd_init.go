@@ -18,6 +18,7 @@ import (
 
 const vscodeWorkspaceSettings = `{
   "explorer.sortOrder": "filesFirst",
+  "markdown.links.openLocation": "beside",
   "files.exclude": {
     "**/.inbox": true,
     "**/.agents": true,

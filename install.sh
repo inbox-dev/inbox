@@ -134,4 +134,4 @@ case :${PATH:-}: in
   *":$prefix:"*) ;;
   *) printf 'Add %s to PATH to run inbox from any directory.\n' "$prefix" ;;
 esac
-printf "%s\n" "Run 'inbox init' to detect your AI CLI (codex / agy / grok / pi) and set up your workspace."
+printf "%s\n" "Run 'inbox init' to detect your harness (codex / agy / grok / pi) and set up your workspace."

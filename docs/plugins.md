@@ -2,7 +2,7 @@
 
 Inbox keeps its core watcher minimal and separates extensions by layer:
 
-- **Executors (`internal/executor/`)**: CLI agent adapters (`codex`, `agy`, `grok`, `pi`).
+- **Harnesses (`internal/executor/`)**: CLI agent adapters (`codex`, `agy`, `grok`, `pi`).
 - **Channels (`internal/channel/`)**: Inbound/outbound transport integrations.
 - **Clients (`clients/`)**: Visual adapters speaking [Client Protocol v1](client-protocol.md).
 - **Plugins (`internal/plugin/`)**: Workspace capability extensions that operate on task semantics, knowledge, schedules, and deterministic local tools.

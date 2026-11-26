@@ -8,37 +8,37 @@
 
 # Inbox
 
-**Maildir for AI Agents — 纯文本驱动的极轻 AI 任务后台 Watcher。**
+**Maildir for AI Agents — a lightweight, file-driven background watcher for local AI harnesses.**
 
-写下一份 Markdown 需求，由单一静态 Go 守护进程驱动本地 AI CLI 异步执行并原子交回回执，在同一份文件里继续对话或一键归档。
+Write a Markdown request, let a single static Go watcher drive your local harness asynchronously and hand back an atomic receipt, then continue or archive in the same file.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/inbox-dev/inbox/check.yml?branch=main&style=flat-square&label=CI)](https://github.com/inbox-dev/inbox/actions/workflows/check.yml)
 [![Go 1.26 · Zero Deps](https://img.shields.io/badge/Go-1.26%20%C2%B7%200%20deps-2563EB?style=flat-square)](go.mod)
-[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-111827?style=flat-square)](#30-秒快速开始)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-111827?style=flat-square)](#30-second-quick-start)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111827?style=flat-square)](LICENSE)
 
-[English](README.en.md) · [快速开始](#30-秒快速开始) · [工作区视图](#双视图工作区结构) · [为什么用文件？](docs/why-files.md) · [系统架构](docs/architecture.md) · [Client API](docs/client-protocol.md) · [Brand Assets](assets/README.md)
+[中文](README.zh.md) · [Quick Start](#30-second-quick-start) · [Workspace](#dual-view-workspace) · [Why Files?](docs/why-files.md)
 
 </div>
 
-<!-- 15 秒演示 GIF 预留位：录制完成后放到 assets/demo.gif 并取消下方注释
+<!-- 15-second demo GIF slot: record to assets/demo.gif and uncomment below
 <p align="center">
   <img src="assets/demo.gif" alt="Inbox 15-second demo: init, submit, receipt, reply, archive" width="760">
 </p>
 -->
 
 > [!NOTE]
-> **当前版本定位（`v0.1` 自用开源）**
-> Inbox 目前是作者高频自用并持续打磨的 `v0.1` 开源版本，**纯命令行 / 任意文本编辑器开箱即用，不强制装任何插件**。
-> 当前内置支持 **`codex`**、**`agy`**、**`grok`**、**`pi`** 四个本机 AI CLI；**Claude Code 支持计划后续补齐**。
+> **Project status (`v0.1` dogfooded open source)**
+> Inbox is an actively dogfooded `v0.1` release built for daily personal use. **Works out of the box with pure CLI or any text editor — zero plugins required.**
+> Currently supports **`codex`**, **`agy`**, **`grok`**, and **`pi`** harnesses; **Claude Code support is planned next**.
 
 ---
 
-## 30 秒快速开始
+## 30-Second Quick Start
 
-> 前置条件：本机已安装并登录至少一个受支持的 AI CLI（`codex` / `agy` / `grok` / `pi`）。
+> Prerequisite: install and sign in to at least one supported harness (`codex`, `agy`, `grok`, or `pi`).
 
-### macOS / Linux（Homebrew）
+### macOS / Linux (Homebrew)
 
 ```sh
 brew install inbox-dev/tap/inbox
@@ -46,7 +46,7 @@ inbox init
 inbox run
 ```
 
-### macOS / Linux（一键安装脚本）
+### macOS / Linux (`install.sh`)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/inbox-dev/inbox/main/install.sh | sh
@@ -54,7 +54,7 @@ inbox init
 inbox run
 ```
 
-### Windows（PowerShell）
+### Windows (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/inbox-dev/inbox/main/install.ps1 | iex
@@ -63,115 +63,115 @@ inbox run
 ```
 
 <details>
-<summary>从源码编译 / 使用自定义工作区目录</summary>
+<summary>Build from source / use a custom workspace path</summary>
 
-需要 Go 1.26+（零第三方 Go 依赖）：
+Requires Go 1.26+ (zero external Go dependencies):
 
 ```sh
 git clone https://github.com/inbox-dev/inbox.git && cd inbox
 sh install.sh --from-source
 ```
 
-默认工作区为 `~/inbox`，可通过环境变量 `INBOX_HOME=/path/to/ws` 或全局参数 `inbox --workspace /path/to/ws <cmd>` 隔离任意工作区。
+The default workspace is `~/inbox`. Override it anytime via `INBOX_HOME=/path/to/ws` or `inbox --workspace /path/to/ws <cmd>`.
 
 </details>
 
 ---
 
-## 10 秒看懂纯 CLI 闭环
+## Pure CLI Loop in 10 Seconds
 
-`inbox init` 会自动探测本机已安装的 AI CLI，一路回车 30 秒建好工作区；不装任何编辑器插件即可完成全流程：
+`inbox init` auto-detects installed harnesses and creates your workspace in seconds — zero editor plugins required:
 
 ```sh
-$ inbox doctor                                # 1. 检查执行器与工作区状态
-$ TASK=$(inbox submit "总结当前仓库的架构")    # 2. 投递一条任务（或直接保存 ~/inbox/new.md）
-$ inbox run --once                            # 3. 执行一轮（常驻监听用 inbox run）
-$ inbox list                                  # 4. 查看活跃任务状态
-$ inbox show "$TASK"                          # 5. 在终端直接阅读回执
-$ inbox reply "$TASK" "补充成 3 条要点"        # 6. 原会话续聊（或在回执 ## 你的答复 下保存）
-$ inbox close "$TASK" && inbox run --once     # 7. 关闭并自动按项目与月份归档
-$ inbox projects && inbox search "架构"       # 8. 按项目回顾或全文检索历史
+$ inbox doctor                                        # 1. Verify harness & workspace health
+$ TASK=$(inbox submit "Summarize this repository")    # 2. Submit a task (or save ~/inbox/new.md)
+$ inbox run --once                                    # 3. Process one cycle (use `inbox run` to watch)
+$ inbox list                                          # 4. List active tasks
+$ inbox show "$TASK"                                  # 5. Read the receipt right in your terminal
+$ inbox reply "$TASK" "Turn that into 3 bullets"      # 6. Resume the same session (or save under ## Your reply)
+$ inbox close "$TASK" && inbox run --once             # 7. Close & auto-archive under projects/
+$ inbox projects && inbox search "repository"         # 8. Browse project hubs or search full history
 ```
 
 ---
 
-## 双视图工作区结构
+## Dual-View Workspace
 
-原始任务与状态收进隐藏目录 `.inbox/`；顶层按天然字母序展开**工作视图**与**项目回顾视图**（零 `0-/1-/2-` 编号前缀）：
+Canonical task directories and daemon state stay tucked inside `.inbox/`. Top-level folders sort naturally (**`action` → `doing` → `done` → `later`** above **`projects`** and **`settings`**) with zero `0-/1-/2-` numeric prefixes:
 
 ```text
 ~/inbox/
-├── new.md                      # 随手写下需求保存即派发，不必提前选项目
-├── action/                     # [工作视图] 待你拍板、待你动手或异常任务
-├── doing/                      # [工作视图] 正在后台执行
-├── done/                       # [工作视图] 已完成待验收
-├── later/                      # [工作视图] 暂缓任务（空时自动隐藏）
-├── projects/                   # [回顾视图] 按项目沉淀的归档、产出与知识
-│   ├── INDEX.md                #   跨项目总览与最近 30 条归档
+├── new.md                      # Drop a Markdown request and save (no project required)
+├── action/                     # [Work View] Needs decision, user action, or fault recovery
+├── doing/                      # [Work View] Currently running in background
+├── done/                       # [Work View] Completed and ready for review
+├── later/                      # [Work View] Deferred items (auto-hidden when empty)
+├── projects/                   # [Review View] Project-grouped history, artifacts & knowledge
+│   ├── INDEX.md                #   Cross-project overview + 30 most recent archives
 │   └── <project>/
-│       ├── INDEX.md            #   单项目活跃任务、资产与时间线
-│       ├── archive/YYYY-MM/    #   已关闭任务的按月归档链接
-│       ├── artifacts/          #   长期交付产物
-│       └── knowledge/          #   内置 Dreaming 插件巩固的知识库（可选）
-├── settings/                   # config.json、contract.md、schedules/、skills/
-└── .inbox/                     # 隐藏底座（queue/、tasks/<id>/、state/api.json）
+│       ├── INDEX.md            #   Active tasks, asset links, and archive timeline
+│       ├── archive/YYYY-MM/    #   Monthly archive links to closed receipts
+│       ├── artifacts/          #   Durable project deliverables
+│       └── knowledge/          #   Consolidated knowledge via built-in Dreaming plugin (optional)
+├── settings/                   # config.json, contract.md, schedules/, skills/
+└── .inbox/                     # Hidden store (queue/, tasks/<id>/, state/api.json)
 ```
 
-> **Windows 兼容说明**：Windows 默认免符号链接运行（无需管理员或开发者模式），通过 `inbox list`、`inbox show`、`projects/INDEX.md` 或可选编辑器插件浏览任务，零权限报错。
+> **Windows note**: Windows runs in no-symlink mode by default (no Admin or Developer Mode required). Browse tasks via `inbox list`, `inbox show`, `projects/INDEX.md`, or the optional editor clients.
 
 ---
 
-## 支持的 AI 执行器
+## Supported Harnesses
 
-| 执行器 | 命令 | 状态 | 备注 |
+| Harness | CLI | Status | Notes |
 |---|---|---|---|
-| **Codex** | `codex` | 已支持 | 原生会话续聊、流式进度、配额快照、沙箱控制 |
-| **Antigravity** | `agy` | 已支持 | 原生 Hook 协议、会话续聊、瞬态连接退避重试 |
-| **Grok Build** | `grok` | 已支持 | 流式 JSON 解析、会话续聊、沙箱配置 |
-| **Pi** | `pi` | 已支持 | JSON 模式、会话续聊、思考强度配置 |
-| **Claude Code** | `claude` | 计划中 | 后续版本补齐 |
+| **Codex** | `codex` | Ready | Session resume, streaming progress, quota snapshots, sandbox control |
+| **Antigravity** | `agy` | Ready | Native hook protocol, session resume, transient connection retries |
+| **Grok Build** | `grok` | Ready | Streaming JSON parsing, session resume, sandbox profiles |
+| **Pi** | `pi` | Ready | JSON mode, session resume, configurable thinking effort |
+| **Claude Code** | `claude` | Planned | Coming in a follow-up release |
 
 ---
 
-## 常用命令速查
+## CLI Command Reference
 
-| 命令 | 用途 |
+| Command | Purpose |
 |---|---|
-| `inbox init` | 自动探测本机 AI CLI，交互式建立工作区并生成 `welcome` 引导任务 |
-| `inbox doctor` | 检查执行器命令、项目目录与跨平台运行提示 |
-| `inbox run [--once]` | 启动后台 Watcher（加 `--once` 跑完当前队列即退出） |
-| `inbox submit [TEXT]` | 通过命令行提交新任务（支持 `--id`、`--project`、`--model`） |
-| `inbox list [--all] [--json]` | 查看工作视图活跃任务（`--all` 包含归档） |
-| `inbox show [--path] ID` | 在终端打印指定任务的回执正文（`--path` 输出文件路径） |
-| `inbox reply ID [TEXT]` | 向指定任务续聊或发送控制词（`stop` / `later` / `now` / `close` / `restore`） |
-| `inbox close ID` | 排队关闭并归档指定任务 |
-| `inbox projects` / `archive` / `search` | 查看项目总览、按项目浏览归档、全文检索（含历史轮次） |
-| `inbox service plan\|install\|uninstall` | 注册系统后台服务（macOS launchd / Linux systemd / Windows Task Scheduler） |
-| `inbox api <subcommand>` | Client Interface v1 离线 JSON 命令（`workspace`、`list`、`receipt`、`events` 等） |
+| `inbox init` | Auto-detect installed harnesses, initialize workspace, and create the `welcome` task |
+| `inbox doctor` | Check harness binary, project paths, and platform diagnostics |
+| `inbox run [--once]` | Start the background watcher (`--once` processes the current queue and exits) |
+| `inbox submit [TEXT]` | Queue a new task from the CLI (`--id`, `--project`, `--model`) |
+| `inbox list [--all] [--json]` | Show active Work View tasks (`--all` includes archived tasks) |
+| `inbox show [--path] ID` | Print a task's current receipt (`--path` prints its file path) |
+| `inbox reply ID [TEXT]` | Continue a task or send a control action (`stop` / `later` / `now` / `close` / `restore`) |
+| `inbox close ID` | Queue a task for closing and project archiving |
+| `inbox projects` / `archive` / `search` | Browse project hubs, archived receipts, and full-text history |
+| `inbox service plan\|install\|uninstall` | Manage per-user background service (launchd / systemd / Task Scheduler) |
+| `inbox api <subcommand>` | Offline Client Interface v1 JSON commands (`workspace`, `list`, `receipt`, `events`, ...) |
 
 ---
 
-## 核心特性与可选客户端
+## Highlights & Optional Clients
 
-- **单一静态二进制**：核心 Watcher 零第三方 Go 依赖、零 Node.js 依赖，支持 macOS / Linux / Windows（`amd64` / `arm64`）。
-- **原子交回与原位续聊**：执行器只写 `.run/next-receipt.md`，由 Watcher 原子发布并保留你正在编辑的草稿；任务还在跑时直接回复即可中断并带新指令续跑原会话。
-- **零侵入默认设置**：`native_config_mode` 默认为 `"inherit"`，绝不擅自改写你的全局 CLI 配置。
-- **薄客户端接口（[Client Interface v1](docs/client-protocol.md)）**：不装插件即可用；需要侧边栏或粘贴附件体验时，可在 [`clients/`](clients/README.md) 选用零应用包补丁的 **VS Code / Cursor 扩展**（`inbox-dev.inbox`）、**Obsidian 插件**或零依赖 **TypeScript SDK**。
+- **Single static binary**: Pure Go standard library (`0` external Go deps, `0` Node.js runtime needed), cross-compiled for macOS, Linux, and Windows (`amd64` / `arm64`).
+- **Atomic handoffs & safe interrupts**: Harnesses write `.run/next-receipt.md`; the watcher publishes atomically without losing your unsent draft. Replying mid-run interrupts cleanly and resumes the same session.
+- **Non-invasive defaults**: `native_config_mode` defaults to `"inherit"` so Inbox never rewrites your global harness settings unless explicitly opted in.
+- **Thin visual adapters ([Client Interface v1](docs/client-protocol.md))**: Optional zero-patch **VS Code / Cursor extension** (`inbox-dev.inbox`), **Obsidian desktop plugin**, and zero-dependency **TypeScript SDK** live in [`clients/`](clients/README.md).
 
 ---
 
-## 文档导航
+## Documentation
 
-| 文档 | 内容 |
+| Doc | Topic |
 |---|---|
-| [docs/why-files.md](docs/why-files.md) | 为什么选择纯文本文件与双视图架构 |
-| [docs/architecture.md](docs/architecture.md) | 仓库结构、磁盘格式与核心不变量 |
-| [docs/client-protocol.md](docs/client-protocol.md) | Client Interface v1（Unix Socket / HTTP+SSE / `inbox api`） |
-| [docs/plugins.md](docs/plugins.md) | Plugin Contract v1 与内置纯 Go **Dreaming** 插件 |
-| [docs/homebrew-tap.md](docs/homebrew-tap.md) | Homebrew Tap 发布与自动更新说明 |
-| [clients/README.md](clients/README.md) | VS Code / Obsidian / TypeScript SDK 构建与打包 |
+| [docs/why-files.md](docs/why-files.md) | Why plain Markdown files and dual-view organization |
+| [docs/architecture.md](docs/architecture.md) | Repository layout, on-disk format, and core invariants |
+| [docs/client-protocol.md](docs/client-protocol.md) | Client Interface v1 (Unix Socket / HTTP+SSE / `inbox api`) |
+| [docs/plugins.md](docs/plugins.md) | Plugin Contract v1 and built-in pure-Go **Dreaming** plugin |
+| [docs/homebrew-tap.md](docs/homebrew-tap.md) | Homebrew tap setup and automated release updates |
+| [clients/README.md](clients/README.md) | Building and packaging VS Code, Obsidian, and SDK adapters |
 
-## 开发与测试
+## Development
 
 ```sh
 go test ./...
@@ -179,6 +179,6 @@ pnpm --dir clients install --frozen-lockfile
 pnpm --dir clients check
 ```
 
-## 开源许可
+## License
 
 [MIT](LICENSE)

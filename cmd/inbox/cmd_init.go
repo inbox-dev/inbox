@@ -63,18 +63,18 @@ func detectInstalledCLIs() []detectedCLI {
 func formatDetectedCLIs(found []detectedCLI, lang string) string {
 	if len(found) == 0 {
 		if lang == "en" {
-			return "No supported AI CLI found in PATH (codex / agy / grok / pi); defaulting to codex."
+			return "No supported harness found in PATH (codex / agy / grok / pi); defaulting to codex."
 		}
-		return "未在 PATH 中检测到已安装的 AI CLI（codex / agy / grok / pi），默认设为 codex（稍后安装登录即可）。"
+		return "未在 PATH 中检测到已安装的 Harness（codex / agy / grok / pi），默认设为 codex（稍后安装登录即可）。"
 	}
 	parts := make([]string, 0, len(found))
 	for _, item := range found {
 		parts = append(parts, fmt.Sprintf("%s (%s)", item.ID, item.Path))
 	}
 	if lang == "en" {
-		return "Detected AI CLIs: " + strings.Join(parts, ", ")
+		return "Detected harnesses: " + strings.Join(parts, ", ")
 	}
-	return "检测到本机 AI CLI：" + strings.Join(parts, "、")
+	return "检测到本机 Harness：" + strings.Join(parts, "、")
 }
 
 func parseYesNo(raw string) (bool, bool) {
@@ -161,7 +161,7 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 		}
 		*lang = strings.ToLower(strings.TrimSpace(*lang))
 		fmt.Fprintln(out, formatDetectedCLIs(detected, *lang))
-		if *engine, err = ask(scanner, out, choose("Agent (codex/agy/grok/pi)", "执行器 (codex/agy/grok/pi)"), *engine); err != nil {
+		if *engine, err = ask(scanner, out, "Harness (codex/agy/grok/pi)", *engine); err != nil {
 			return err
 		}
 		*engine = strings.ToLower(strings.TrimSpace(*engine))
@@ -183,7 +183,7 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	if *model != "" {
 		e, ok := cfg.Engines[*engine]
 		if !ok {
-			return errors.New(choose("Unknown agent", "执行器无效"))
+			return errors.New(choose("Unknown harness", "Harness 无效"))
 		}
 		e.Model = *model
 		cfg.Engines[*engine] = e
@@ -191,7 +191,7 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	if !*yes {
 		e, ok := cfg.Engines[*engine]
 		if !ok {
-			return errors.New(choose("Unknown agent", "执行器无效"))
+			return errors.New(choose("Unknown harness", "Harness 无效"))
 		}
 		if e.Model, err = askOptional(scanner, out, choose("Model (Enter for default)", "模型（留空直接回车走默认）"), e.Model); err != nil {
 			return err

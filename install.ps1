@@ -110,7 +110,7 @@ try {
     if ($PathEntries -notcontains $Prefix.TrimEnd('\', '/')) {
         Write-Output "Add $Prefix to your user PATH to run inbox from any directory."
     }
-    Write-Output "Run 'inbox init' to detect your AI CLI (codex / agy / grok / pi) and set up your workspace."
+    Write-Output "Run 'inbox init' to detect your harness (codex / agy / grok / pi) and set up your workspace."
 } finally {
     $ProgressPreference = $PreviousProgress
     Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue

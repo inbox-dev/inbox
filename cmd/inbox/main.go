@@ -250,7 +250,7 @@ func help(out io.Writer, lang string) {
 		fmt.Fprint(out, `inbox [--workspace PATH] COMMAND
   init [--yes] [--unattended] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
-  doctor                         Check dependencies and workspace
+  doctor                         Check harness and workspace
   status                         Show actual watcher state as JSON
   run [--once]                   Watch this workspace
   list [--all] [--project NAME] [--json]  Work view: active tasks (or all with --all)
@@ -267,14 +267,14 @@ func help(out io.Writer, lang string) {
   version
 
 Default workspace: ~/inbox (or INBOX_HOME).
-Install and sign in to your agent CLI separately.
+Install and sign in to your harness separately.
 `)
 		return
 	}
 	fmt.Fprint(out, `inbox [--workspace PATH] COMMAND
   init [--yes] [--unattended] [--language zh|en] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
-  doctor                         检查执行器和工作区
+  doctor                         检查 Harness 和工作区
   status                         以 JSON 查看监视进程状态
   run [--once]                   运行工作区监视进程
   list [--all] [--project NAME] [--json]  工作视图：列出活跃任务（加 --all 含归档）
@@ -291,7 +291,7 @@ Install and sign in to your agent CLI separately.
   version
 
 默认工作区：~/inbox，也可用 INBOX_HOME 覆盖。
-请另行安装并登录所选执行器。
+请另行安装并登录所选 Harness。
 `)
 }
 

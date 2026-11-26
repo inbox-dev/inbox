@@ -20,7 +20,7 @@ internal/
     intake.go               new.md / .inbox/queue/ intake, compose template sync, task creation
     lifecycle.go            Per-task state machine, reply queue consumption, status transitions
     model_sync.go           Runtime engine/model/effort reconciliation
-    dispatch.go             Executor spawning & session lifecycle
+    dispatch.go             Harness spawning & session lifecycle
     prompt.go               Task prompt assembly & contract injection
     stream.go               JSONL stream draining & secret redaction
     handoff.go              Atomic .run/next-receipt.md acceptance & publication
@@ -33,7 +33,7 @@ internal/
     peer.go, agy.go         Bounded peer messaging & agy lifecycle resilience
   api/                      Client Interface v1 split by resource (tasks, replies, attachments, links, server, client, events)
   capabilities/             Native Skills/MCP sync split by responsibility (sync, registry, backup, codex, json_engines, publication)
-  executor/                 Pluggable CLI executors (codex, agy + quota parser, grok, pi)
+  executor/                 Pluggable CLI harnesses (codex, agy + quota parser, grok, pi)
   channel/                  Inbound channel & notifier interfaces
   plugin/                   Plugin Contract v1 (CapabilityPlugin, ToolPlugin, AliasProvider, workspace plugin.json loader)
   plugins/

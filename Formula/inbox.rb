@@ -7,7 +7,7 @@
 #   sh scripts/render-homebrew-formula.sh --tag v0.1.0 --checksums dist/checksums.txt --output Formula/inbox.rb
 # Or let .github/workflows/release.yml update the tap automatically when HOMEBREW_TAP_TOKEN is configured.
 class Inbox < Formula
-  desc "Maildir for AI Agents — file-driven background watcher for AI CLIs"
+  desc "Maildir for AI Agents — file-driven background watcher for AI harnesses"
   homepage "https://github.com/inbox-dev/inbox"
   version "0.1.0"
   license "MIT"
@@ -45,7 +45,7 @@ class Inbox < Formula
 
   def caveats
     <<~EOS
-      Run `inbox init` to detect your installed AI CLI (codex / agy / grok / pi)
+      Run `inbox init` to detect your installed harness (codex / agy / grok / pi)
       and create your workspace (default: ~/inbox).
     EOS
   end

@@ -99,7 +99,7 @@ func apiCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 		id := fs.String("id", "", "optional task ID")
 		project := fs.String("project", "", "project name")
 		goal := fs.String("goal", "", "goal name")
-		engine := fs.String("engine", "", "executor name")
+		engine := fs.String("engine", "", "harness name")
 		model := fs.String("model", "", "model name")
 		pluginID := fs.String("plugin", "", "plugin id")
 		if err := fs.Parse(args[1:]); err != nil {

@@ -8,7 +8,7 @@
 
 # Inbox
 
-**Maildir for AI Agents — a lightweight, file-driven background watcher for local AI harnesses.**
+**[Maildir](https://cr.yp.to/proto/maildir.html) for AI Agents — a lightweight, file-driven background watcher for local AI harnesses.**
 
 Write a Markdown request, let a single static Go watcher drive your local harness asynchronously and hand back an atomic receipt, then continue or archive in the same file.
 

@@ -1,6 +1,6 @@
 # Why Files? — Maildir for AI Agents
 
-Inbox is a local-first, file-driven workspace for delegating work to AI coding agents. If you already know **Unix Maildir**, **Git**, or an **Obsidian Vault**, you already understand Inbox.
+Inbox is a local-first, file-driven workspace for delegating work to AI coding agents. If you already know **[Unix Maildir](https://cr.yp.to/proto/maildir.html)**, **Git**, or an **Obsidian Vault**, you already understand Inbox.
 
 ## 1. The Mental Model
 

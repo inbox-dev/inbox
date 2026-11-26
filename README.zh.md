@@ -8,7 +8,7 @@
 
 # Inbox
 
-**Maildir for AI Agents — 纯文本驱动的极轻 AI 任务后台 Watcher。**
+**[Maildir](https://cr.yp.to/proto/maildir.html) for AI Agents — 纯文本驱动的极轻 AI 任务后台 Watcher。**
 
 写下一份 Markdown 需求，由单一静态 Go 守护进程驱动本地 AI Harness 异步执行并原子交回回执，在同一份文件里继续对话或一键归档。
 

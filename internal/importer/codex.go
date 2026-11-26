@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/notice"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -228,15 +229,15 @@ func SyncWith(ctx context.Context, p workspace.Paths, cfg settings.Config, home 
 		}
 		title := th.Title
 		if title == "" {
-			title = "Codex automation"
+			title = i18n.T(cfg.Language, "importer.codex.default_title")
 		}
-		conclusion := "Codex automation / 定时任务: " + title + "\nSource / 来源: " + last.Status + "\n"
+		conclusion := i18n.Tf(cfg.Language, "importer.codex.conclusion_header", title, last.Status)
 		if final != "" {
 			for _, line := range strings.Split(final, "\n") {
 				conclusion += "> " + line + "\n"
 			}
 		} else {
-			conclusion += "No final answer recorded for this turn / 本轮没有最终答复。"
+			conclusion += i18n.T(cfg.Language, "importer.codex.no_final_answer")
 		}
 		next := workspace.Receipt(status, cfg.Language, conclusion)
 		nextHead, _ := workspace.SplitAnswer(next)
@@ -252,7 +253,10 @@ func SyncWith(ctx context.Context, p workspace.Paths, cfg settings.Config, home 
 				break
 			}
 		}
-		request := workspace.Document(map[string]string{"model": "codex", "project": project}, "Imported Codex automation / 导入的定时任务: "+title+"\n\nSource session: "+th.ID+"\nSource directory: "+th.CWD+"\n")
+		request := workspace.Document(
+			map[string]string{"model": "codex", "project": project},
+			i18n.Tf(cfg.Language, "importer.codex.request_body", title, th.ID, th.CWD),
+		)
 		if _, err = os.Stat(filepath.Join(dir, "request.md")); errors.Is(err, os.ErrNotExist) {
 			if err = workspace.AtomicWrite(filepath.Join(dir, "request.md"), []byte(request), 0600); err != nil {
 				return err

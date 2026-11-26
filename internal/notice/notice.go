@@ -12,9 +12,26 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
+
+func statusLabel(language, status string, fault bool) string {
+	if fault {
+		return i18n.T(language, "notice.status.fault")
+	}
+	switch status {
+	case "needs-you":
+		return i18n.T(language, "notice.status.needs_you")
+	case "your-todo":
+		return i18n.T(language, "notice.status.your_todo")
+	case "review":
+		return i18n.T(language, "notice.status.review")
+	default:
+		return ""
+	}
+}
 
 type noticeOptions struct {
 	brand, display, sound, target, editor string
@@ -53,12 +70,9 @@ func Build(goos, language, id, status, sound string, brand ...string) (Command, 
 	if len(brand) > 0 {
 		title = brand[0]
 	}
-	label := map[string]string{"needs-you": "Decision needed", "your-todo": "Action needed", "review": "Ready for review"}[status]
+	label := statusLabel(language, status, false)
 	if label == "" {
 		return Command{}, nil
-	}
-	if language == "zh" {
-		label = map[string]string{"needs-you": "要你拍板", "your-todo": "要你动手", "review": "待验收"}[status]
 	}
 	message := id + " · " + label
 	switch goos {
@@ -182,13 +196,7 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 	for _, command := range commands {
 		if runtime.GOOS == "darwin" && command != "" {
 			if info, statErr := os.Stat(command); statErr == nil && info.Mode().IsRegular() {
-				label := map[string]string{"needs-you": "Decision needed", "your-todo": "Action needed", "review": "Ready for review"}[status]
-				if cfg.Language == "zh" {
-					label = map[string]string{"needs-you": "要你拍板", "your-todo": "要你动手", "review": "待验收"}[status]
-				}
-				if options.fault {
-					label = "系统故障"
-				}
+				label := statusLabel(cfg.Language, status, options.fault)
 				openFlag, openTarget := editorOpen(options.editor, options.target)
 				args := []string{"-title", options.brand, "-subtitle", label, "-message", options.display, "-group", id, openFlag, openTarget}
 				if sound != "" {

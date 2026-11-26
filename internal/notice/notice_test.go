@@ -278,3 +278,18 @@ func TestCustomSoundStartsConcurrentlyWithBanner(t *testing.T) {
 		t.Fatalf("expected sound to run concurrently with banner: %v", err)
 	}
 }
+
+func TestStatusLabelLocalizedIncludingFault(t *testing.T) {
+	if got := statusLabel("en", "needs-you", false); got != "Decision needed" {
+		t.Fatalf("en needs-you = %q", got)
+	}
+	if got := statusLabel("zh", "needs-you", false); got != "要你拍板" {
+		t.Fatalf("zh needs-you = %q", got)
+	}
+	if got := statusLabel("en", "needs-you", true); got != "System fault" {
+		t.Fatalf("en fault = %q, want System fault", got)
+	}
+	if got := statusLabel("zh", "needs-you", true); got != "系统故障" {
+		t.Fatalf("zh fault = %q, want 系统故障", got)
+	}
+}

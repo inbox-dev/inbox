@@ -1,0 +1,21 @@
+inbox [--workspace PATH] COMMAND
+  init [--yes] [--unattended] [--language en|zh] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
+  config [get KEY|set KEY VALUE|show|check|edit]
+  doctor                         Check harness and workspace
+  status                         Show watcher state as JSON
+  run [--once]                   Watch this workspace
+  list [--all] [--project NAME] [--json]  Work view: active tasks (or all with --all)
+  show [--path] ID               Print a task's current receipt (or its file path)
+  projects [--json]              Review view: projects overview & asset counts
+  archive [--project NAME] [--json]       Review view: archived tasks by project/date
+  search [--json] [--project NAME] WORDS  Search active and archived tasks
+  submit [--id NAME] [--plugin dreaming] [TEXT]
+  reply ID [TEXT]                Continue a task or change its status
+  close ID                       Queue a task for closing and archiving
+  plugin list|enable|disable|maintenance|recall|update|<id> <tool>
+  service plan|install|uninstall  Background service
+  api <subcommand>               Client Interface v1 JSON commands
+  version
+
+Default workspace: ~/inbox (or INBOX_HOME).
+Install and sign in to your harness separately.

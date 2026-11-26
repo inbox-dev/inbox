@@ -12,6 +12,7 @@ import (
 
 	"github.com/inbox-dev/inbox/internal/executor"
 	"github.com/inbox-dev/inbox/internal/executor/builtin"
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
@@ -65,7 +66,7 @@ type Engine struct {
 
 func Defaults() Config {
 	return Config{
-		Version: 1, Language: "en", Mode: "normal", DefaultExecutor: "codex",
+		Version: 1, Language: i18n.DefaultLocale, Mode: "normal", DefaultExecutor: "codex",
 		Projects:         map[string]string{},
 		Engines:          defaultEngines(),
 		NativeConfigMode: "inherit", Editor: "auto",
@@ -155,8 +156,8 @@ func Validate(c Config) error {
 	if c.Version != 1 {
 		return fmt.Errorf("unsupported config version %d", c.Version)
 	}
-	if c.Language != "en" && c.Language != "zh" {
-		return fmt.Errorf("language must be en or zh")
+	if !i18n.IsSupported(c.Language) {
+		return fmt.Errorf("language must be one of: %s", strings.Join(i18n.Supported(), ", "))
 	}
 	if _, ok := executors.Get(c.DefaultExecutor); !ok {
 		return fmt.Errorf("unsupported default_executor %q", c.DefaultExecutor)

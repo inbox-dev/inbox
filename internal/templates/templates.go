@@ -3,13 +3,13 @@ package templates
 import (
 	"bytes"
 	"crypto/sha256"
-	"embed"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
@@ -35,8 +35,8 @@ func CheckLanguageChange(p workspace.Paths) error {
 	if err != nil {
 		return err
 	}
-	for _, lang := range []string{"zh", "en"} {
-		body, _ := contracts.ReadFile("contract." + lang + ".md")
+	for _, lang := range i18n.Supported() {
+		body, _ := i18n.RawTemplate(lang, "contract.md")
 		if bytes.Equal(current, body) {
 			return nil
 		}
@@ -46,9 +46,6 @@ func CheckLanguageChange(p workspace.Paths) error {
 	}
 	return fmt.Errorf("contract.md contains local edits; move preferences to policy.md before changing its language")
 }
-
-//go:embed contract.*.md
-var contracts embed.FS
 
 func formatFrontmatterLine(key, value string) string {
 	value = strings.TrimSpace(value)
@@ -99,19 +96,14 @@ func Compose(language string) []byte {
 }
 
 func ComposeForConfig(cfg settings.Config) []byte {
-	body := "\n<!-- Write your request here and save to dispatch. project defaults to auto for automatic classification; engine, model, and effort default from config.json and can be edited per task. -->\n"
-	if cfg.Language == "zh" {
-		body = "\n<!-- 在此写委托并保存，保存稳定后派发。project 默认 auto 自动判断；engine / model / effort 默认来自 config.json，可直接修改。 -->\n"
-	}
+	body := "\n" + i18n.T(cfg.Language, "template.compose.comment") + "\n"
 	return []byte(composeFrontmatter(cfg) + body)
 }
 
 func Install(p workspace.Paths, language string, configs ...settings.Config) error {
-	if language == "" {
-		language = "en"
-	}
-	for _, lang := range []string{"zh", "en"} {
-		body, err := contracts.ReadFile("contract." + lang + ".md")
+	language = i18n.Normalize(language)
+	for _, lang := range i18n.Supported() {
+		body, err := i18n.RawTemplate(lang, "contract.md")
 		if err != nil {
 			return err
 		}
@@ -128,7 +120,7 @@ func Install(p workspace.Paths, language string, configs ...settings.Config) err
 			}
 		}
 	}
-	selected, err := contracts.ReadFile("contract." + language + ".md")
+	selected, err := i18n.RawTemplate(language, "contract.md")
 	if err != nil {
 		return err
 	}
@@ -179,7 +171,7 @@ func Install(p workspace.Paths, language string, configs ...settings.Config) err
 }
 
 func Language(p workspace.Paths, language string) error {
-	body, err := contracts.ReadFile("contract." + language + ".md")
+	body, err := i18n.RawTemplate(language, "contract.md")
 	if err != nil {
 		return fmt.Errorf("unsupported language: %s", language)
 	}

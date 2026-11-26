@@ -48,6 +48,9 @@ func TestTerminalTurnAndUserDraft(t *testing.T) {
 	if answer != "" {
 		t.Fatal("external final became a reply", answer)
 	}
+	if !strings.Contains(string(data), "Codex automation: Title") || strings.Contains(string(data), "定时任务") {
+		t.Fatalf("expected English imported receipt, got:\n%s", data)
+	}
 	draft := string(data) + "user draft\n"
 	os.WriteFile(path, []byte(draft), 0600)
 	if err := SyncWith(context.Background(), p, cfg, "unused", q, now.Add(2*time.Minute)); err != nil {
@@ -56,5 +59,24 @@ func TestTerminalTurnAndUserDraft(t *testing.T) {
 	after, _ := os.ReadFile(path)
 	if string(after) != draft {
 		t.Fatal("overwrote user draft")
+	}
+
+	// Verify Chinese workspace produces localized Chinese receipt.
+	pZH := workspace.New(t.TempDir())
+	pZH.Ensure()
+	cfgZH := settings.Defaults()
+	cfgZH.Language = "zh"
+	if err := SyncWith(context.Background(), pZH, cfgZH, "unused", q, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := SyncWith(context.Background(), pZH, cfgZH, "unused", q, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	zhData, err := os.ReadFile(filepath.Join(pZH.Task("codex-auto-session-1"), "receipt.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(zhData), "Codex 定时任务：Title") || !strings.Contains(string(zhData), "## 结论") {
+		t.Fatalf("expected Chinese imported receipt, got:\n%s", zhData)
 	}
 }

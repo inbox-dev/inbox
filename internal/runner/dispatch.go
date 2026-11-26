@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/inbox-dev/inbox/internal/capabilities"
 	"github.com/inbox-dev/inbox/internal/executor"
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 	"log/slog"
@@ -334,15 +335,13 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		s.mu.Unlock()
 		return err
 	}
-	runningNotice := local(cfg.Language, "Running; reply here to interrupt and continue.", "正在执行；在这里回复即可中断并继续。")
+	runningNotice := i18n.T(cfg.Language, "runner.status.running")
 	if retry != nil {
 		reason := retry.Reason
 		if reason == "" {
 			reason = "EOF"
 		}
-		runningNotice = local(cfg.Language,
-			fmt.Sprintf("Startup connection error (%s); retrying automatically (%d/%d).", reason, retry.Attempt, len(agyStartRetryDelays)),
-			fmt.Sprintf("启动连接异常（%s），自动重试（第 %d/%d 次）。", reason, retry.Attempt, len(agyStartRetryDelays)))
+		runningNotice = i18n.Tf(cfg.Language, "runner.status.startup_retry", reason, retry.Attempt, len(agyStartRetryDelays))
 	}
 	if err := s.setStatus(task, cfg, "running", runningNotice, true); err != nil {
 		job.cancel()

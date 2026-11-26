@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/plugins"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -33,11 +34,9 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		}
 		meta.PID = 0
 		meta.ProcessIdentity = ""
-		meta.Fault = "Process ownership lost after restart; inspect prior run before resuming."
+		meta.Fault = i18n.T(cfg.Language, "runner.fault.ownership_lost")
 		if meta.HandedBack {
-			meta.Fault = local(cfg.Language,
-				"Process ownership was lost after the receipt was handed back; verify the delivered result before continuing.",
-				"回执交回后失去进程管理状态；继续前请核对已交付结果。")
+			meta.Fault = i18n.T(cfg.Language, "runner.fault.ownership_lost_after_handoff")
 		}
 		if err := workspace.WriteMeta(taskPath, meta); err != nil {
 			return err
@@ -64,7 +63,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		if active != nil {
 			s.interrupt(t.ID)
 		}
-		return s.setStatus(taskPath, cfg, "needs-you", local(cfg.Language, "Invalid status; choose needs-you, later or closed.", "状态无效；请选择 needs-you、later 或 closed。"))
+		return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.invalid"))
 	}
 	if handled, err := s.syncTaskModel(cfg, t, taskPath, &meta, string(data), active); err != nil || handled {
 		return err
@@ -84,7 +83,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		return nil
 	}
 	if active == nil && t.Status == "running" && !meta.Queued && meta.AgyStartRetry == nil {
-		return s.setStatus(taskPath, cfg, "needs-you", local(cfg.Language, "No round is running. Reply to continue.", "当前没有执行中的轮次；请回复以继续。"))
+		return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.no_running_round"))
 	}
 	if active == nil && t.Status == "running" && meta.AgyStartRetry != nil {
 		if !time.Now().Before(meta.AgyStartRetry.RetryAt) {
@@ -118,7 +117,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 
 		priorPending := meta.Pending
 		if meta.Pending != "" {
-			meta.Pending = meta.Pending + "\n\n" + local(cfg.Language, "Next reply:\n", "下一条答复：\n") + answer
+			meta.Pending = meta.Pending + "\n\n" + i18n.T(cfg.Language, "runner.reply.next_prefix") + answer
 		} else {
 			meta.Pending = answer
 		}
@@ -148,7 +147,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 				meta.Pending = ""
 				_ = workspace.WriteMeta(taskPath, meta)
 				s.interrupt(t.ID)
-				return s.setStatus(taskPath, cfg, "needs-you", local(cfg.Language, "Stopped.", "已停止。"))
+				return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.stopped"))
 			}
 			if isOne(command, "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档") {
 				meta.Pending = priorPending
@@ -156,7 +155,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 					return err
 				}
 				s.interrupt(t.ID)
-				return s.setStatus(taskPath, cfg, "closed", local(cfg.Language, "Closed.", "已归档。"))
+				return s.setStatus(taskPath, cfg, "closed", i18n.T(cfg.Language, "runner.status.closed"))
 			}
 			if isOne(command, "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说") {
 				s.interrupt(t.ID)
@@ -165,18 +164,18 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 				if err := workspace.WriteMeta(taskPath, meta); err != nil {
 					return err
 				}
-				return s.setStatus(taskPath, cfg, "later", local(cfg.Language, "Paused.", "已搁置。"))
+				return s.setStatus(taskPath, cfg, "later", i18n.T(cfg.Language, "runner.status.paused"))
 			}
 			s.interrupt(t.ID)
 			// The canceled process's completion handler starts the pending continuation.
-			return s.setStatus(taskPath, cfg, "running", local(cfg.Language, "Interrupting current round to handle your reply.", "正在中断当前轮并处理你的答复。"))
+			return s.setStatus(taskPath, cfg, "running", i18n.T(cfg.Language, "runner.status.interrupting"))
 		}
 		if isOne(command, "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档") {
 			meta.Pending = priorPending
 			if err := workspace.WriteMeta(taskPath, meta); err != nil {
 				return err
 			}
-			return s.setStatus(taskPath, cfg, "closed", local(cfg.Language, "Closed.", "已归档。"))
+			return s.setStatus(taskPath, cfg, "closed", i18n.T(cfg.Language, "runner.status.closed"))
 		}
 		if isOne(command, "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说") {
 			meta.Pending = priorPending
@@ -186,7 +185,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 			if err := workspace.WriteMeta(taskPath, meta); err != nil {
 				return err
 			}
-			return s.setStatus(taskPath, cfg, "later", local(cfg.Language, "Paused.", "已搁置。"))
+			return s.setStatus(taskPath, cfg, "later", i18n.T(cfg.Language, "runner.status.paused"))
 		}
 		if t.Status == "later" && isOne(command, "now", "回来", "拿回来", "现在做") {
 			meta.Pending = priorPending
@@ -197,23 +196,23 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 			if !isOne(nextStatus, "needs-you", "your-todo", "review", "closed") {
 				nextStatus = "needs-you"
 			}
-			return s.setStatus(taskPath, cfg, nextStatus, local(cfg.Language, "Resumed.", "已恢复。"))
+			return s.setStatus(taskPath, cfg, nextStatus, i18n.T(cfg.Language, "runner.status.resumed"))
 		}
 		if t.Status == "closed" && isOne(command, "restore", "恢复") {
 			meta.Pending = priorPending
 			if err := workspace.WriteMeta(taskPath, meta); err != nil {
 				return err
 			}
-			note := local(cfg.Language, "Restored. Reply to continue.", "已恢复，可回复继续。")
+			note := i18n.T(cfg.Language, "runner.status.restored")
 			if _, err := os.Stat(filepath.Join(taskPath, "scratch")); errors.Is(err, os.ErrNotExist) {
-				note += local(cfg.Language, " Temporary scratch files were already cleaned.", " 临时过程文件此前已清理。")
+				note = i18n.T(cfg.Language, "runner.status.restored_scratch_cleaned")
 			}
 			return s.setStatus(taskPath, cfg, "needs-you", note)
 		}
 		if isOne(command, "stop", "停", "停止") {
 			meta.Pending = ""
 			_ = workspace.WriteMeta(taskPath, meta)
-			return s.setStatus(taskPath, cfg, "needs-you", local(cfg.Language, "Stopped.", "已停止。"))
+			return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.stopped"))
 		}
 		return s.start(ctx, cfg, taskPath, meta.Pending, true)
 	}
@@ -221,7 +220,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		return s.start(ctx, cfg, taskPath, "", false)
 	}
 	if active == nil && t.Status == "running" && meta.PID == 0 && meta.Pending != "" {
-		return s.fail(taskPath, cfg, local(cfg.Language, "Interrupted before delivering the saved reply. Reply to continue.", "已保存答复，但续跑前中断；请回复后继续。"))
+		return s.fail(taskPath, cfg, i18n.T(cfg.Language, "runner.fault.interrupted_before_reply"))
 	}
 	if active == nil && t.Status == "closed" {
 		if err := s.sweepScratch(taskPath, cfg, meta); err != nil {
@@ -233,7 +232,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 	}
 	if active == nil && t.Status == "review" && cfg.ReviewSeconds > 0 && meta.Updated != "" {
 		if when, ok := workspace.ParseTimestamp(meta.Updated); ok && time.Since(when) > time.Duration(cfg.ReviewSeconds)*time.Second {
-			return s.setStatus(taskPath, cfg, "closed", local(cfg.Language, "Completed and archived.", "已完成并归档。"), true)
+			return s.setStatus(taskPath, cfg, "closed", i18n.T(cfg.Language, "runner.status.auto_archived"), true)
 		}
 	}
 	return nil
@@ -251,7 +250,7 @@ func saveDirectDraft(task string, cfg settings.Config, meta *workspace.Meta, rec
 		return err // The receipt still contains the draft for repair.
 	}
 	if meta.Pending != "" {
-		meta.Pending += "\n\n" + local(cfg.Language, "Next reply:\n", "下一条答复：\n") + saved
+		meta.Pending += "\n\n" + i18n.T(cfg.Language, "runner.reply.next_prefix") + saved
 	} else {
 		meta.Pending = saved
 	}
@@ -304,9 +303,9 @@ func (s *Service) holdDisabledPlugin(task string, cfg settings.Config, receipt, 
 func disabledPluginMessage(cfg settings.Config, id string) string {
 	if p, ok := plugins.DefaultRegistry().Get(id); ok {
 		name := p.Descriptor(cfg.Language, cfg.Plugins[id]).Name
-		return local(cfg.Language, name+" is disabled. Enable it, then send a new reply to continue.", name+"已停用。启用后发送新答复才能继续。")
+		return i18n.Tf(cfg.Language, "runner.plugin.disabled", name)
 	}
-	return local(cfg.Language, "Plugin is unavailable: "+id, "插件不可用："+id)
+	return i18n.Tf(cfg.Language, "runner.plugin.unavailable", id)
 }
 
 func holdQueuedReplies(task string) ([]string, error) {
@@ -439,12 +438,6 @@ func appendReply(task, text string) error {
 	_, err = fmt.Fprintf(f, "## %s\n%s\n\n", time.Now().Format("2006-01-02 15:04"), text)
 	return err
 }
-func local(lang, en, zh string) string {
-	if lang == "zh" {
-		return zh
-	}
-	return en
-}
 func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion string, silent ...bool) error {
 	if status == "" {
 		status = "needs-you"
@@ -455,6 +448,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 	}
 	path := filepath.Join(task, "receipt.md")
 	previous := filepath.Join(task, ".run", "prev-receipt.md")
+	replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
 	for attempt := 0; attempt < 4; attempt++ {
 		current, err := os.ReadFile(path)
 		if err != nil {
@@ -463,7 +457,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 		source := current
 		if status == "running" && workspace.Status(string(current)) != "running" {
 			head, _ := workspace.SplitAnswer(string(current))
-			if err := workspace.AtomicWrite(previous, []byte(head+local(cfg.Language, "## Your reply\n", "## 你的答复\n")), 0600); err != nil {
+			if err := workspace.AtomicWrite(previous, []byte(head+replyHeading+"\n"), 0600); err != nil {
 				return err
 			}
 		}
@@ -489,29 +483,29 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 			fields["status"] = status
 			fields["updated"] = workspace.FormatTimestamp(now)
 			if strings.TrimSpace(body) == "" {
-				body = local(cfg.Language, "## Conclusion\n", "## 结论\n")
+				body = "## " + i18n.T(cfg.Language, "receipt.heading.conclusion") + "\n"
 			}
-			note := local(cfg.Language, "> Status: ", "> 状态：") + conclusion
-			if idx := strings.Index(body, "\n> Status: "); idx >= 0 {
-				end := strings.Index(body[idx+1:], "\n")
-				if end >= 0 {
-					body = body[:idx+1] + body[idx+1+end+1:]
+			note := i18n.T(cfg.Language, "receipt.status_prefix") + conclusion
+			for _, prefix := range i18n.AllValues("receipt.status_prefix") {
+				if idx := strings.Index(body, "\n"+prefix); idx >= 0 {
+					if end := strings.Index(body[idx+1:], "\n"); end >= 0 {
+						body = body[:idx+1] + body[idx+1+end+1:]
+					}
 				}
 			}
-			if idx := strings.Index(body, "\n> 状态："); idx >= 0 {
-				end := strings.Index(body[idx+1:], "\n")
-				if end >= 0 {
-					body = body[:idx+1] + body[idx+1+end+1:]
+			inserted := false
+			for _, heading := range i18n.AllValues("receipt.heading.conclusion") {
+				marker := "## " + heading + "\n"
+				if strings.HasPrefix(body, marker) {
+					body = strings.Replace(body, marker, marker+note+"\n", 1)
+					inserted = true
+					break
 				}
 			}
-			if strings.HasPrefix(body, "## Conclusion\n") {
-				body = strings.Replace(body, "## Conclusion\n", "## Conclusion\n"+note+"\n", 1)
-			} else if strings.HasPrefix(body, "## 结论\n") {
-				body = strings.Replace(body, "## 结论\n", "## 结论\n"+note+"\n", 1)
-			} else {
+			if !inserted {
 				body = note + "\n" + body
 			}
-			body = strings.TrimRight(body, "\n") + "\n\n" + local(cfg.Language, "## Your reply", "## 你的答复") + "\n"
+			body = strings.TrimRight(body, "\n") + "\n\n" + replyHeading + "\n"
 			next = workspace.Document(fields, body)
 		}
 		next = sessionReceipt(next, task, cfg, meta)
@@ -559,7 +553,7 @@ func (s *Service) fail(task string, cfg settings.Config, reason string) error {
 	_ = os.Remove(filepath.Join(task, ".run", "stdin.txt"))
 	meta.AgyStartRetry = nil
 	_ = workspace.WriteMeta(task, meta)
-	return s.setStatus(task, cfg, "needs-you", local(cfg.Language, "Round failed: ", "本轮失败：")+reason)
+	return s.setStatus(task, cfg, "needs-you", i18n.Tf(cfg.Language, "runner.fault.round_failed", reason))
 }
 func (s *Service) interrupt(id string) {
 	s.mu.Lock()

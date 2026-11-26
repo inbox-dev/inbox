@@ -3,13 +3,12 @@ package main
 import (
 	"fmt"
 	"io"
+
+	"github.com/inbox-dev/inbox/internal/i18n"
 )
 
 func printBanner(out io.Writer, lang string) {
-	tagline := "Delegate in files, continue where you left off."
-	if lang == "zh" {
-		tagline = "用文件委托任务，在同一处继续。"
-	}
+	tagline := i18n.T(lang, "cli.banner.tagline")
 	fmt.Fprintf(out, ` .---------.
  |  +---------+
  |  |         |   Inbox (%s)

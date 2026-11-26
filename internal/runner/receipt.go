@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
@@ -49,24 +50,25 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		}, v)
 	}
 	isRunning := fm["status"] == "running"
-	section := "<!-- inbox-session:start -->\n" + local(cfg.Language, "## Session", "## 会话") + "\n\n"
-	section += fmt.Sprintf("- %s: `%s` · `%s`", local(cfg.Language, "Agent / model", "执行器 / 模型"), clean(meta.Engine), clean(model))
+	section := "<!-- inbox-session:start -->\n## " + i18n.T(cfg.Language, "receipt.heading.session") + "\n\n"
+	section += fmt.Sprintf("- %s: `%s` · `%s`", i18n.T(cfg.Language, "receipt.session.agent_model"), clean(meta.Engine), clean(model))
 	if effort != "" {
-		section += " · " + local(cfg.Language, "reasoning ", "推理 ") + clean(effort)
+		section += " · " + i18n.Tf(cfg.Language, "receipt.session.reasoning", clean(effort))
 	}
 	if meta.ServiceTier != "" {
-		section += " · " + local(cfg.Language, "service ", "服务 ") + clean(meta.ServiceTier)
+		section += " · " + i18n.Tf(cfg.Language, "receipt.session.service", clean(meta.ServiceTier))
 	}
 	section += "\n"
 	if quota := formatQuotaText(meta.Engine, meta.Quota, model, cfg.Language); quota != "" {
-		section += "- " + local(cfg.Language, "Quota: ", "额度：") + quota + "\n"
+		section += "- " + i18n.Tf(cfg.Language, "receipt.session.quota", quota) + "\n"
 	}
 	if usage := usageText(meta.Usage); usage != "" {
-		section += "- " + local(cfg.Language, "This round: ", "本轮消耗：") + usage + "\n"
+		section += "- " + i18n.Tf(cfg.Language, "receipt.session.usage", usage) + "\n"
 	}
-	section += "\n" + local(cfg.Language, "Progress: ", "运行进度：") + workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task) + " · " + local(cfg.Language, "Conversation: ", "对话记录：") + workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task) + "\n"
+	section += "\n" + i18n.Tf(cfg.Language, "receipt.session.progress", workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task)) +
+		" · " + i18n.Tf(cfg.Language, "receipt.session.conversation", workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task)) + "\n"
 	if !isRunning && meta.SessionID != "" {
-		section += "\n" + local(cfg.Language, "Session ID: ", "会话 ID：") + "`" + clean(meta.SessionID) + "`\n"
+		section += "\n" + i18n.Tf(cfg.Language, "receipt.session.id", "`"+clean(meta.SessionID)+"`") + "\n"
 		command := cfg.Engines[meta.Engine].Command
 		if command == "" {
 			command = meta.Engine
@@ -74,11 +76,11 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		flag := map[string]string{"codex": "resume", "agy": "--conversation", "grok": "--session-id", "pi": "--session-id"}[meta.Engine]
 		if project := cfg.Projects[meta.Project]; flag != "" && project != "" {
 			quote := func(value string) string { return "'" + strings.ReplaceAll(clean(value), "'", "'\"'\"'") + "'" }
-			section += "\n" + local(cfg.Language, "Terminal resume:", "终端续聊：") + "\n\n```sh\ncd " + quote(project) + " && " + quote(command) + " " + flag + " " + quote(meta.SessionID) + "\n```\n"
+			section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\ncd " + quote(project) + " && " + quote(command) + " " + flag + " " + quote(meta.SessionID) + "\n```\n"
 		}
 	}
 	section += "<!-- inbox-session:end -->\n"
-	body = strings.TrimRight(head, "\n") + "\n\n" + section + "\n" + local(cfg.Language, "## Your reply", "## 你的答复") + "\n"
+	body = strings.TrimRight(head, "\n") + "\n\n" + section + "\n## " + i18n.T(cfg.Language, "receipt.heading.reply") + "\n"
 	if reply != "" {
 		body += reply + "\n"
 	}
@@ -160,9 +162,9 @@ func quotaText(raw json.RawMessage, lang string) string {
 		} else if math.Mod(w.Minutes, 60) == 0 {
 			label = fmt.Sprintf("%gh", w.Minutes/60)
 		}
-		part := fmt.Sprintf("%s %s %.0f%%", label, local(lang, "remaining", "剩"), math.Max(0, math.Min(100, 100-*w.Used)))
+		part := i18n.Tf(lang, "quota.remaining", label, fmt.Sprintf("%.0f%%", math.Max(0, math.Min(100, 100-*w.Used))))
 		if w.Resets > 0 {
-			part += " (" + time.Unix(w.Resets, 0).Local().Format("01-02 15:04") + local(lang, " reset)", " 重置)")
+			part += " " + i18n.Tf(lang, "quota.reset", time.Unix(w.Resets, 0).Local().Format("01-02 15:04"))
 		}
 		parts = append(parts, part)
 	}

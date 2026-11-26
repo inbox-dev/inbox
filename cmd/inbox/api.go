@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/inbox-dev/inbox/internal/api"
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
@@ -226,12 +227,12 @@ func apiCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	case "events":
 		info, err := api.Discover(p)
 		if err != nil {
-			return fmt.Errorf("watcher api unavailable (is inbox run active?): %w", err)
+			return errors.New(i18n.Tf(language(p), "cli.api.unavailable", err))
 		}
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		return api.NewClient(info).StreamEvents(ctx, out)
 	default:
-		return fmt.Errorf("unknown api subcommand %q", args[0])
+		return errors.New(i18n.Tf(language(p), "cli.api.unknown_subcommand", args[0]))
 	}
 }

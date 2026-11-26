@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 	"log/slog"
@@ -101,7 +102,7 @@ func (s *Service) syncTaskModel(cfg settings.Config, t workspace.Task, taskPath 
 		if active != nil {
 			s.interrupt(t.ID)
 		}
-		return true, s.setStatus(taskPath, cfg, "needs-you", local(cfg.Language, "Invalid task model configuration: ", "任务模型配置无效：")+err.Error())
+		return true, s.setStatus(taskPath, cfg, "needs-you", i18n.Tf(cfg.Language, "runner.model.invalid", err.Error()))
 	}
 	targetEffort := fmEffort
 	if !effortChanged {
@@ -123,7 +124,7 @@ func (s *Service) syncTaskModel(cfg settings.Config, t workspace.Task, taskPath 
 			if active != nil {
 				s.interrupt(t.ID)
 			}
-			return true, s.setStatus(taskPath, cfg, "needs-you", local(cfg.Language, "Invalid task model configuration: ", "任务模型配置无效：")+err.Error())
+			return true, s.setStatus(taskPath, cfg, "needs-you", i18n.Tf(cfg.Language, "runner.model.invalid", err.Error()))
 		}
 	}
 	oldEngine, oldModel := curEngine, curModel
@@ -164,9 +165,7 @@ func (s *Service) syncTaskModel(cfg settings.Config, t workspace.Task, taskPath 
 		if newEffort != "" {
 			detail += " · effort: " + newEffort
 		}
-		return true, s.setStatus(taskPath, cfg, "running", local(cfg.Language,
-			fmt.Sprintf("Switched to %s (%s); restarting current round.", newEngine, detail),
-			fmt.Sprintf("已切换为 %s（%s），正在中断当前轮并重跑。", newEngine, detail)))
+		return true, s.setStatus(taskPath, cfg, "running", i18n.Tf(cfg.Language, "runner.model.switched", newEngine, detail))
 	}
 	if err := workspace.WriteMeta(taskPath, *meta); err != nil {
 		return false, err

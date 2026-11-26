@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/plugins"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -17,7 +18,18 @@ import (
 	"time"
 )
 
-var handoffConclusion = regexp.MustCompile(`(?m)^## (?:结论|Conclusion)[ \t]*\r?$`)
+func joinRegexAlts(values []string, extra ...string) string {
+	all := make([]string, 0, len(values)+len(extra))
+	for _, v := range values {
+		all = append(all, regexp.QuoteMeta(v))
+	}
+	for _, v := range extra {
+		all = append(all, regexp.QuoteMeta(v))
+	}
+	return strings.Join(all, "|")
+}
+
+var handoffConclusion = regexp.MustCompile(`(?m)^## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.conclusion")) + `)[ \t]*\r?$`)
 
 func completeHandoff(raw string) bool {
 	status := workspace.Status(raw)
@@ -200,7 +212,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 				reason = fmt.Sprint(waitErr)
 			}
 			slog.Error("round failed after handoff", "task", filepath.Base(task), "engine", engine, "reason", reason)
-			_ = s.fail(task, cfg, local(cfg.Language, "Receipt was handed back, but the process failed on exit; verify the delivered result: ", "回执已交回，但进程收尾失败；请核对已交付结果：")+reason)
+			_ = s.fail(task, cfg, i18n.Tf(cfg.Language, "runner.fault.exit_after_handoff", reason))
 		}
 		return
 	}
@@ -229,7 +241,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		slog.Info("round interrupted", "task", filepath.Base(task), "engine", engine)
 		if parent.Err() != nil {
 			if !statusChanged {
-				_ = s.setStatus(task, cfg, "needs-you", local(cfg.Language, "Service stopped during the round; inspect progress before continuing.", "服务在本轮中停止；请先检查进度再继续。"))
+				_ = s.setStatus(task, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.service_stopped"))
 			}
 			return
 		}
@@ -283,7 +295,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 			return
 		}
 		quoted := "> " + strings.ReplaceAll(strings.TrimSpace(final), "\n", "\n> ")
-		next = []byte(workspace.Receipt("needs-you", cfg.Language, local(cfg.Language, "Agent replied:\n", "执行器已回答：\n")+quoted))
+		next = []byte(workspace.Receipt("needs-you", cfg.Language, i18n.Tf(cfg.Language, "runner.receipt.agent_replied", quoted)))
 	} else if err != nil {
 		_ = s.fail(task, cfg, err.Error())
 		return
@@ -315,12 +327,13 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 		}
 		fm["status"] = "needs-you"
 		status = "needs-you"
-		body += "\n" + local(cfg.Language, "Agent-filled reply was withheld: ", "执行器填写的答复区已隔离：") + workspace.FileLink(evidence) + "\n"
+		body += "\n" + i18n.Tf(cfg.Language, "runner.receipt.agent_reply_withheld", workspace.FileLink(evidence)) + "\n"
 	}
 	now := time.Now()
 	fm["updated"] = workspace.FormatTimestamp(now)
 	head = workspace.Document(fm, body)
-	next = []byte(strings.TrimRight(head, "\n") + "\n\n" + local(cfg.Language, "## Your reply", "## 你的答复") + "\n")
+	replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
+	next = []byte(strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n")
 	next = []byte(sessionReceipt(string(next), task, cfg, meta))
 	meta.ReceiptEngine, meta.ReceiptModel, meta.ReceiptEffort = receiptModelFields(cfg, meta)
 	receiptPath := filepath.Join(task, "receipt.md")
@@ -344,7 +357,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 		candidate := next
 		if pending != "" && pending != meta.LastAnswer {
 			head, _ := workspace.SplitAnswer(string(next))
-			candidate = []byte(strings.TrimRight(head, "\n") + "\n\n" + local(cfg.Language, "## Your reply", "## 你的答复") + "\n" + pending + "\n")
+			candidate = []byte(strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n" + pending + "\n")
 		}
 		latest, err := os.ReadFile(receiptPath)
 		if err != nil {

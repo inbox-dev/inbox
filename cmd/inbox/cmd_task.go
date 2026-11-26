@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/plugins"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -73,10 +74,11 @@ func statusRank(status, fault string) int {
 }
 
 func listCommand(p workspace.Paths, args []string, out io.Writer) error {
+	lang := language(p)
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
-	jsonOutput := fs.Bool("json", false, "output as JSON")
-	showAll := fs.Bool("all", false, "include archived (closed) tasks")
-	project := fs.String("project", "", "filter by project")
+	jsonOutput := fs.Bool("json", false, i18n.T(lang, "cli.task.flag.json"))
+	showAll := fs.Bool("all", false, i18n.T(lang, "cli.task.flag.all"))
+	project := fs.String("project", "", i18n.T(lang, "cli.task.flag.project"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -86,7 +88,7 @@ func listCommand(p workspace.Paths, args []string, out io.Writer) error {
 	tasks, err := workspace.List(p)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return errors.New(localized(p, "Run inbox init first", "请先运行 inbox init"))
+			return errors.New(i18n.T(lang, "cli.init_required"))
 		}
 		return err
 	}
@@ -114,7 +116,7 @@ func listCommand(p workspace.Paths, args []string, out io.Writer) error {
 		return filtered[i].ID < filtered[j].ID
 	})
 	if len(filtered) == 0 {
-		fmt.Fprintln(out, localized(p, "Work view is clear. Use `inbox projects` or `inbox list --all` to browse history.", "工作视图已清空。可用 `inbox projects` 或 `inbox list --all` 查看归档历史。"))
+		fmt.Fprintln(out, i18n.T(lang, "cli.task.list.empty"))
 		return nil
 	}
 	color := useColor(out)
@@ -132,8 +134,9 @@ func listCommand(p workspace.Paths, args []string, out io.Writer) error {
 }
 
 func projectsCommand(p workspace.Paths, args []string, out io.Writer) error {
+	lang := language(p)
 	fs := flag.NewFlagSet("projects", flag.ContinueOnError)
-	jsonOutput := fs.Bool("json", false, "output as JSON")
+	jsonOutput := fs.Bool("json", false, i18n.T(lang, "cli.task.flag.json"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -148,7 +151,7 @@ func projectsCommand(p workspace.Paths, args []string, out io.Writer) error {
 		return printJSON(out, projects)
 	}
 	if len(projects) == 0 {
-		fmt.Fprintln(out, localized(p, "No projects yet.", "暂无项目。"))
+		fmt.Fprintln(out, i18n.T(lang, "cli.task.projects.empty"))
 		return nil
 	}
 	fmt.Fprintf(out, "%-18s %6s %8s %9s %9s  %s\n", "PROJECT", "ACTIVE", "ARCHIVED", "ARTIFACTS", "KNOWLEDGE", "INDEX")
@@ -161,9 +164,10 @@ func projectsCommand(p workspace.Paths, args []string, out io.Writer) error {
 }
 
 func archiveCommand(p workspace.Paths, args []string, out io.Writer) error {
+	lang := language(p)
 	fs := flag.NewFlagSet("archive", flag.ContinueOnError)
-	jsonOutput := fs.Bool("json", false, "output as JSON")
-	project := fs.String("project", "", "filter by project")
+	jsonOutput := fs.Bool("json", false, i18n.T(lang, "cli.task.flag.json"))
+	project := fs.String("project", "", i18n.T(lang, "cli.task.flag.project"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -173,7 +177,7 @@ func archiveCommand(p workspace.Paths, args []string, out io.Writer) error {
 	tasks, err := workspace.List(p)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return errors.New(localized(p, "Run inbox init first", "请先运行 inbox init"))
+			return errors.New(i18n.T(lang, "cli.init_required"))
 		}
 		return err
 	}
@@ -197,7 +201,7 @@ func archiveCommand(p workspace.Paths, args []string, out io.Writer) error {
 		return printJSON(out, archived)
 	}
 	if len(archived) == 0 {
-		fmt.Fprintln(out, localized(p, "No archived tasks yet.", "暂无归档任务。"))
+		fmt.Fprintln(out, i18n.T(lang, "cli.task.archive.empty"))
 		return nil
 	}
 	cfg, _ := settings.Load(p)
@@ -220,9 +224,10 @@ func archiveCommand(p workspace.Paths, args []string, out io.Writer) error {
 }
 
 func searchCommand(p workspace.Paths, args []string, out io.Writer) error {
+	lang := language(p)
 	fs := flag.NewFlagSet("search", flag.ContinueOnError)
-	jsonOutput := fs.Bool("json", false, "return matches as JSON")
-	project := fs.String("project", "", "limit to a project")
+	jsonOutput := fs.Bool("json", false, i18n.T(lang, "cli.task.flag.json"))
+	project := fs.String("project", "", i18n.T(lang, "cli.task.flag.project"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -238,7 +243,7 @@ func searchCommand(p workspace.Paths, args []string, out io.Writer) error {
 		fmt.Fprintf(out, "%s  [%s]  (%s)  %s\n%s\n%s\n\n", match.ID, match.Status, proj, match.Title, match.Excerpt, workspace.FileLink(filepath.Join(match.Path, "receipt.md")))
 	}
 	if len(matches) == 0 {
-		fmt.Fprintln(out, localized(p, "No matching tasks, including archived history.", "没有匹配的任务（已包含归档历史）。"))
+		fmt.Fprintln(out, i18n.T(lang, "cli.task.search.empty"))
 	}
 	return nil
 }
@@ -252,11 +257,12 @@ func readText(args []string, in io.Reader) (string, error) {
 }
 
 func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error {
+	lang := language(p)
 	fs := flag.NewFlagSet("submit", flag.ContinueOnError)
-	id := fs.String("id", "", "task name")
-	project := fs.String("project", "", "project name")
-	model := fs.String("model", "", "agent/model override")
-	plugin := fs.String("plugin", "", "built-in plugin ID")
+	id := fs.String("id", "", i18n.T(lang, "cli.task.flag.id"))
+	project := fs.String("project", "", i18n.T(lang, "cli.task.flag.submit_project"))
+	model := fs.String("model", "", i18n.T(lang, "cli.task.flag.model"))
+	plugin := fs.String("plugin", "", i18n.T(lang, "cli.task.flag.plugin"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -265,7 +271,7 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 		return err
 	}
 	if strings.TrimSpace(text) == "" {
-		return errors.New(localized(p, "Request is empty", "委托为空"))
+		return errors.New(i18n.T(lang, "cli.task.submit.empty"))
 	}
 	if *plugin != "" {
 		cfg, err := settings.Load(p)
@@ -273,7 +279,7 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 			return err
 		}
 		if !plugins.EnabledInWorkspace(p, cfg, *plugin) {
-			return fmt.Errorf(localized(p, "Plugin %s is unavailable", "插件 %s 不可用"), *plugin)
+			return errors.New(i18n.Tf(lang, "cli.task.submit.plugin_unavailable", *plugin))
 		}
 	}
 	if *id == "" {
@@ -289,7 +295,7 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 		*id = base + "-" + suffix
 	}
 	if !workspace.SafeID(*id) {
-		return errors.New(localized(p, "Invalid task name", "任务名无效"))
+		return errors.New(i18n.T(lang, "cli.task.submit.invalid_name"))
 	}
 	if err = p.Ensure(); err != nil {
 		return err
@@ -317,6 +323,7 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 }
 
 func reply(p workspace.Paths, args []string, in io.Reader, out io.Writer) error {
+	lang := language(p)
 	if len(args) < 1 || !workspace.SafeID(args[0]) {
 		return errors.New("reply ID TEXT")
 	}
@@ -325,7 +332,7 @@ func reply(p workspace.Paths, args []string, in io.Reader, out io.Writer) error 
 		return err
 	}
 	if strings.TrimSpace(text) == "" {
-		return errors.New(localized(p, "Reply is empty", "答复为空"))
+		return errors.New(i18n.T(lang, "cli.task.reply.empty"))
 	}
 	path := filepath.Join(p.Task(args[0]), "receipt.md")
 	data, err := os.ReadFile(path)
@@ -334,28 +341,29 @@ func reply(p workspace.Paths, args []string, in io.Reader, out io.Writer) error 
 	}
 	head, answer := workspace.SplitAnswer(string(data))
 	if head == string(data) {
-		return errors.New(localized(p, "Receipt has no reply section", "回执没有答复区"))
+		return errors.New(i18n.T(lang, "cli.task.reply.no_section"))
 	}
 	if strings.TrimSpace(answer) != "" {
-		return errors.New(localized(p, "A saved reply is still pending", "已存答复仍待收取"))
+		return errors.New(i18n.T(lang, "cli.task.reply.saved_pending"))
 	}
 	entries, err := os.ReadDir(filepath.Join(p.Task(args[0]), ".run", "reply-inbox"))
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	if len(entries) > 0 {
-		return errors.New(localized(p, "A queued reply is still pending", "已有排队答复，请稍后"))
+		return errors.New(i18n.T(lang, "cli.task.reply.queued_pending"))
 	}
 	if err = workspace.QueueReply(p.Task(args[0]), text); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, localized(p, "Reply queued", "答复已排队"))
+	fmt.Fprintln(out, i18n.T(lang, "cli.task.reply.queued"))
 	return nil
 }
 
 func showCommand(p workspace.Paths, args []string, out io.Writer) error {
+	lang := language(p)
 	fs := flag.NewFlagSet("show", flag.ContinueOnError)
-	pathOnly := fs.Bool("path", false, "print the receipt file path")
+	pathOnly := fs.Bool("path", false, i18n.T(lang, "cli.task.flag.path"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -367,7 +375,7 @@ func showCommand(p workspace.Paths, args []string, out io.Writer) error {
 	data, err := os.ReadFile(receiptPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf(localized(p, "Task %q not found", "未找到任务 %q"), id)
+			return errors.New(i18n.Tf(lang, "cli.task.not_found", id))
 		}
 		return err
 	}
@@ -386,6 +394,7 @@ func showCommand(p workspace.Paths, args []string, out io.Writer) error {
 }
 
 func closeCommand(p workspace.Paths, args []string, out io.Writer) error {
+	lang := language(p)
 	if len(args) != 1 || !workspace.SafeID(args[0]) {
 		return errors.New("close ID")
 	}
@@ -394,27 +403,27 @@ func closeCommand(p workspace.Paths, args []string, out io.Writer) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf(localized(p, "Task %q not found", "未找到任务 %q"), id)
+			return errors.New(i18n.Tf(lang, "cli.task.not_found", id))
 		}
 		return err
 	}
 	head, answer := workspace.SplitAnswer(string(data))
 	if head == string(data) {
-		return errors.New(localized(p, "Receipt has no reply section", "回执没有答复区"))
+		return errors.New(i18n.T(lang, "cli.task.reply.no_section"))
 	}
 	if strings.TrimSpace(answer) != "" {
-		return errors.New(localized(p, "A saved reply is still pending", "已存答复仍待收取"))
+		return errors.New(i18n.T(lang, "cli.task.reply.saved_pending"))
 	}
 	entries, err := os.ReadDir(filepath.Join(p.Task(id), ".run", "reply-inbox"))
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	if len(entries) > 0 {
-		return errors.New(localized(p, "A queued reply is still pending", "已有排队答复，请稍后"))
+		return errors.New(i18n.T(lang, "cli.task.reply.queued_pending"))
 	}
 	if err = workspace.QueueReply(p.Task(id), "close"); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, localized(p, "Close queued", "已排队归档"))
+	fmt.Fprintln(out, i18n.T(lang, "cli.task.close.queued"))
 	return nil
 }

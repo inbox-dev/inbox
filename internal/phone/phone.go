@@ -15,18 +15,18 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
 const quietSeconds = 10
-const sendWord = "发出"
-const sendHintZH = "写完后在最后一行写「发出」。"
-const sendHintEN = "Write send as the last line to submit."
 const boxSendHint = "写完在最后一行写「发出」。"
+const legacyNewHintZH = "在下面写一条新委托，最后一行写「发出」就派发。"
 const newKey = "new"
 
 var imageRE = regexp.MustCompile(`src="data:image/(png|jpe?g|gif|webp|heic|heif);base64,([A-Za-z0-9+/=\s]+)"`)
@@ -98,31 +98,59 @@ func saveState(path string, state phoneState) error {
 	}
 	return workspace.AtomicWrite(path, append(data, '\n'), 0600)
 }
-func digest(s string) string { sum := sha256.Sum256([]byte(s)); return hex.EncodeToString(sum[:12]) }
-func title(id string) string { return id }
-func heading(lang string) string {
-	if lang == "zh" {
-		return "你的答复"
+func digest(s string) string       { sum := sha256.Sum256([]byte(s)); return hex.EncodeToString(sum[:12]) }
+func title(id string) string       { return id }
+func heading(lang string) string   { return i18n.T(lang, "receipt.heading.reply") }
+func newTitle(lang string) string  { return i18n.T(lang, "phone.new_title") }
+func sentTitle(lang string) string { return i18n.T(lang, "phone.received") }
+func hint(lang string) string      { return i18n.T(lang, "phone.send_hint") }
+
+func isSendWord(word string) bool {
+	for _, candidate := range i18n.AllValues("phone.send_word") {
+		if strings.EqualFold(word, candidate) {
+			return true
+		}
 	}
-	return "Your reply"
+	return false
 }
-func newTitle(lang string) string {
-	if lang == "zh" {
-		return "新委托"
+
+func containsSendWord(plain string) bool {
+	for _, candidate := range i18n.AllValues("phone.send_word") {
+		if strings.Contains(plain, candidate) {
+			return true
+		}
 	}
-	return "New request"
+	return false
 }
-func sentTitle(lang string) string {
-	if lang == "zh" {
-		return "已收到"
+
+func isSendHintLine(line string) bool {
+	if line == boxSendHint || line == legacyNewHintZH {
+		return true
 	}
-	return "Received"
+	for _, h := range i18n.AllValues("phone.send_hint") {
+		if line == h {
+			return true
+		}
+	}
+	return false
 }
-func hint(lang string) string {
-	if lang == "zh" {
-		return sendHintZH
+
+func isReceivedPrefixLine(line string) bool {
+	if strings.HasPrefix(line, "回执：") {
+		return true
 	}
-	return sendHintEN
+	for _, r := range i18n.AllValues("phone.received") {
+		if strings.HasPrefix(line, r+":") || strings.HasPrefix(line, r+"：") {
+			return true
+		}
+	}
+	return false
+}
+
+func isKeptNoteSection(name string) bool {
+	return slices.Contains(i18n.AllValues("receipt.heading.conclusion"), name) ||
+		slices.Contains(i18n.AllValues("phone.section.decisions"), name) ||
+		slices.Contains(i18n.AllValues("phone.section.issues"), name)
 }
 func stripLinks(text string) string {
 	return markdownLinkRE.ReplaceAllString(commentRE.ReplaceAllString(strings.ReplaceAll(text, "&nbsp;", " "), ""), "$1")
@@ -150,7 +178,7 @@ func noteForTask(id, receipt, lang string) string {
 	for _, line := range lines {
 		if strings.HasPrefix(line, "## ") {
 			name := strings.TrimPrefix(line, "## ")
-			keep = name == "结论" || name == "要你定的" || name == "异常" || name == "Conclusion" || name == "Decisions" || name == "Issues"
+			keep = isKeptNoteSection(name)
 			if keep {
 				selected = append(selected, line)
 			}
@@ -187,7 +215,7 @@ func sentText(plain, after string) (string, bool) {
 	}
 	rest := make([]string, 0, len(lines)-start)
 	for _, line := range lines[start:] {
-		if line == sendHintZH || line == sendHintEN || line == boxSendHint || line == "在下面写一条新委托，最后一行写「发出」就派发。" || strings.HasPrefix(line, "回执：") || strings.HasPrefix(line, "已收到：") || strings.HasPrefix(line, "Received:") {
+		if isSendHintLine(line) || isReceivedPrefixLine(line) {
 			continue
 		}
 		rest = append(rest, line)
@@ -199,7 +227,7 @@ func sentText(plain, after string) (string, bool) {
 		return "", false
 	}
 	last := strings.Trim(strings.TrimSpace(rest[len(rest)-1]), "。.!！ ")
-	if last != sendWord && last != "send" {
+	if !isSendWord(last) {
 		return "", false
 	}
 	return strings.TrimSpace(strings.Join(rest[:len(rest)-1], "\n")), true
@@ -210,7 +238,7 @@ func hasDraft(plain, after string) bool {
 		if strings.TrimSpace(line) == after {
 			for _, rest := range lines[i+1:] {
 				v := strings.TrimSpace(rest)
-				if v != "" && v != sendHintZH && v != sendHintEN && v != boxSendHint {
+				if v != "" && !isSendHintLine(v) {
 					return true
 				}
 			}
@@ -244,7 +272,7 @@ func syncPass(ctx context.Context, p workspace.Paths, cfg settings.Config, clien
 	} else {
 		note := byID[state.New.Note]
 		r := state.New
-		if r.AwaitBaseline && !strings.Contains(note.Plain, sendWord) {
+		if r.AwaitBaseline && !containsSendWord(note.Plain) {
 			r.Baseline = hashPlain(note.Plain)
 			r.AwaitBaseline = false
 			state.New = r

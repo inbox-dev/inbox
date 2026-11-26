@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
@@ -243,7 +244,7 @@ func (s *Service) syncClassificationStatus(cfg settings.Config) error {
 		}
 		return nil
 	}
-	message := fmt.Sprintf("%d %s", pending, local(cfg.Language, "request(s) awaiting AI naming/project routing", "条委托等待 AI 命名或项目识别"))
+	message := i18n.Tf(cfg.Language, "runner.classification.pending", pending)
 	if problem != "" {
 		message += ": " + problem
 	}

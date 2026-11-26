@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/plugins"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -40,7 +41,7 @@ func pluginCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer
 		if err := reg.Set(p, id, settings.PluginConfig{Enabled: enabled, Maintenance: enabled && current.Maintenance}); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, localized(p, "Plugin setting saved", "插件设置已保存"))
+		fmt.Fprintln(out, i18n.T(cfg.Language, "cli.plugin.saved"))
 		return nil
 	case "maintenance":
 		if len(args) < 2 || len(args) > 3 || (args[1] != "on" && args[1] != "off") {
@@ -53,7 +54,7 @@ func pluginCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer
 		if err := plugins.Set(p, id, settings.PluginConfig{Enabled: true, Maintenance: args[1] == "on"}); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, localized(p, "Maintenance setting saved", "自动整理设置已保存"))
+		fmt.Fprintln(out, i18n.T(cfg.Language, "cli.plugin.maintenance_saved"))
 		return nil
 	case "recall", "update":
 		if args[0] == "update" && len(args) != 1 {

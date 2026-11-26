@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/inbox-dev/inbox/internal/channel"
 	"github.com/inbox-dev/inbox/internal/executor/builtin"
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/importer"
 	"github.com/inbox-dev/inbox/internal/lock"
 	"github.com/inbox-dev/inbox/internal/notice"
@@ -383,9 +384,9 @@ func (s *Service) loadConfig() (settings.Config, error) {
 			_ = workspace.AtomicWrite(filepath.Join(s.paths.State(), "config-error.txt"), []byte(reason+"\n"), 0600)
 			s.configError = reason
 			s.configSourceHash = sourceHash
-			message := local(s.config.Language, "Configuration rejected; keeping the last valid settings. Check Settings or .inbox/state/config-error.txt for the reason.", "配置未通过校验，继续使用上一份有效设置。原因可在设置或 .inbox/state/config-error.txt 查看。")
+			message := i18n.T(s.config.Language, "runner.config.rejected_keep")
 			if !s.hasConfig {
-				message = local(s.config.Language, "Configuration rejected; the watcher could not start. Check .inbox/state/config-error.txt.", "配置未通过校验，监视进程无法启动。请查看 .inbox/state/config-error.txt。")
+				message = i18n.T(s.config.Language, "runner.config.rejected_start")
 			}
 			s.configFeedback(settings.ConfigStatus{State: "rejected", Message: message, SourceHash: sourceHash})
 		}
@@ -405,11 +406,11 @@ func (s *Service) loadConfig() (settings.Config, error) {
 		if !s.hasConfig {
 			keys = []string{}
 		}
-		message := local(cfg.Language, "Configuration loaded by Inbox.", "Inbox 已读取配置。")
+		message := i18n.T(cfg.Language, "runner.config.loaded")
 		if len(keys) > 0 {
-			message = local(cfg.Language, "Configuration accepted: ", "配置已通过校验并读取：") + strings.Join(keys, ", ") + ".\n" + settings.ChangeSummary(cfg.Language, keys)
+			message = i18n.Tf(cfg.Language, "runner.config.accepted", strings.Join(keys, ", "), settings.ChangeSummary(cfg.Language, keys))
 		} else if recovered {
-			message = local(cfg.Language, "Configuration recovered; the valid settings are in use again.", "配置已恢复有效，监视进程已重新采用这份设置。")
+			message = i18n.T(cfg.Language, "runner.config.recovered")
 		}
 		s.configFeedback(settings.ConfigStatus{State: "applied", Keys: keys, Message: message, Digest: settings.ConfigDigest(cfg), SourceHash: sourceHash})
 		slog.Info("configuration accepted", "changed_keys", keys, "recovered", recovered)

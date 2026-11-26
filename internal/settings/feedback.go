@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/inbox-dev/inbox/internal/i18n"
 )
 
 // ConfigDigest identifies settings without publishing values (or credentials).
@@ -74,41 +76,35 @@ func ChangedKeys(old, next Config) []string {
 
 // ChangeMessage describes the actual boundary of a setting, not just a save.
 func ChangeMessage(language, key string) string {
-	pick := func(en, zh string) string {
-		if language == "zh" {
-			return zh
-		}
-		return en
-	}
 	switch {
 	case key == "native_config_mode":
-		return pick("Future rounds inherit the agent's native Skills/MCP configuration when set to inherit; Inbox does not publish capabilities in that mode. Managed mode publishes before dispatch.", "设为 inherit 后，后续轮次沿用执行器原生 Skills/MCP 配置，Inbox 不再发布能力；managed 模式在派发前同步。")
+		return i18n.T(language, "settings.change.native_config_mode")
 	case key == "codex_sandbox":
-		return pick("Future Codex rounds use this sandbox setting. Existing rounds keep their launch setting.", "后续 Codex 轮次采用这个沙箱设置；正在跑的轮次保留启动时的设置。")
+		return i18n.T(language, "settings.change.codex_sandbox")
 	case key == "default_executor" || strings.HasPrefix(key, "engines.") && (strings.HasSuffix(key, ".model") || strings.HasSuffix(key, ".reasoning_effort")):
-		return pick("New sessions use this default; existing conversations keep their agent and model.", "新会话使用这个默认值；已有会话保留原执行器和模型。")
+		return i18n.T(language, "settings.change.default_model")
 	case strings.HasPrefix(key, "engines.") && (strings.HasSuffix(key, ".skills") || strings.HasSuffix(key, ".mcp")):
-		return pick("In managed mode, selected capabilities publish before the next round and affect the native CLI. In inherit mode, Inbox leaves native capabilities with their existing owner. Current rounds do not reload.", "managed 模式下，所选能力在下一轮前同步并影响原生 CLI；inherit 模式下，Inbox 沿用现有配置。正在跑的轮次不重载。")
+		return i18n.T(language, "settings.change.capabilities")
 	case key == "unattended":
-		return pick("When enabled, queued requests can start on the next scan. When disabled, no new rounds start; running rounds continue.", "开启后排队委托可在下次扫描启动；关闭后不再启动新轮次，正在跑的轮次继续。")
+		return i18n.T(language, "settings.change.unattended")
 	case key == "mode":
-		return pick("Controls execution mode.", "用于控制执行模式。")
+		return i18n.T(language, "settings.change.mode")
 	case key == "language":
-		return pick("Menus and new receipts use this language; existing conversation text is unchanged. Custom contracts are preserved.", "菜单和新回执使用所选语言，历史正文不翻译，自定义约定会保留。")
+		return i18n.T(language, "settings.change.language")
 	case key == "default_project" || key == "auto_classify":
-		return pick("Applies to incoming requests; existing tasks keep their project. Explicit request fields take precedence.", "作用于后续收件；已有任务保留项目，委托中明确填写的值优先。")
+		return i18n.T(language, "settings.change.project_routing")
 	case key == "review_seconds":
-		return pick("On the next scan, completed tasks without replies may archive according to the new retention period, including existing completed tasks.", "下次扫描按新时长归档无答复的已完成任务，已有完成任务也适用。")
+		return i18n.T(language, "settings.change.review_seconds")
 	case key == "scratch_days":
-		return pick("On the next scan, archived task scratch files may be removed according to the new retention period.", "下次扫描按新保留天数清理已归档任务的过程文件。")
+		return i18n.T(language, "settings.change.scratch_days")
 	case strings.HasPrefix(key, "plugins."):
-		return pick("Future dispatch uses the plugin selection. Disabling preserves its data; maintenance controls future scheduled work.", "后续派发采用新插件选择；停用保留数据，自动整理开关控制后续计划任务。")
+		return i18n.T(language, "settings.change.plugins")
 	case strings.HasPrefix(key, "notification"):
-		return pick("Future rounds use the new notification settings; running rounds keep the settings captured at launch.", "后续轮次使用新的通知设置；正在跑的轮次保留启动时的设置。")
+		return i18n.T(language, "settings.change.notifications")
 	case strings.HasPrefix(key, "projects.") || strings.HasPrefix(key, "engines."):
-		return pick("Applies at the next dispatch; running processes keep their current directory and command.", "下次派发采用新配置；运行中的进程保留当前目录和命令。")
+		return i18n.T(language, "settings.change.targets")
 	default:
-		return pick("The watcher reads this on its next scan; no service restart is needed.", "监视进程在下次扫描读取，不需要重启服务。")
+		return i18n.T(language, "settings.change.default")
 	}
 }
 

@@ -15,6 +15,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/inbox-dev/inbox/internal/i18n"
 )
 
 type Paths struct{ Root string }
@@ -191,7 +193,18 @@ func NewID(title string) string {
 	return id
 }
 
-var comments = regexp.MustCompile(`(?s)<!--.*?-->`)
+var (
+	comments      = regexp.MustCompile(`(?s)<!--.*?-->`)
+	replyHeadings = buildReplyHeadings()
+)
+
+func buildReplyHeadings() map[string]bool {
+	m := map[string]bool{"## Your Reply": true}
+	for _, heading := range i18n.AllValues("receipt.heading.reply") {
+		m["## "+heading] = true
+	}
+	return m
+}
 
 func SplitAnswer(text string) (head, answer string) {
 	offset := 0
@@ -212,7 +225,7 @@ func SplitAnswer(text string) (head, answer string) {
 		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
 			fenced = !fenced
 		}
-		if !fenced && (trimmed == "## 你的答复" || trimmed == "## Your reply" || trimmed == "## Your Reply") {
+		if !fenced && replyHeadings[trimmed] {
 			answer = strings.TrimSpace(comments.ReplaceAllString(text[nextOffset:], ""))
 			answer = strings.TrimSpace(strings.ReplaceAll(answer, "&nbsp;", ""))
 			return text[:offset], answer
@@ -277,10 +290,8 @@ func CompareTimestamps(a, b string) int {
 
 func Status(text string) string { f, _ := ReadDocument(text); return f["status"] }
 func Receipt(status, language, conclusion string) string {
-	first, last := "Conclusion", "Your reply"
-	if language == "zh" {
-		first, last = "结论", "你的答复"
-	}
+	first := i18n.T(language, "receipt.heading.conclusion")
+	last := i18n.T(language, "receipt.heading.reply")
 	body := fmt.Sprintf("## %s\n\n%s\n\n## %s\n", first, conclusion, last)
 	return Document(map[string]string{"status": status, "updated": FormatTimestamp(time.Now())}, body)
 }

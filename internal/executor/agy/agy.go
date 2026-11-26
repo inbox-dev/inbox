@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/inbox-dev/inbox/internal/executor"
+	"github.com/inbox-dev/inbox/internal/i18n"
 )
 
 type Executor struct{}
@@ -124,15 +125,9 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 		}
 	}
 	if kind == "init" || kind == "result" {
-		state.ProgressLines = append(state.ProgressLines, localized(state.Language, "Session update", "会话状态更新"))
+		state.ProgressLines = append(state.ProgressLines, i18n.T(state.Language, "executor.agy.session_update"))
 	}
 	return nil
-}
-func localized(lang, en, zh string) string {
-	if lang == "zh" {
-		return zh
-	}
-	return en
 }
 func (Executor) ResumeHint(command, projectDir, sessionID string) string {
 	if command == "" {

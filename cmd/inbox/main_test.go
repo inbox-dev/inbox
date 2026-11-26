@@ -362,3 +362,43 @@ func TestShowCloseAndLongSubmitID(t *testing.T) {
 		t.Fatalf("expected safe submit ID <= 55 chars, got %q (len=%d)", id, len(id))
 	}
 }
+
+func TestChineseWorkspaceInitDoctorAndWelcome(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws-zh")
+	projectDir := t.TempDir()
+	out := new(bytes.Buffer)
+	call := func(args ...string) error {
+		out.Reset()
+		return run(append([]string{"--workspace", root}, args...), strings.NewReader(""), out, out)
+	}
+	if err := call("init", "--yes", "--language", "zh", "--project", projectDir); err != nil {
+		t.Fatalf("zh init failed: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "工作区已就绪") || !strings.Contains(out.String(), "下一步：") {
+		t.Fatalf("expected Chinese init summary, got:\n%s", out.String())
+	}
+	if err := call("show", "welcome"); err != nil {
+		t.Fatal(err)
+	}
+	welcome := out.String()
+	if !strings.Contains(welcome, "## 结论") || !strings.Contains(welcome, "## 你的答复") || !strings.Contains(welcome, "projects/default/") {
+		t.Fatalf("unexpected zh welcome receipt:\n%s", welcome)
+	}
+	newMD, err := os.ReadFile(filepath.Join(root, "new.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(newMD), "在此写委托并保存") {
+		t.Fatalf("expected Chinese compose comment in new.md:\n%s", newMD)
+	}
+	if err := call("config", "check"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "配置校验通过") {
+		t.Fatalf("expected Chinese config check output, got: %q", out.String())
+	}
+	_ = call("doctor")
+	if !strings.Contains(out.String(), "提示：后台无人值守执行已关闭") || !strings.Contains(out.String(), "平台：") {
+		t.Fatalf("expected localized zh doctor output:\n%s", out.String())
+	}
+}

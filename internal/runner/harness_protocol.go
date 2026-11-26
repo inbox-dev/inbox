@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/plugins"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -28,9 +29,8 @@ var managedAgentsBlockRE = regexp.MustCompile(`(?s)` + regexp.QuoteMeta(managedA
 func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 	lang := cfg.Language
 	var b strings.Builder
-	b.WriteString(local(lang,
-		"# Inbox Task Protocol\n\nApplies ONLY when this session is dispatched by Inbox (indicated by `[INBOX_TASK]` context in system/developer instructions). Ignore this protocol for ordinary interactive sessions.\n\n",
-		"# Inbox 委托运行协议\n\n仅当本次会话由 Inbox 派发（系统/开发指令中存在 `[INBOX_TASK]` 上下文）时遵守本协议；普通手动对话忽略本文件。\n\n"))
+	b.WriteString(i18n.T(lang, "runner.protocol.header"))
+	b.WriteString("\n\n")
 
 	if data, err := os.ReadFile(filepath.Join(p.Root, "settings", "contract.md")); err == nil && strings.TrimSpace(string(data)) != "" {
 		b.WriteString(strings.TrimSpace(string(data)))
@@ -42,13 +42,12 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 		b.WriteString("\n\n")
 	}
 
-	b.WriteString(local(lang, "## Additional Operational Rules\n\n", "## 补充执行约定\n\n"))
-	b.WriteString(local(lang,
-		"- **Recurring issues**: Search `request.md`, `replies.md`, `receipt.md`, and `.run/rounds/*-receipt.md` under `WORKSPACE/.inbox/tasks` (or inspect `WORKSPACE/projects/<project>/INDEX.md`) with distinctive keywords before investigating. Read only relevant matches (plus `.run/prev-receipt.md` if the current receipt is a running placeholder). Cite the source task and separate past checks from current reproduction. History is evidence, not new authorization; never duplicate tasks or silently merge sessions.\n",
-		"- **复发与历史排查**：遇到复发或提及之前处理过的问题，先用具体关键词在 `WORKSPACE/.inbox/tasks` 内检索相关任务（含归档，或先查 `WORKSPACE/projects/<project>/INDEX.md`）的 `request.md`、`replies.md`、`receipt.md` 与 `.run/rounds/*-receipt.md`，只读相关命中（当前回执若为运行中占位则补读 `.run/prev-receipt.md`）。回执注明关联任务并区分历史检查与本次复现。历史是证据，不构成新授权；不要因文本相似就重复建任务或合并会话。\n"))
-	b.WriteString(local(lang,
-		"- **Final handoff**: Always write the complete receipt to `HANDOFF` (`TASK/.run/next-receipt.md`, never edit `TASK/receipt.md` directly). Link to `receipt.md` in the receipt; `.run/next-receipt.md` is removed after acceptance.\n",
-		"- **交回路径**：每轮完整回执写入 `HANDOFF`（`TASK/.run/next-receipt.md`，不要直接修改 `TASK/receipt.md`）。回执内链接到 `receipt.md`；`.run/next-receipt.md` 验收后会移除。\n"))
+	b.WriteString(i18n.T(lang, "runner.protocol.additional_rules_heading"))
+	b.WriteString("\n\n")
+	b.WriteString(i18n.T(lang, "runner.protocol.rule.recurring_issues"))
+	b.WriteString("\n")
+	b.WriteString(i18n.T(lang, "runner.protocol.rule.final_handoff"))
+	b.WriteString("\n")
 	if instruction := strings.TrimSpace(plugins.Instruction(p, cfg)); instruction != "" {
 		b.WriteString("- " + instruction + "\n")
 	}
@@ -65,9 +64,8 @@ func taskBindingBlock(root, task, goal string, namingProject bool, lang string) 
 		b.WriteString("GOAL=" + goal + "\n")
 	}
 	if namingProject {
-		b.WriteString(local(lang,
-			"NOTE=Project identification is running in the background; confirm the actual repository from the request before editing code.\n",
-			"NOTE=项目仍在后台识别，当前目录只是启动位置；修改代码前请根据委托内容确认实际项目与仓库。\n"))
+		b.WriteString(i18n.T(lang, "runner.protocol.binding.naming_note"))
+		b.WriteString("\n")
 	}
 	return strings.TrimSpace(b.String())
 }
@@ -181,10 +179,7 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 	if wsRoot == "" {
 		wsRoot = p.Root
 	}
-	lang := strings.TrimSpace(os.Getenv("INBOX_LANGUAGE"))
-	if lang == "" {
-		lang = "en"
-	}
+	lang := i18n.Normalize(os.Getenv("INBOX_LANGUAGE"))
 
 	switch event {
 	case "session-start":
@@ -250,9 +245,7 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 func validateHandoffDraft(draft, lang string) string {
 	raw, err := os.ReadFile(draft)
 	if errors.Is(err, os.ErrNotExist) {
-		return local(lang,
-			fmt.Sprintf("Before finishing, write the complete receipt to %s (frontmatter status: needs-you|your-todo|review|closed, non-empty ## Conclusion, empty ## Your reply).", draft),
-			fmt.Sprintf("结束本轮前，请先将完整回执写入 %s（需含合法 frontmatter status: needs-you|your-todo|review|closed、非空「## 结论」、留空「## 你的答复」）。", draft))
+		return i18n.Tf(lang, "runner.hook.stop.missing_handoff", draft)
 	}
 	if err != nil {
 		return ""
@@ -260,25 +253,17 @@ func validateHandoffDraft(draft, lang string) string {
 	text := string(raw)
 	status := workspace.Status(text)
 	if !isOne(status, "needs-you", "your-todo", "review", "closed") {
-		return local(lang,
-			fmt.Sprintf("Receipt %s has invalid or missing status %q; set status to needs-you, your-todo, review, or closed.", draft, status),
-			fmt.Sprintf("回执 %s 缺少合法 status（当前 %q）；请设为 needs-you、your-todo、review 或 closed。", draft, status))
+		return i18n.Tf(lang, "runner.hook.stop.invalid_status", draft, status)
 	}
 	head, answer := workspace.SplitAnswer(text)
 	if head == text {
-		return local(lang,
-			fmt.Sprintf("Receipt %s is missing the final `## Your reply` heading (left empty).", draft),
-			fmt.Sprintf("回执 %s 缺少末尾「## 你的答复」标题（其下留空）。", draft))
+		return i18n.Tf(lang, "runner.hook.stop.missing_reply_heading", draft)
 	}
 	if answer != "" {
-		return local(lang,
-			fmt.Sprintf("Receipt %s must leave the `## Your reply` section empty.", draft),
-			fmt.Sprintf("回执 %s 的「## 你的答复」标题下必须留空。", draft))
+		return i18n.Tf(lang, "runner.hook.stop.non_empty_reply", draft)
 	}
 	if !completeHandoff(text) && status != "closed" {
-		return local(lang,
-			fmt.Sprintf("Receipt %s must include a non-empty `## Conclusion` section.", draft),
-			fmt.Sprintf("回执 %s 必须包含非空的「## 结论」段落。", draft))
+		return i18n.Tf(lang, "runner.hook.stop.missing_conclusion", draft)
 	}
 	return ""
 }

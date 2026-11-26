@@ -7,13 +7,14 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
 var (
 	staleReceiptTaskPathRE = regexp.MustCompile(`(?:\(/\.inbox/tasks/|\b\.inbox/tasks/|\(/tasks/|\btasks/)([a-z0-9]+(?:-[a-z0-9]+)*)/\.run/`)
-	staleReceiptSessionRE  = regexp.MustCompile("(?m)^(?:会话 ID|Session ID)[:：]\\s*`([^`\\s]+)`")
+	staleReceiptSessionRE  = regexp.MustCompile("(?m)^(?:" + joinRegexAlts(i18n.AllValues("receipt.session.id_label")) + ")[:：]\\s*`([^`\\s]+)`")
 )
 
 // reconcileStaleViewFiles recovers replies saved into orphaned regular files

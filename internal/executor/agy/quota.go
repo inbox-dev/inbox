@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/inbox-dev/inbox/internal/i18n"
 )
 
 var (
@@ -151,14 +153,14 @@ func FormatQuota(raw json.RawMessage, model, lang string) string {
 		if !ok {
 			continue
 		}
-		part := fmt.Sprintf("%s %s %d%%", label, localized(lang, "remaining", "剩"), percent)
+		part := i18n.Tf(lang, "quota.remaining", label, fmt.Sprintf("%d%%", percent))
 		if at, err := time.Parse(time.RFC3339, reset[label]); err == nil {
 			at = at.Local()
 			format := "01-02 15:04"
 			if at.Format("2006-01-02") == time.Now().Format("2006-01-02") {
 				format = "15:04"
 			}
-			part += " (" + at.Format(format) + localized(lang, " reset)", " 重置)")
+			part += " " + i18n.Tf(lang, "quota.reset", at.Format(format))
 		}
 		parts = append(parts, part)
 	}

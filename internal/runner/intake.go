@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/plugins"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/templates"
@@ -305,12 +306,12 @@ func composeAcceptedNotice(cfg settings.Config, accepted, body string) string {
 	}
 	label = strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ", "\r", " ").Replace(label)
 	rel := filepath.ToSlash(filepath.Join(".inbox", "tasks", filepath.Base(accepted), "receipt.md"))
-	prefix := local(cfg.Language, "Accepted.", "已收下。")
+	prefix := i18n.T(cfg.Language, "runner.intake.accepted")
 	return fmt.Sprintf("\n> %s %s [%s](%s)\n", stamp, prefix, label, rel)
 }
 
 var commentsRE = regexp.MustCompile(`(?s)<!--.*?-->`)
-var acceptedRE = regexp.MustCompile(`(?m)^> [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} (?:Accepted / 已收下。|Accepted\.|已收下。|这段和刚派发过的一条一字不差，没有再派发。)[^\n]*\n?`)
+var acceptedRE = regexp.MustCompile(`(?m)^> [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} (?:` + joinRegexAlts(i18n.AllValues("runner.intake.accepted"), "Accepted / 已收下。", "这段和刚派发过的一条一字不差，没有再派发。") + `)[^\n]*\n?`)
 
 func firstLine(s string) string {
 	for _, line := range strings.Split(s, "\n") {
@@ -405,7 +406,7 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 	if err := workspace.WriteMeta(stage, meta); err != nil {
 		return err
 	}
-	if err := workspace.AtomicWrite(filepath.Join(stage, "receipt.md"), []byte(workspace.Receipt("running", cfg.Language, local(cfg.Language, "Queued for dispatch.", "已排队，等待派发。"))), 0644); err != nil {
+	if err := workspace.AtomicWrite(filepath.Join(stage, "receipt.md"), []byte(workspace.Receipt("running", cfg.Language, i18n.T(cfg.Language, "runner.status.queued"))), 0644); err != nil {
 		return err
 	}
 	if err := os.Rename(stage, taskPath); err != nil {

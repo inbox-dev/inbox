@@ -10,12 +10,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
 var (
-	deliverablesSectionRE = regexp.MustCompile(`(?s)## (?:产物|Artifacts)\s*\n(.*?)(?:\n## |\z)`)
+	deliverablesSectionRE = regexp.MustCompile(`(?s)## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.artifacts")) + `)\s*\n(.*?)(?:\n## |\z)`)
 	trivialTaskPrefixes   = []string{"casual-greeting", "hello-greeting", "notification-test"}
 	deliverableExts       = map[string]bool{
 		".md": true, ".html": true, ".sh": true, ".py": true, ".sql": true,

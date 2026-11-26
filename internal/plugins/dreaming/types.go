@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
@@ -96,10 +97,21 @@ type SourceState struct {
 	Outcome      string `json:"outcome,omitempty"`
 }
 
+func joinRegexAlts(values []string, extra ...string) string {
+	all := make([]string, 0, len(values)+len(extra))
+	for _, v := range values {
+		all = append(all, regexp.QuoteMeta(v))
+	}
+	for _, v := range extra {
+		all = append(all, regexp.QuoteMeta(v))
+	}
+	return strings.Join(all, "|")
+}
+
 var (
 	sessionBlockRE  = regexp.MustCompile(`(?s)<!--\s*inbox-session:start\s*-->.*?<!--\s*inbox-session:end\s*-->`)
-	legacySessionRE = regexp.MustCompile(`(?s)\n## (?:会话|Session)\n.*?(?:\n## (?:你的答复|Your reply|Your Reply)|\z)`)
-	replySectionRE  = regexp.MustCompile(`(?s)\n## (?:你的答复|Your reply|Your Reply)\b.*`)
+	legacySessionRE = regexp.MustCompile(`(?s)\n## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.session")) + `)\n.*?(?:\n## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.reply"), "Your Reply") + `)|\z)`)
+	replySectionRE  = regexp.MustCompile(`(?s)\n## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.reply"), "Your Reply") + `)\b.*`)
 	markdownLinkRE  = regexp.MustCompile(`\[[^\]]+\]\(([^)\s]+)\)`)
 	legacyPayloadRE = regexp.MustCompile(`vscode://[^/\s]+/open\?payload=([A-Za-z0-9_-]+)`)
 	lineSuffixRE    = regexp.MustCompile(`(?::\d+(?:-\d+)?|#L\d+(?:-L\d+)?)$`)

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/lock"
 	"github.com/inbox-dev/inbox/internal/plugins"
 	"github.com/inbox-dev/inbox/internal/settings"
@@ -32,12 +33,13 @@ func configuration(p workspace.Paths, args []string, in io.Reader, out io.Writer
 		return err
 	}
 	if len(args) == 0 {
+		lang := language(p)
 		scanner := bufio.NewScanner(in)
-		key, err := ask(scanner, out, localized(p, "Setting path (language, engines.codex.model, ...)", "配置项（language、engines.codex.model 等）"), "language")
+		key, err := ask(scanner, out, i18n.T(lang, "cli.config.prompt.key"), "language")
 		if err != nil {
 			return err
 		}
-		value, err := ask(scanner, out, localized(p, "Value (JSON or text)", "新值（JSON 或文字）"), "")
+		value, err := ask(scanner, out, i18n.T(lang, "cli.config.prompt.value"), "")
 		if err != nil {
 			return err
 		}
@@ -74,7 +76,7 @@ func configuration(p workspace.Paths, args []string, in io.Reader, out io.Writer
 		if err = settings.Validate(cfg); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, localized(p, "Configuration valid", "配置有效"))
+		fmt.Fprintln(out, i18n.T(language(p), "cli.config.valid"))
 		return nil
 	case "edit":
 		editor := os.Getenv("VISUAL")
@@ -122,7 +124,7 @@ func setConfig(p workspace.Paths, old settings.Config, values map[string]any, ke
 		enabled, maintenance := cur.Enabled, cur.Maintenance
 		var value bool
 		if err := json.Unmarshal([]byte(raw), &value); err != nil {
-			return errors.New(localized(p, "Expected true or false", "请输入 true 或 false"))
+			return errors.New(i18n.T(language(p), "cli.config.err.expected_bool"))
 		}
 		if strings.HasSuffix(key, ".enabled") {
 			enabled = value
@@ -209,15 +211,16 @@ func watcherStatus(p workspace.Paths) (string, error) {
 }
 
 func configSaved(p workspace.Paths, key string, out io.Writer) error {
-	fmt.Fprintf(out, localized(p, "Saved: %s\n%s\n", "已保存：%s\n%s\n"), key, settings.ChangeMessage(language(p), key))
+	lang := language(p)
+	fmt.Fprintln(out, i18n.Tf(lang, "cli.config.saved", key, settings.ChangeMessage(lang, key)))
 	status, err := watcherStatus(p)
 	if err != nil {
 		return err
 	}
 	if status == "running" {
-		fmt.Fprintln(out, localized(p, "Watcher running; it will validate this change on its next scan. See inbox status for acknowledgement.", "监视进程正在运行，下次扫描会校验这次改动；可用 inbox status 查看读取结果。"))
+		fmt.Fprintln(out, i18n.T(lang, "cli.config.watcher_running"))
 	} else {
-		fmt.Fprintln(out, localized(p, "Watcher stopped; this takes effect after it starts.", "监视进程未运行，启动后才会采用这次改动。"))
+		fmt.Fprintln(out, i18n.T(lang, "cli.config.watcher_stopped"))
 	}
 	return nil
 }

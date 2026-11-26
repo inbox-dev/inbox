@@ -18,6 +18,14 @@ import (
 
 const vscodeWorkspaceSettings = `{
   "explorer.sortOrder": "filesFirst",
+  "files.exclude": {
+    "**/.inbox": true,
+    "**/.agents": true,
+    "**/.obsidian": true,
+    "**/.vscode": true,
+    "AGENTS.md": true,
+    "attach": true
+  },
   "explorer.autoRevealExclude": {
     "**/.inbox/**": true,
     "**/projects/**": true

@@ -25,6 +25,16 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: clients/pnpm-lock.yaml
+
       - name: Verify Go build and tests
         run: |
           go vet ./...
@@ -41,14 +51,35 @@ jobs:
             TAG="${{ github.event.inputs.tag }}"
           fi
           VERSION="${TAG#v}"
+          case "$TAG" in
+            *-*) IS_PRERELEASE=true ;;
+            *)   IS_PRERELEASE=false ;;
+          esac
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
 
       - name: Build 6-platform release binaries and checksums
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           sh scripts/build.sh dist
+
+      - name: Check and package VS Code and Obsidian clients
+        working-directory: clients
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm package:vscode
+          pnpm package:obsidian
+          vsix=$(ls vscode/*.vsix | head -n 1)
+          test -f "$vsix"
+          cp "$vsix" ../dist/inbox-vscode.vsix
+          cp dist/inbox-obsidian.zip ../dist/inbox-obsidian.zip
+
+      - name: Append client package checksums
+        run: |
+          (cd dist && sha256sum inbox-vscode.vsix inbox-obsidian.zip >> checksums.txt)
           ls -lh dist
           cat dist/checksums.txt
 
@@ -71,6 +102,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
@@ -80,24 +112,32 @@ jobs:
               dist/inbox-linux-arm64 \
               dist/inbox-windows-amd64.exe \
               dist/inbox-windows-arm64.exe \
+              dist/inbox-vscode.vsix \
+              dist/inbox-obsidian.zip \
               dist/checksums.txt \
               --clobber
           else
-            gh release create "$TAG" \
+            set -- \
               dist/inbox-darwin-amd64 \
               dist/inbox-darwin-arm64 \
               dist/inbox-linux-amd64 \
               dist/inbox-linux-arm64 \
               dist/inbox-windows-amd64.exe \
               dist/inbox-windows-arm64.exe \
+              dist/inbox-vscode.vsix \
+              dist/inbox-obsidian.zip \
               dist/checksums.txt \
               --title "$TAG" \
               --generate-notes \
               --verify-tag
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              set -- "$@" --prerelease
+            fi
+            gh release create "$TAG" "$@"
           fi
 
-      - name: Update Homebrew tap (optional when HOMEBREW_TAP_TOKEN is configured)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Update Homebrew tap (stable releases when HOMEBREW_TAP_TOKEN is configured)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.meta.outputs.prerelease == 'false'
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'inbox-dev/homebrew-tap' }}

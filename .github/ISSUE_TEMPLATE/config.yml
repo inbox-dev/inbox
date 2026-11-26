@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: GitHub Discussions (Q&A & Show and Tell)
+    url: https://github.com/inbox-dev/inbox/discussions
+    about: Ask workflow questions, share workspace setups, or brainstorm rough ideas with the community.
+  - name: Design Notes & Documentation
+    url: https://github.com/inbox-dev/inbox/tree/main/docs
+    about: Read architecture invariants, Client Interface v1, and design trade-offs before proposing structural changes.

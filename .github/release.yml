@@ -1,0 +1,33 @@
+changelog:
+  exclude:
+    labels:
+      - duplicate
+      - invalid
+      - wontfix
+      - ignore-for-release
+    authors:
+      - dependabot
+  categories:
+    - title: "✨ Features"
+      labels:
+        - enhancement
+        - feature
+    - title: "🐛 Bug Fixes"
+      labels:
+        - bug
+    - title: "🔌 Harnesses & Clients"
+      labels:
+        - area/harness
+        - area/clients
+    - title: "📚 Documentation"
+      labels:
+        - docs
+        - documentation
+    - title: "🔧 Maintenance & Release"
+      labels:
+        - chore
+        - area/release
+        - dependencies
+    - title: "Other Changes"
+      labels:
+        - "*"

@@ -13,6 +13,7 @@
 写下一份 Markdown 需求，由单一静态 Go 守护进程驱动本地 AI Harness 异步执行并原子交回回执，在同一份文件里继续对话或一键归档。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/inbox-dev/inbox/check.yml?branch=main&style=flat-square&label=CI)](https://github.com/inbox-dev/inbox/actions/workflows/check.yml)
+[![Release](https://img.shields.io/github/v/release/inbox-dev/inbox?style=flat-square&label=release&color=2563EB)](https://github.com/inbox-dev/inbox/releases)
 [![Go 1.26 · Zero Deps](https://img.shields.io/badge/Go-1.26%20%C2%B7%200%20deps-2563EB?style=flat-square)](go.mod)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-111827?style=flat-square)](#30-秒快速开始)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111827?style=flat-square)](LICENSE)
@@ -156,7 +157,7 @@ $ inbox projects && inbox search "架构"       # 8. 按项目回顾或全文检
 - **单一静态二进制**：核心 Watcher 零第三方 Go 依赖、零 Node.js 依赖，支持 macOS / Linux / Windows（`amd64` / `arm64`）。
 - **原子交回与原位续聊**：Harness 只写 `.run/next-receipt.md`，由 Watcher 原子发布并保留你正在编辑的草稿；任务还在跑时直接回复即可中断并带新指令续跑原会话。
 - **零侵入默认设置**：`native_config_mode` 默认为 `"inherit"`，绝不擅自改写你的全局 Harness 配置。
-- **薄客户端接口（[Client Interface v1](docs/client-protocol.md)）**：不装插件即可用；需要侧边栏或粘贴附件体验时，可在 [`clients/`](clients/README.md) 选用零应用包补丁的 **VS Code / Cursor 扩展**（`inbox-dev.inbox`）、**Obsidian 插件**或零依赖 **TypeScript SDK**。
+- **薄客户端接口（[Client Interface v1](docs/client-protocol.md)）**：不装插件即可用；需要侧边栏或粘贴附件体验时，可在 [`clients/`](clients/README.md) 选用零应用包补丁的 **VS Code / Cursor 扩展**（`inbox-dev.inbox`）、**Obsidian 插件**或零依赖 **TypeScript SDK**（[GitHub Releases](https://github.com/inbox-dev/inbox/releases) 亦随版附带预打包 `.vsix` 与 Obsidian `.zip`）。
 
 ---
 
@@ -181,6 +182,6 @@ pnpm --dir clients check
 
 ## 作者与开源许可
 
-由 [Novice (@Nov1c444)](https://github.com/Nov1c444) 构建并自用维护 · [novice1218.xyz](https://novice1218.xyz) · [问题反馈与讨论](https://github.com/inbox-dev/inbox/issues)
+由 [Novice (@Nov1c444)](https://github.com/Nov1c444) 构建并自用维护 · [novice1218.xyz](https://novice1218.xyz) · [Issues](https://github.com/inbox-dev/inbox/issues) · [Discussions](https://github.com/inbox-dev/inbox/discussions) · [贡献指南](CONTRIBUTING.md)
 
 基于 [MIT License](LICENSE) 开源。

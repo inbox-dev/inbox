@@ -1,0 +1,76 @@
+name: Bug report
+description: Report a crash, incorrect receipt/state transition, or CLI/client issue.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please include `inbox version` and `inbox doctor` output if possible.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the unexpected behavior clearly and concisely.
+      placeholder: Expected vs. actual behavior...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal commands or file edits to trigger the issue.
+      placeholder: |
+        1. Run `inbox submit "..."`
+        2. Run `inbox run --once`
+        3. Observe...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Inbox version
+      description: Output of `inbox version`.
+      placeholder: v0.1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon / arm64)
+        - macOS (Intel / amd64)
+        - Linux (amd64)
+        - Linux (arm64)
+        - Windows (amd64)
+        - Windows (arm64)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Harness
+      options:
+        - codex
+        - agy
+        - grok
+        - pi
+        - None / pure CLI / clients only
+        - Other
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or diagnostics
+      description: Paste `inbox doctor` output or `.run/progress.log` snippets (please redact any secrets or private paths).
+      render: shell
+    validations:
+      required: false

@@ -1,0 +1,47 @@
+name: Feature request / Idea
+description: Suggest a capability, workflow refinement, or open-ended idea for Inbox.
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a clear feature proposal or a rough idea? Drop it here. Use the `idea` label later if it is still exploratory.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Core watcher & CLI (area/core)
+        - AI Harnesses (area/harness)
+        - Visual clients — VS Code / Obsidian / SDK (area/clients)
+        - Dreaming plugin & project archive (area/dreaming)
+        - Packaging, install & CI/Release (area/release)
+        - Documentation / Design notes
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What friction or gap does this solve in your daily workflow?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe how you imagine it working (CLI flags, file layout, receipt format, or client UX).
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or constraints
+      description: Any trade-offs, existing workarounds, or boundary notes (remember core stays zero external Go deps & plain-text first).
+    validations:
+      required: false

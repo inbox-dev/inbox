@@ -13,6 +13,7 @@
 Write a Markdown request, let a single static Go watcher drive your local harness asynchronously and hand back an atomic receipt, then continue or archive in the same file.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/inbox-dev/inbox/check.yml?branch=main&style=flat-square&label=CI)](https://github.com/inbox-dev/inbox/actions/workflows/check.yml)
+[![Release](https://img.shields.io/github/v/release/inbox-dev/inbox?style=flat-square&label=release&color=2563EB)](https://github.com/inbox-dev/inbox/releases)
 [![Go 1.26 · Zero Deps](https://img.shields.io/badge/Go-1.26%20%C2%B7%200%20deps-2563EB?style=flat-square)](go.mod)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-111827?style=flat-square)](#30-second-quick-start)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111827?style=flat-square)](LICENSE)
@@ -156,7 +157,7 @@ Canonical task directories and daemon state stay tucked inside `.inbox/`. Top-le
 - **Single static binary**: Pure Go standard library (`0` external Go deps, `0` Node.js runtime needed), cross-compiled for macOS, Linux, and Windows (`amd64` / `arm64`).
 - **Atomic handoffs & safe interrupts**: Harnesses write `.run/next-receipt.md`; the watcher publishes atomically without losing your unsent draft. Replying mid-run interrupts cleanly and resumes the same session.
 - **Non-invasive defaults**: `native_config_mode` defaults to `"inherit"` so Inbox never rewrites your global harness settings unless explicitly opted in.
-- **Thin visual adapters ([Client Interface v1](docs/client-protocol.md))**: Optional zero-patch **VS Code / Cursor extension** (`inbox-dev.inbox`), **Obsidian desktop plugin**, and zero-dependency **TypeScript SDK** live in [`clients/`](clients/README.md).
+- **Thin visual adapters ([Client Interface v1](docs/client-protocol.md))**: Optional zero-patch **VS Code / Cursor extension** (`inbox-dev.inbox`), **Obsidian desktop plugin**, and zero-dependency **TypeScript SDK** live in [`clients/`](clients/README.md) (prebuilt `.vsix` and Obsidian `.zip` packages are also attached to [GitHub Releases](https://github.com/inbox-dev/inbox/releases)).
 
 ---
 
@@ -181,6 +182,6 @@ pnpm --dir clients check
 
 ## Author & License
 
-Built by [Novice (@Nov1c444)](https://github.com/Nov1c444) · [novice1218.xyz](https://novice1218.xyz) · [Feedback & Issues](https://github.com/inbox-dev/inbox/issues)
+Built by [Novice (@Nov1c444)](https://github.com/Nov1c444) · [novice1218.xyz](https://novice1218.xyz) · [Issues](https://github.com/inbox-dev/inbox/issues) · [Discussions](https://github.com/inbox-dev/inbox/discussions) · [Contributing](CONTRIBUTING.md)
 
 Licensed under the [MIT License](LICENSE).

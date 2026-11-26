@@ -1,0 +1,44 @@
+name: New harness request
+description: Request built-in support for another local AI coding CLI harness.
+title: "[Harness]: "
+labels: ["enhancement", "area/harness"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Inbox treats local AI CLIs as interchangeable harnesses. Share the details below so we can evaluate non-interactive invocation and session resume support.
+
+  - type: input
+    id: harness_name
+    attributes:
+      label: Harness name & CLI command
+      placeholder: e.g. OpenCode (`opencode`)
+    validations:
+      required: true
+
+  - type: input
+    id: harness_url
+    attributes:
+      label: Official repository or documentation URL
+      placeholder: https://github.com/...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: capabilities
+    attributes:
+      label: Known CLI capabilities
+      options:
+        - label: Supports non-interactive / headless prompt execution
+        - label: Supports resuming an existing session by ID
+        - label: Supports structured JSON or streaming event output
+        - label: Supports configurable working directory & model flags
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Invocation notes & sample commands
+      description: Share example CLI flags for initial run, session resume, and model/reasoning configuration if you know them.
+      render: shell
+    validations:
+      required: false

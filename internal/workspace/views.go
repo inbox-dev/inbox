@@ -63,6 +63,8 @@ func (v ViewNames) groupFor(status, fault string) string {
 		return v.Ongoing
 	case "later":
 		return v.Later
+	case "closed":
+		return ""
 	default:
 		if fault != "" {
 			return v.Action

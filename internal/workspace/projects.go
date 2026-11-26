@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -460,18 +459,11 @@ func discoverProjectNames(p Paths, tasks []Task) []string {
 	if entries, err := os.ReadDir(p.ProjectsDir()); err == nil {
 		for _, e := range entries {
 			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") && SafeProjectName(e.Name()) {
-				seen[e.Name()] = true
-			}
-		}
-	}
-	if raw, err := os.ReadFile(p.Config()); err == nil {
-		var cfg struct {
-			Projects map[string]string `json:"projects"`
-		}
-		if json.Unmarshal(raw, &cfg) == nil {
-			for name := range cfg.Projects {
-				if SafeProjectName(name) {
-					seen[name] = true
+				dir := filepath.Join(p.ProjectsDir(), e.Name())
+				if countRegularFiles(filepath.Join(dir, "artifacts")) > 0 ||
+					countRegularFiles(filepath.Join(dir, "knowledge")) > 0 ||
+					countRegularFiles(filepath.Join(dir, "archive")) > 0 {
+					seen[e.Name()] = true
 				}
 			}
 		}

@@ -81,6 +81,7 @@ func TestProjectReviewViewArchiveAndReclassification(t *testing.T) {
 	meta := Meta{
 		Title:   "ship-dual-views",
 		Project: "inbox",
+		Fault:   "historical transient error",
 		Updated: "2026-11-26T09:00:00Z",
 	}
 	if err := WriteMeta(p.Task("ship-dual-views"), meta); err != nil {
@@ -88,6 +89,10 @@ func TestProjectReviewViewArchiveAndReclassification(t *testing.T) {
 	}
 	if err := SyncViews(p); err != nil {
 		t.Fatal(err)
+	}
+	// A closed task with historical fault metadata must never leak into action/.
+	if _, err := os.Lstat(filepath.Join(p.Root, "action", "error-ship-dual-views.md")); !os.IsNotExist(err) {
+		t.Fatalf("closed task leaked into action/: %v", err)
 	}
 
 	// Closed task is projected under projects/inbox/archive/2026-11/26-ship-dual-views.md

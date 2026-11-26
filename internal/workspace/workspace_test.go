@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDocumentsAndReplies(t *testing.T) {
@@ -138,5 +139,56 @@ func TestSearchMatchesNormalizedGeneralProject(t *testing.T) {
 	matches, err := Search(p, "needle", DefaultProjectDir)
 	if err != nil || len(matches) != 1 || matches[0].ID != "unassigned" {
 		t.Fatalf("expected Search to match _general project, got %+v err=%v", matches, err)
+	}
+}
+
+func TestReceiptTimestampFormatAndParsing(t *testing.T) {
+	receipt := Receipt("running", "zh", "正在执行")
+	fm, _ := ReadDocument(receipt)
+	updated := fm["updated"]
+	if updated == "" {
+		t.Fatal("expected updated frontmatter field")
+	}
+	if strings.ContainsAny(updated, "T+Z") {
+		t.Fatalf("receipt updated must not use RFC3339 T/+offset/Z format: %q", updated)
+	}
+	if _, err := time.ParseInLocation(TimestampLayout, updated, time.Local); err != nil {
+		t.Fatalf("receipt updated %q does not match %q: %v", updated, TimestampLayout, err)
+	}
+
+	base := time.Date(2026, 11, 26, 16, 57, 3, 0, time.Local)
+	later := base.Add(8 * time.Minute)
+	isoOlder := base.Format(time.RFC3339)
+	plainNewer := FormatTimestamp(later)
+	if plainNewer != "2026-11-26 17:05:03" {
+		t.Fatalf("unexpected FormatTimestamp output: %q", plainNewer)
+	}
+
+	for _, sample := range []string{
+		plainNewer,
+		"2026-11-26 16:57",
+		isoOlder,
+		base.UTC().Format(time.RFC3339Nano),
+	} {
+		if got, ok := ParseTimestamp(sample); !ok || got.IsZero() {
+			t.Fatalf("ParseTimestamp failed for %q", sample)
+		}
+	}
+	if _, ok := ParseTimestamp(""); ok {
+		t.Fatal("empty timestamp should not parse")
+	}
+	if _, ok := ParseTimestamp("not-a-date"); ok {
+		t.Fatal("invalid timestamp should not parse")
+	}
+
+	// Same-day mixed format comparison must order chronologically instead of lexicographically ('T' > ' ').
+	if cmp := CompareTimestamps(plainNewer, isoOlder); cmp <= 0 {
+		t.Fatalf("expected %q > %q, got cmp=%d", plainNewer, isoOlder, cmp)
+	}
+	if cmp := CompareTimestamps(isoOlder, plainNewer); cmp >= 0 {
+		t.Fatalf("expected %q < %q, got cmp=%d", isoOlder, plainNewer, cmp)
+	}
+	if cmp := CompareTimestamps(plainNewer, ""); cmp <= 0 {
+		t.Fatalf("expected valid timestamp > empty string, got cmp=%d", cmp)
 	}
 }

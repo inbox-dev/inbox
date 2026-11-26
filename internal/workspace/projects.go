@@ -529,13 +529,7 @@ func taskSummaryLine(task Task) string {
 
 func taskTimestamp(task Task) time.Time {
 	for _, candidate := range []string{task.Meta.Updated, task.Meta.Started} {
-		if candidate == "" {
-			continue
-		}
-		if t, err := time.Parse(time.RFC3339, candidate); err == nil {
-			return t
-		}
-		if t, err := time.Parse(time.RFC3339Nano, candidate); err == nil {
+		if t, ok := ParseTimestamp(candidate); ok {
 			return t
 		}
 	}

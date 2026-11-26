@@ -108,8 +108,8 @@ func listCommand(p workspace.Paths, args []string, out io.Writer) error {
 		if ri != rj {
 			return ri < rj
 		}
-		if filtered[i].Meta.Updated != filtered[j].Meta.Updated {
-			return filtered[i].Meta.Updated > filtered[j].Meta.Updated
+		if cmp := workspace.CompareTimestamps(filtered[i].Meta.Updated, filtered[j].Meta.Updated); cmp != 0 {
+			return cmp > 0
 		}
 		return filtered[i].ID < filtered[j].ID
 	})
@@ -188,8 +188,8 @@ func archiveCommand(p workspace.Paths, args []string, out io.Writer) error {
 		archived = append(archived, task)
 	}
 	sort.Slice(archived, func(i, j int) bool {
-		if archived[i].Meta.Updated != archived[j].Meta.Updated {
-			return archived[i].Meta.Updated > archived[j].Meta.Updated
+		if cmp := workspace.CompareTimestamps(archived[i].Meta.Updated, archived[j].Meta.Updated); cmp != 0 {
+			return cmp > 0
 		}
 		return archived[i].ID < archived[j].ID
 	})

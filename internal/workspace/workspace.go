@@ -222,6 +222,59 @@ func SplitAnswer(text string) (head, answer string) {
 	return text, ""
 }
 
+// TimestampLayout is the human-readable local datetime layout used in receipt
+// frontmatter (no RFC3339 "T" separator or timezone offset).
+const TimestampLayout = time.DateTime
+
+// FormatTimestamp formats t in local time using TimestampLayout ("2006-01-02 15:04:05").
+func FormatTimestamp(t time.Time) string {
+	return t.Local().Format(TimestampLayout)
+}
+
+// ParseTimestamp parses local receipt timestamps ("2006-01-02 15:04:05",
+// "2006-01-02 15:04") as well as RFC3339 and RFC3339Nano values.
+func ParseTimestamp(raw string) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t, true
+		}
+	}
+	for _, layout := range []string{TimestampLayout, "2006-01-02 15:04"} {
+		if t, err := time.ParseInLocation(layout, raw, time.Local); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// CompareTimestamps orders two timestamp strings chronologically when both
+// parse, falling back cleanly when one or both are empty/unparseable.
+func CompareTimestamps(a, b string) int {
+	ta, oka := ParseTimestamp(a)
+	tb, okb := ParseTimestamp(b)
+	if oka && okb {
+		switch {
+		case ta.Before(tb):
+			return -1
+		case ta.After(tb):
+			return 1
+		default:
+			return 0
+		}
+	}
+	if oka != okb {
+		if oka {
+			return 1
+		}
+		return -1
+	}
+	return strings.Compare(a, b)
+}
+
 func Status(text string) string { f, _ := ReadDocument(text); return f["status"] }
 func Receipt(status, language, conclusion string) string {
 	first, last := "结论", "你的答复"
@@ -229,7 +282,7 @@ func Receipt(status, language, conclusion string) string {
 		first, last = "Conclusion", "Your reply"
 	}
 	body := fmt.Sprintf("## %s\n\n%s\n\n## %s\n", first, conclusion, last)
-	return Document(map[string]string{"status": status, "updated": time.Now().Format(time.RFC3339)}, body)
+	return Document(map[string]string{"status": status, "updated": FormatTimestamp(time.Now())}, body)
 }
 
 // FileLink formats a local Markdown link. A base directory produces a relative

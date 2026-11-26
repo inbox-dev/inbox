@@ -232,7 +232,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		}
 	}
 	if active == nil && t.Status == "review" && cfg.ReviewSeconds > 0 && meta.Updated != "" {
-		if when, err := time.Parse(time.RFC3339, meta.Updated); err == nil && time.Since(when) > time.Duration(cfg.ReviewSeconds)*time.Second {
+		if when, ok := workspace.ParseTimestamp(meta.Updated); ok && time.Since(when) > time.Duration(cfg.ReviewSeconds)*time.Second {
 			return s.setStatus(taskPath, cfg, "closed", local(cfg.Language, "Completed and archived.", "已完成并归档。"), true)
 		}
 	}
@@ -476,6 +476,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 		if cleanAnswer(pending) == meta.LastAnswer {
 			pending = ""
 		}
+		now := time.Now()
 		var next string
 		if status == "running" {
 			next = workspace.Receipt(status, cfg.Language, conclusion)
@@ -486,7 +487,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 				fields = map[string]string{}
 			}
 			fields["status"] = status
-			fields["updated"] = time.Now().Format(time.RFC3339)
+			fields["updated"] = workspace.FormatTimestamp(now)
 			if strings.TrimSpace(body) == "" {
 				body = local(cfg.Language, "## Conclusion\n", "## 结论\n")
 			}
@@ -528,7 +529,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 		if err := workspace.AtomicWrite(path, []byte(next), 0644); err != nil {
 			return err
 		}
-		meta.Updated = time.Now().Format(time.RFC3339)
+		meta.Updated = now.Format(time.RFC3339)
 		if status != "running" {
 			meta.AgyStartRetry = nil
 		}

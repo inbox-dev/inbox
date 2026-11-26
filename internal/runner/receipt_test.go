@@ -362,3 +362,91 @@ func TestSyncTaskEffortFromReceiptFrontmatter(t *testing.T) {
 		t.Fatalf("unexpected sync on unchanged empty pi effort: handled=%t err=%v meta=%+v", handled, err, metaPi)
 	}
 }
+
+func TestReceiptUpdatedUsesPlainLocalFormatAcrossTransitions(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Defaults()
+	cfg.Language = "zh"
+	cfg.Notifications = false
+
+	taskDir := p.Task("fmt-check")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	meta := workspace.Meta{Engine: "agy", Model: "gemini-4-neon", Effort: "xhigh", Round: 1}
+	if err := workspace.WriteMeta(taskDir, meta); err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(taskDir, "receipt.md")
+	if err := workspace.AtomicWrite(receiptPath, []byte(workspace.Receipt("running", cfg.Language, "正在执行。")), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	assertPlainUpdated := func(label string, raw []byte) string {
+		t.Helper()
+		fm, _ := workspace.ReadDocument(string(raw))
+		updated := fm["updated"]
+		if updated == "" {
+			t.Fatalf("%s: missing updated frontmatter:\n%s", label, raw)
+		}
+		if strings.ContainsAny(updated, "T+Z") {
+			t.Fatalf("%s: updated must not contain RFC3339 T/+offset/Z: %q", label, updated)
+		}
+		if _, err := time.ParseInLocation(workspace.TimestampLayout, updated, time.Local); err != nil {
+			t.Fatalf("%s: updated %q does not match %q: %v", label, updated, workspace.TimestampLayout, err)
+		}
+		return updated
+	}
+
+	svc := &Service{paths: p}
+
+	// 1. acceptReceipt stamps plain local updated and normalizes any RFC3339 updated written by an agent.
+	draftPath := filepath.Join(taskDir, ".run", "next-receipt.md")
+	agentDraft := "---\nstatus: review\nupdated: \"2026-11-26T16:57:03+08:00\"\n---\n## 结论\n\n已完成。\n\n## 你的答复\n"
+	if err := workspace.AtomicWrite(draftPath, []byte(agentDraft), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok := svc.acceptReceipt(taskDir, cfg, meta, draftPath, []byte(agentDraft), "agy"); !ok {
+		t.Fatal("acceptReceipt returned false")
+	}
+	acceptedRaw, err := os.ReadFile(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acceptedUpdated := assertPlainUpdated("acceptReceipt", acceptedRaw)
+
+	// 2. refreshSessionReceipt preserves the stamped updated value idempotently.
+	if err := refreshSessionReceipt(taskDir, cfg, meta); err != nil {
+		t.Fatal(err)
+	}
+	refreshedRaw, err := os.ReadFile(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := assertPlainUpdated("refreshSessionReceipt", refreshedRaw); got != acceptedUpdated {
+		t.Fatalf("refreshSessionReceipt changed updated from %q to %q", acceptedUpdated, got)
+	}
+
+	// 3. setStatus (non-running, e.g. closed) writes plain local updated.
+	if err := svc.setStatus(taskDir, cfg, "closed", "已归档。", true); err != nil {
+		t.Fatal(err)
+	}
+	closedRaw, err := os.ReadFile(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPlainUpdated("setStatus(closed)", closedRaw)
+
+	// 4. setStatus (running) writes plain local updated.
+	if err := svc.setStatus(taskDir, cfg, "running", "正在执行。", true); err != nil {
+		t.Fatal(err)
+	}
+	runningRaw, err := os.ReadFile(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPlainUpdated("setStatus(running)", runningRaw)
+}

@@ -303,18 +303,23 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	}
 	// An agent cannot submit a user reply by filling the handoff's answer slot.
 	head, agentAnswer := workspace.SplitAnswer(string(next))
+	fm, body := workspace.ReadDocument(head)
+	if fm == nil {
+		fm = map[string]string{}
+	}
 	if agentAnswer != "" {
 		evidence := filepath.Join(task, ".run", "agent-filled-reply.md")
 		if err := workspace.AtomicWrite(evidence, next, 0600); err != nil {
 			_ = s.fail(task, cfg, err.Error())
 			return false
 		}
-		fm, body := workspace.ReadDocument(head)
 		fm["status"] = "needs-you"
 		status = "needs-you"
 		body += "\n" + local(cfg.Language, "Agent-filled reply was withheld: ", "执行器填写的答复区已隔离：") + workspace.FileLink(evidence) + "\n"
-		head = workspace.Document(fm, body)
 	}
+	now := time.Now()
+	fm["updated"] = workspace.FormatTimestamp(now)
+	head = workspace.Document(fm, body)
 	next = []byte(strings.TrimRight(head, "\n") + "\n\n" + local(cfg.Language, "## Your reply", "## 你的答复") + "\n")
 	next = []byte(sessionReceipt(string(next), task, cfg, meta))
 	meta.ReceiptEngine, meta.ReceiptModel, meta.ReceiptEffort = receiptModelFields(cfg, meta)
@@ -368,7 +373,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	if engine != "agy" || meta.PID == 0 {
 		_ = os.Remove(draft)
 	}
-	meta.Updated = time.Now().Format(time.RFC3339)
+	meta.Updated = now.Format(time.RFC3339)
 	meta.HandedBack = true
 	meta.HandoffStatus = status
 	meta.AgyStartRetry = nil

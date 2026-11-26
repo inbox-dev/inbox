@@ -141,8 +141,8 @@ func Search(p Paths, query, project string) ([]SearchMatch, error) {
 		if matches[i].Score != matches[j].Score {
 			return matches[i].Score > matches[j].Score
 		}
-		if matches[i].updated != matches[j].updated {
-			return matches[i].updated > matches[j].updated
+		if cmp := CompareTimestamps(matches[i].updated, matches[j].updated); cmp != 0 {
+			return cmp > 0
 		}
 		return matches[i].ID < matches[j].ID
 	})

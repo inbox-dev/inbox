@@ -233,7 +233,7 @@ func (s *Service) syncClassificationStatus(cfg settings.Config) error {
 		}
 		pending++
 		if problem == "" && record.Error != "" {
-			problem = record.Error + "; retry " + record.RetryAt.Format(time.RFC3339)
+			problem = record.Error + "; retry " + workspace.FormatTimestamp(record.RetryAt)
 		}
 	}
 	status := filepath.Join(s.paths.State(), "intake-status.txt")

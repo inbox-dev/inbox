@@ -376,8 +376,8 @@ func Collect(p workspace.Paths, cfg settings.Config, opts Options, bootstrapOnly
 	}
 
 	sort.Slice(rawCandidates, func(i, j int) bool {
-		if rawCandidates[i].Updated != rawCandidates[j].Updated {
-			return rawCandidates[i].Updated > rawCandidates[j].Updated
+		if cmp := workspace.CompareTimestamps(rawCandidates[i].Updated, rawCandidates[j].Updated); cmp != 0 {
+			return cmp > 0
 		}
 		return rawCandidates[i].ID > rawCandidates[j].ID
 	})

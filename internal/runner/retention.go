@@ -13,8 +13,8 @@ import (
 )
 
 func (s *Service) sweepScratch(task string, cfg settings.Config, meta workspace.Meta) error {
-	when, err := time.Parse(time.RFC3339, meta.Updated)
-	if err != nil {
+	when, ok := workspace.ParseTimestamp(meta.Updated)
+	if !ok {
 		return nil
 	}
 	if time.Since(when) < time.Duration(cfg.ScratchDays)*24*time.Hour {
@@ -39,21 +39,7 @@ func (s *Service) sweepScratch(task string, cfg settings.Config, meta workspace.
 }
 
 func parseTaskTimestamp(raw string) (time.Time, bool) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return time.Time{}, false
-	}
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
-		if t, err := time.Parse(layout, raw); err == nil {
-			return t, true
-		}
-	}
-	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02 15:04"} {
-		if t, err := time.ParseInLocation(layout, raw, time.Local); err == nil {
-			return t, true
-		}
-	}
-	return time.Time{}, false
+	return workspace.ParseTimestamp(raw)
 }
 
 func closedTaskUpdatedTime(task string, meta workspace.Meta) (time.Time, bool) {

@@ -4,9 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { shell } = require('electron');
-const { Plugin, ItemView, Modal, PluginSettingTab, Setting, MarkdownRenderer, Notice, moment } = require('obsidian');
+const { Plugin, ItemView, Modal, PluginSettingTab, Setting, MarkdownRenderer, Notice, moment, addIcon } = require('obsidian');
 const core = require('../sdk');
 
+const INBOX_ICON_ID = 'inbox-emblem';
+const INBOX_ICON_SVG = '<path d="M21 12.5H60.4A4.2 4.2 0 0 1 64.6 16.7V23.3H34.6A7.5 7.5 0 0 0 27.1 30.8V70.8H21A4.2 4.2 0 0 1 16.7 66.7V16.7A4.2 4.2 0 0 1 21 12.5Z" fill="currentColor" fill-opacity="0.32"/><path d="M35.4 27.1H77.1A4.2 4.2 0 0 1 81.3 31.3V70L63.8 87.5H35.4A4.2 4.2 0 0 1 31.3 83.3V31.3A4.2 4.2 0 0 1 35.4 27.1Z" fill="none" stroke="currentColor" stroke-width="6.8" stroke-linejoin="round"/><path d="M63.8 87.5V73.3A3.3 3.3 0 0 1 67.1 70H81.3" fill="none" stroke="currentColor" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>';
 const TASKS_VIEW = 'inbox-tasks';
 const RECEIPT_VIEW = 'inbox-receipt';
 const PREVIEW_VIEW = 'inbox-preview';
@@ -135,7 +137,7 @@ class TasksView extends ItemView {
   constructor(leaf, plugin) { super(leaf); this.plugin = plugin; }
   getViewType() { return TASKS_VIEW; }
   getDisplayText() { return t('Inbox tasks', 'Inbox 任务'); }
-  getIcon() { return 'inbox'; }
+  getIcon() { return INBOX_ICON_ID; }
   async onOpen() { this.render(); }
   render() {
     const el = this.contentEl;
@@ -405,11 +407,12 @@ class InboxObsidianPlugin extends Plugin {
     this.intentLeaf = null; this.internalNavigationDepth = 0; this.intentFile = null;
     this.store = new core.TaskStore(core.discoverWorkspaces(this.workspaceRoots()));
     this.store.refresh();
+    if (typeof addIcon === 'function') addIcon(INBOX_ICON_ID, INBOX_ICON_SVG);
     this.registerView(TASKS_VIEW, leaf => new TasksView(leaf, this));
     this.registerView(RECEIPT_VIEW, leaf => new ReceiptView(leaf, this));
     this.registerView(PREVIEW_VIEW, leaf => new PreviewView(leaf, this));
     this.addSettingTab(new InboxSettings(this.app, this));
-    this.addRibbonIcon('inbox', t('Open Inbox tasks', '打开 Inbox 任务'), () => this.showTasks());
+    this.addRibbonIcon(INBOX_ICON_ID, t('Open Inbox tasks', '打开 Inbox 任务'), () => this.showTasks());
     this.addCommand({ id: 'open-tasks', name: t('Open task list', '打开任务列表'), callback: () => this.showTasks() });
     this.addCommand({ id: 'new-task', name: t('New task', '新建任务'), callback: () => new NewTaskModal(this.app, this).open() });
     this.addCommand({ id: 'back-task', name: t('Previous task', '返回上一任务'), callback: () => {

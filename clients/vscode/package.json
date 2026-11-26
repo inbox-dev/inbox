@@ -4,12 +4,13 @@
   "displayName": "Inbox",
   "description": "Local Inbox tasks, receipts, attachments, and progress in VS Code.",
   "version": "1.0.0",
+  "icon": "icons/icon.png",
   "license": "MIT",
   "repository": "https://github.com/inbox-dev/inbox",
   "engines": { "vscode": "^1.90.0" },
   "categories": ["Other"],
   "main": "./dist/extension.js",
-  "files": ["dist/extension.js", "icons/inbox.svg", "package.nls.json", "package.nls.zh-cn.json", "README.md", "LICENSE"],
+  "files": ["dist/extension.js", "icons/icon.png", "icons/inbox.svg", "package.nls.json", "package.nls.zh-cn.json", "README.md", "LICENSE"],
   "activationEvents": ["onStartupFinished"],
   "contributes": {
     "configuration": {

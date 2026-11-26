@@ -347,7 +347,7 @@ func (s *Service) tickLocked(ctx context.Context) error {
 }
 
 func notify(cfg settings.Config, root, id, status string) {
-	if !isOne(status, "needs-you", "your-todo", "review", "closed", "later") {
+	if !isOne(status, "running", "needs-you", "your-todo", "review", "closed", "later") {
 		return
 	}
 	desktop, ok := channels.Notifier("desktop")

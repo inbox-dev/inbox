@@ -221,7 +221,7 @@ func Validate(c Config) error {
 		return fmt.Errorf("timing values must be positive")
 	}
 	for status, sound := range c.NotificationSound {
-		if status != "default" && status != "needs-you" && status != "your-todo" && status != "review" && status != "later" && status != "closed" {
+		if status != "default" && status != "running" && status != "error" && status != "needs-you" && status != "your-todo" && status != "review" && status != "later" && status != "closed" {
 			return fmt.Errorf("unsupported notification status %q", status)
 		}
 		if !safeSound(sound) {

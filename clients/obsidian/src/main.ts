@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { shell } from 'electron';
-import { Plugin, type WorkspaceLeaf } from 'obsidian';
+import { addIcon, Plugin, type WorkspaceLeaf } from 'obsidian';
 import {
   discoverWorkspaces,
   parseLink,
@@ -15,6 +15,8 @@ import {
 } from '../../sdk/src/index.ts';
 import {
   errorText,
+  INBOX_ICON_ID,
+  INBOX_ICON_SVG,
   logBoundary,
   notice,
   PREVIEW_VIEW,
@@ -58,11 +60,12 @@ export class InboxObsidianPlugin extends Plugin implements ObsidianPluginHost {
     this.intentFile = null;
     this.store = new TaskStore(discoverWorkspaces(this.workspaceRoots()));
     this.store.refresh();
+    if (typeof addIcon === 'function') addIcon(INBOX_ICON_ID, INBOX_ICON_SVG);
     this.registerView(TASKS_VIEW, (leaf) => new TasksView(leaf, this));
     this.registerView(RECEIPT_VIEW, (leaf) => new ReceiptView(leaf, this));
     this.registerView(PREVIEW_VIEW, (leaf) => new PreviewView(leaf, this));
     this.addSettingTab(new InboxSettings(this.app, this));
-    this.addRibbonIcon('inbox', t('Open Inbox tasks', '打开 Inbox 任务'), () => void this.showTasks());
+    this.addRibbonIcon(INBOX_ICON_ID, t('Open Inbox tasks', '打开 Inbox 任务'), () => void this.showTasks());
     this.addCommand({
       id: 'open-tasks',
       name: t('Open task list', '打开任务列表'),

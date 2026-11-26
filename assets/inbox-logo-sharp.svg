@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Inbox (Sharp Swiss)</title>
+  <desc id="desc">Sharp-cornered Swiss flat 2D Inbox logo with a muted sand-gray draft sheet behind a crisp white receipt sheet and cobalt folded corner.</desc>
+  <rect width="256" height="256" rx="58" fill="#F4F1EA"/>
+  <rect x="1" y="1" width="254" height="254" rx="57" fill="none" stroke="#16181D" stroke-opacity="0.09" stroke-width="2"/>
+  <rect x="60" y="44" width="110" height="144" fill="#D4CFC4"/>
+  <path d="M86 68H196V176L160 212H86Z" fill="#FFFFFF" stroke="#16181D" stroke-width="7" stroke-linejoin="miter"/>
+  <path d="M160 212V176H196Z" fill="#2563EB" stroke="#16181D" stroke-width="7" stroke-linejoin="miter"/>
+</svg>

@@ -1,6 +1,12 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/inbox-logo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/inbox-logo.svg">
+  <img src="assets/inbox-logo.svg" alt="Inbox" width="84">
+</picture>
+
 # Inbox
 
-[中文](README.md)
+[中文](README.md) · [Brand Assets](assets/README.md)
 
 **Maildir for AI Agents — a lightweight, file-driven background watcher with dual-view organization and a clean multi-client interface.**
 

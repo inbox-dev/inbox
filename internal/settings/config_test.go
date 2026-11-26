@@ -19,6 +19,10 @@ func TestConfigRoundTripAndRejectsBadData(t *testing.T) {
 	c.DefaultProject = "sample"
 	c.Projects["sample"] = root.Root
 	c.NotificationSound["review"] = "Glass"
+	c.NotificationSound["error"] = "settings/sounds/error.wav"
+	c.NotificationSound["running"] = "settings/sounds/started.wav"
+	c.NotificationSound["later"] = "settings/sounds/later.wav"
+	c.NotificationSound["closed"] = "settings/sounds/closed.wav"
 	c.NativeConfigMode = "inherit"
 	c.CodexSandbox = "danger-full-access"
 	if err := Save(root, c); err != nil {

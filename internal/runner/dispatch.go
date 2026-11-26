@@ -345,7 +345,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 			fmt.Sprintf("Startup connection error (%s); retrying automatically (%d/%d).", reason, retry.Attempt, len(agyStartRetryDelays)),
 			fmt.Sprintf("启动连接异常（%s），自动重试（第 %d/%d 次）。", reason, retry.Attempt, len(agyStartRetryDelays)))
 	}
-	if err := s.setStatus(task, cfg, "running", runningNotice); err != nil {
+	if err := s.setStatus(task, cfg, "running", runningNotice, true); err != nil {
 		job.cancel()
 		_ = read.Close()
 		_ = cmd.Wait()
@@ -360,6 +360,9 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		return err
 	}
 	slog.Info("round dispatched", "task", id, "engine", selection, "model", model, "resume", resume, "pid", cmd.Process.Pid)
+	if retry == nil && meta.Schedule == "" {
+		notify(cfg, s.paths.Root, id, "running")
+	}
 	roundLabel := fmt.Sprintf("round %d started · %s", meta.Round, selection)
 	if model != "" {
 		roundLabel += "/" + model

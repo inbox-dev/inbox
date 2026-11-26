@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Inbox (Monochrome)</title>
+  <desc id="desc">Frameless monochrome Inbox mark using currentColor: a muted back sheet behind an outlined front sheet with a folded corner.</desc>
+  <path d="M70 44H160A10 10 0 0 1 170 54V62H96A16 16 0 0 0 80 78V188H70A10 10 0 0 1 60 178V54A10 10 0 0 1 70 44Z" fill="currentColor" fill-opacity="0.26"/>
+  <path d="M96 68H186A10 10 0 0 1 196 78V176L160 212H96A10 10 0 0 1 86 202V78A10 10 0 0 1 96 68Z" fill="none" stroke="currentColor" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M160 212V184A8 8 0 0 1 168 176H196" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -233,7 +233,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 	}
 	if active == nil && t.Status == "review" && cfg.ReviewSeconds > 0 && meta.Updated != "" {
 		if when, err := time.Parse(time.RFC3339, meta.Updated); err == nil && time.Since(when) > time.Duration(cfg.ReviewSeconds)*time.Second {
-			return s.setStatus(taskPath, cfg, "closed", local(cfg.Language, "Completed and archived.", "已完成并归档。"))
+			return s.setStatus(taskPath, cfg, "closed", local(cfg.Language, "Completed and archived.", "已完成并归档。"), true)
 		}
 	}
 	return nil

@@ -115,4 +115,5 @@ declare module 'obsidian' {
   }
 
   export const moment: { locale(): string } | undefined;
+  export const addIcon: ((iconId: string, svgContent: string) => void) | undefined;
 }

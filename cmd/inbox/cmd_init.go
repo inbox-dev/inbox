@@ -56,6 +56,7 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 		return zh
 	}
 	if !*yes {
+		printBanner(out, *lang)
 		if *lang, err = ask(scanner, out, "Choose your language (zh/en)", *lang); err != nil {
 			return err
 		}

@@ -140,3 +140,95 @@ func TestSendUsesTaskTitleAndNamedViewTarget(t *testing.T) {
 		t.Fatalf("notification did not open numbered view link: %q", joined)
 	}
 }
+
+func TestFaultUsesErrorSoundAndSubtleStatesAreSoundOnly(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS sound playback")
+	}
+	root := t.TempDir()
+	soundsDir := filepath.Join(root, "settings", "sounds")
+	if err := os.MkdirAll(soundsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"error.wav", "needs-you.wav", "started.wav", "later.wav", "closed.wav"} {
+		if err := os.WriteFile(filepath.Join(soundsDir, name), []byte("RIFF"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	command := filepath.Join(root, "notifier")
+	if err := os.WriteFile(command, []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	taskDir := workspace.New(root).Task("task-fault")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(taskDir, "receipt.md"), []byte("---\nstatus: needs-you\n---\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.WriteMeta(taskDir, workspace.Meta{Fault: "process crashed"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var noticeCalls int
+	var played []string
+	prevRun := runNoticeCommand
+	prevPlay := runPlaySound
+	runNoticeCommand = func(ctx context.Context, name string, args, env []string) error {
+		noticeCalls++
+		return nil
+	}
+	runPlaySound = func(ctx context.Context, path string) error {
+		played = append(played, filepath.Base(path))
+		return nil
+	}
+	t.Cleanup(func() {
+		runNoticeCommand = prevRun
+		runPlaySound = prevPlay
+	})
+
+	cfg := settings.Defaults()
+	cfg.NotificationCommand = command
+	cfg.NotificationSound = map[string]string{
+		"needs-you": "settings/sounds/needs-you.wav",
+		"error":     "settings/sounds/error.wav",
+		"running":   "settings/sounds/started.wav",
+		"later":     "settings/sounds/later.wav",
+		"closed":    "settings/sounds/closed.wav",
+		"default":   "settings/sounds/needs-you.wav",
+	}
+
+	// Fault task should show banner AND prefer "error" sound over "needs-you".
+	if err := Send(context.Background(), cfg, root, "task-fault", "needs-you"); err != nil {
+		t.Fatal(err)
+	}
+	if noticeCalls != 1 || len(played) != 1 || played[0] != "error.wav" {
+		t.Fatalf("fault notice mismatch: calls=%d played=%v", noticeCalls, played)
+	}
+
+	// Sound-only states should play their configured audio without showing a banner.
+	for _, tc := range []struct{ status, want string }{
+		{"running", "started.wav"},
+		{"later", "later.wav"},
+		{"closed", "closed.wav"},
+	} {
+		played = nil
+		before := noticeCalls
+		if err := Send(context.Background(), cfg, root, "task-fault", tc.status); err != nil {
+			t.Fatalf("%s failed: %v", tc.status, err)
+		}
+		if noticeCalls != before || len(played) != 1 || played[0] != tc.want {
+			t.Fatalf("%s mismatch: noticeDelta=%d played=%v", tc.status, noticeCalls-before, played)
+		}
+	}
+
+	// Unconfigured subtle states must stay silent (no fallback to "default").
+	delete(cfg.NotificationSound, "running")
+	played = nil
+	if err := Send(context.Background(), cfg, root, "task-fault", "running"); err != nil {
+		t.Fatal(err)
+	}
+	if len(played) != 0 {
+		t.Fatalf("unconfigured running played sound: %v", played)
+	}
+}

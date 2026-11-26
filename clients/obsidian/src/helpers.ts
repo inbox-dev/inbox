@@ -14,6 +14,9 @@ import {
   type WorkspaceRef,
 } from '../../sdk/src/index.ts';
 
+export const INBOX_ICON_ID = 'inbox-emblem';
+export const INBOX_ICON_SVG =
+  '<path d="M21 12.5H60.4A4.2 4.2 0 0 1 64.6 16.7V23.3H34.6A7.5 7.5 0 0 0 27.1 30.8V70.8H21A4.2 4.2 0 0 1 16.7 66.7V16.7A4.2 4.2 0 0 1 21 12.5Z" fill="currentColor" fill-opacity="0.32"/><path d="M35.4 27.1H77.1A4.2 4.2 0 0 1 81.3 31.3V70L63.8 87.5H35.4A4.2 4.2 0 0 1 31.3 83.3V31.3A4.2 4.2 0 0 1 35.4 27.1Z" fill="none" stroke="currentColor" stroke-width="6.8" stroke-linejoin="round"/><path d="M63.8 87.5V73.3A3.3 3.3 0 0 1 67.1 70H81.3" fill="none" stroke="currentColor" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>';
 export const TASKS_VIEW = 'inbox-tasks';
 export const RECEIPT_VIEW = 'inbox-receipt';
 export const PREVIEW_VIEW = 'inbox-preview';

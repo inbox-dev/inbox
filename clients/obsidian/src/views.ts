@@ -10,6 +10,7 @@ import {
   errorText,
   GROUPS,
   IMAGE_EXTENSIONS,
+  INBOX_ICON_ID,
   logBoundary,
   MAX_IMAGE_BYTES,
   notice,
@@ -63,7 +64,7 @@ export class TasksView extends ItemView {
   }
 
   override getIcon(): string {
-    return 'inbox';
+    return INBOX_ICON_ID;
   }
 
   override async onOpen(): Promise<void> {

@@ -180,4 +180,17 @@ func TestGlobalHelpUsesSavedLanguageAndSucceeds(t *testing.T) {
 	if !strings.Contains(out.String(), "submit") || strings.Contains(out.String(), "初始化") {
 		t.Fatalf("wrong help: %s", out)
 	}
+	if !strings.Contains(out.String(), "+---------+") || !strings.Contains(out.String(), "|/") {
+		t.Fatalf("missing ASCII logo banner in help: %s", out)
+	}
+}
+
+func TestVersionRemainsPlainSingleLine(t *testing.T) {
+	out := new(bytes.Buffer)
+	if err := run([]string{"--workspace", t.TempDir(), "version"}, strings.NewReader(""), out, out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(out.String()) != version {
+		t.Fatalf("unexpected version output: %q", out.String())
+	}
 }

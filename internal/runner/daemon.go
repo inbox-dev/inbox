@@ -42,7 +42,7 @@ type Service struct {
 	paths            workspace.Paths
 	mu               sync.Mutex
 	ioMu             sync.Mutex // serialize task metadata and receipt transitions across tick and completion
-	intakeMu         sync.Mutex // the fast Box receiver and normal scan share one input slot
+	intakeMu         sync.Mutex // fast intake and periodic scan share one input slot
 	active           map[string]*process
 	wake             chan struct{}
 	lastSchedule     map[string]string

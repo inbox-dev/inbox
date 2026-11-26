@@ -27,8 +27,8 @@ type CommitResult struct {
 	TotalSources    int      `json:"total_sources"`
 }
 
-// Commit validates library/knowledge/, optionally commits changes if it is a
-// git repository, and atomically updates .state/dreaming-state.json.
+// Commit validates the knowledge directory, optionally commits changes if it is a
+// git repository, and atomically updates .inbox/state/dreaming-state.json.
 func Commit(p workspace.Paths, opts Options, co CommitOptions) (CommitResult, error) {
 	knowDir := filepath.Join(p.Root, opts.KnowledgeRel)
 	statePath := filepath.Join(p.Root, opts.StateRel)

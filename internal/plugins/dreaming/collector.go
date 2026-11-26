@@ -85,8 +85,8 @@ type CollectBatch struct {
 	ByProject           map[string][]TaskBundle  `json:"by_project"`
 }
 
-// LoadOrBootstrapState reads .state/dreaming-state.json or migrates an older
-// .state/knowledge-nightly.json state file if present.
+// LoadOrBootstrapState reads .inbox/state/dreaming-state.json or migrates an older
+// .inbox/state/knowledge-nightly.json state file if present.
 func LoadOrBootstrapState(p workspace.Paths, opts Options) (State, error) {
 	statePath := filepath.Join(p.Root, opts.StateRel)
 	if raw, err := os.ReadFile(statePath); err == nil {

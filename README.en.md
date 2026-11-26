@@ -1,14 +1,25 @@
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/inbox-logo-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/inbox-logo.svg">
-  <img src="assets/inbox-logo.svg" alt="Inbox" width="84">
+  <img src="assets/inbox-logo.svg" alt="Inbox" width="88">
 </picture>
 
 # Inbox
 
-[中文](README.md) · [Brand Assets](assets/README.md) · [Why Files?](docs/why-files.md)
-
 **Maildir for AI Agents — a lightweight, file-driven background watcher for local AI CLIs.**
+
+Write a Markdown request, let a single static Go watcher drive your local AI CLI asynchronously and hand back an atomic receipt, then continue or archive in the same file.
+
+[![CI](https://img.shields.io/github/actions/workflow/status/inbox-dev/inbox/check.yml?branch=main&style=flat-square&label=CI)](https://github.com/inbox-dev/inbox/actions/workflows/check.yml)
+[![Go 1.26 · Zero Deps](https://img.shields.io/badge/Go-1.26%20%C2%B7%200%20deps-2563EB?style=flat-square)](go.mod)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-111827?style=flat-square)](#30-second-quick-start)
+[![License: MIT](https://img.shields.io/badge/license-MIT-111827?style=flat-square)](LICENSE)
+
+[中文](README.md) · [Quick Start](#30-second-quick-start) · [Workspace Layout](#dual-view-workspace) · [Why Files?](docs/why-files.md) · [Architecture](docs/architecture.md) · [Client API](docs/client-protocol.md) · [Brand Assets](assets/README.md)
+
+</div>
 
 <!-- 15-second demo GIF slot: record to assets/demo.gif and uncomment below
 <p align="center">
@@ -16,13 +27,16 @@
 </p>
 -->
 
+> [!NOTE]
 > **Project status (`v0.1` dogfooded open source)**
 > Inbox is an actively dogfooded `v0.1` release built for daily personal use. **Works out of the box with pure CLI or any text editor — zero plugins required.**
-> Currently supports **`codex`**, **`agy`**, **`grok`**, and **`pi`** (**Claude Code support is planned next**).
+> Currently supports **`codex`**, **`agy`**, **`grok`**, and **`pi`**; **Claude Code support is planned next**.
+
+---
 
 ## 30-Second Quick Start
 
-Prerequisite: install and sign in to at least one supported AI CLI (`codex`, `agy`, `grok`, or `pi`).
+> Prerequisite: install and sign in to at least one supported AI CLI (`codex`, `agy`, `grok`, or `pi`).
 
 ### macOS / Linux (Homebrew)
 
@@ -51,7 +65,7 @@ inbox run
 <details>
 <summary>Build from source / use a custom workspace path</summary>
 
-Requires Go 1.26+:
+Requires Go 1.26+ (zero external Go dependencies):
 
 ```sh
 git clone https://github.com/inbox-dev/inbox.git && cd inbox
@@ -62,38 +76,100 @@ The default workspace is `~/inbox`. Override it anytime via `INBOX_HOME=/path/to
 
 </details>
 
-## Pure CLI & Plain-File Workflow
+---
 
-`inbox init` automatically detects your installed AI CLI; hit Enter through the prompts to initialize `~/inbox` with an interactive `welcome` task:
+## Pure CLI Loop in 10 Seconds
 
-1. **Check environment**: `inbox doctor`
-2. **Start watcher**: `inbox run` (or `inbox run --once` for a single pass; `inbox service install` for a background service)
-3. **Submit a task**: run `inbox submit "Summarize this repository"` or write and save `~/inbox/new.md`
-4. **Inspect, reply, and close**:
-   ```sh
-   inbox list                      # active tasks
-   inbox show <TASK_ID>            # read the latest receipt in your terminal
-   inbox reply <TASK_ID> "Continue with option A"
-   inbox close <TASK_ID>           # close and archive by project
-   ```
-   Or open any receipt in your favorite editor (on macOS/Linux via `action/`, `doing/`, `done/`; on Windows without symlinks or admin privileges via `inbox list`, `inbox show`, or `projects/INDEX.md`), write under `## Your reply`, and save.
-5. **Browse history**: `inbox projects` · `inbox archive` · `inbox search <keywords>`
+`inbox init` auto-detects installed AI CLIs and creates your workspace in seconds — zero editor plugins required:
 
-## Core Principles
+```sh
+$ inbox doctor                                        # 1. Verify CLI & workspace health
+$ TASK=$(inbox submit "Summarize this repository")    # 2. Submit a task (or save ~/inbox/new.md)
+$ inbox run --once                                    # 3. Process one cycle (use `inbox run` to watch)
+$ inbox list                                          # 4. List active tasks
+$ inbox show "$TASK"                                  # 5. Read the receipt right in your terminal
+$ inbox reply "$TASK" "Turn that into 3 bullets"      # 6. Resume the same session (or save under ## Your reply)
+$ inbox close "$TASK" && inbox run --once             # 7. Close & auto-archive under projects/
+$ inbox projects && inbox search "repository"         # 8. Browse project hubs or search full history
+```
 
-1. **Dual-view workspace over a hidden store**: Canonical tasks, queues, and state stay inside `.inbox/`. Top-level folders sort naturally (**`action` → `doing` → `done` → `later`** when non-empty) above a project-grouped **Review View** (`projects/<project>/{INDEX.md, archive/, artifacts/, knowledge/}`).
-2. **Zero-friction capture, automatic project governance**: Submit requests without choosing a project up front; closed tasks automatically project into `projects/<project>/archive/YYYY-MM/` and refresh `INDEX.md`.
-3. **Single static Go binary**: Zero external Go dependencies and zero Node.js runtime requirement on macOS, Linux, and Windows (`amd64` / `arm64`).
-4. **Thin pluggable clients**: Works completely standalone; optionally connect VS Code, Obsidian, Web UIs, or custom tools over [Client Interface v1](docs/client-protocol.md) (local Unix Socket or Bearer-authenticated `127.0.0.1` HTTP+SSE + `inbox api` JSON).
+---
 
-## Docs & Clients
+## Dual-View Workspace
 
-- Design philosophy: [docs/why-files.md](docs/why-files.md)
-- System architecture: [docs/architecture.md](docs/architecture.md)
-- Client Interface v1: [docs/client-protocol.md](docs/client-protocol.md)
-- Plugins & built-in Dreaming: [docs/plugins.md](docs/plugins.md)
-- Homebrew Tap setup: [docs/homebrew-tap.md](docs/homebrew-tap.md)
-- Optional visual clients (VS Code / Obsidian / TS SDK): [clients/README.md](clients/README.md)
+Canonical task directories and daemon state stay tucked inside `.inbox/`. Top-level folders sort naturally (**`action` → `doing` → `done` → `later`** above **`projects`** and **`settings`**) with zero `0-/1-/2-` numeric prefixes:
+
+```text
+~/inbox/
+├── new.md                      # Drop a Markdown request and save (no project required)
+├── action/                     # [Work View] Needs decision, user action, or fault recovery
+├── doing/                      # [Work View] Currently running in background
+├── done/                       # [Work View] Completed and ready for review
+├── later/                      # [Work View] Deferred items (auto-hidden when empty)
+├── projects/                   # [Review View] Project-grouped history, artifacts & knowledge
+│   ├── INDEX.md                #   Cross-project overview + 30 most recent archives
+│   └── <project>/
+│       ├── INDEX.md            #   Active tasks, asset links, and archive timeline
+│       ├── archive/YYYY-MM/    #   Monthly archive links to closed receipts
+│       ├── artifacts/          #   Durable project deliverables
+│       └── knowledge/          #   Consolidated knowledge via built-in Dreaming plugin (optional)
+├── settings/                   # config.json, contract.md, schedules/, skills/
+└── .inbox/                     # Hidden store (queue/, tasks/<id>/, state/api.json)
+```
+
+> **Windows note**: Windows runs in no-symlink mode by default (no Admin or Developer Mode required). Browse tasks via `inbox list`, `inbox show`, `projects/INDEX.md`, or the optional editor clients.
+
+---
+
+## Supported AI Executors
+
+| Executor | CLI | Status | Notes |
+|---|---|---|---|
+| **Codex** | `codex` | Ready | Session resume, streaming progress, quota snapshots, sandbox control |
+| **Antigravity** | `agy` | Ready | Native hook protocol, session resume, transient connection retries |
+| **Grok Build** | `grok` | Ready | Streaming JSON parsing, session resume, sandbox profiles |
+| **Pi** | `pi` | Ready | JSON mode, session resume, configurable thinking effort |
+| **Claude Code** | `claude` | Planned | Coming in a follow-up release |
+
+---
+
+## CLI Command Reference
+
+| Command | Purpose |
+|---|---|
+| `inbox init` | Auto-detect installed AI CLIs, initialize workspace, and create the `welcome` task |
+| `inbox doctor` | Check executor binary, project paths, and platform diagnostics |
+| `inbox run [--once]` | Start the background watcher (`--once` processes the current queue and exits) |
+| `inbox submit [TEXT]` | Queue a new task from the CLI (`--id`, `--project`, `--model`) |
+| `inbox list [--all] [--json]` | Show active Work View tasks (`--all` includes archived tasks) |
+| `inbox show [--path] ID` | Print a task's current receipt (`--path` prints its file path) |
+| `inbox reply ID [TEXT]` | Continue a task or send a control action (`stop` / `later` / `now` / `close` / `restore`) |
+| `inbox close ID` | Queue a task for closing and project archiving |
+| `inbox projects` / `archive` / `search` | Browse project hubs, archived receipts, and full-text history |
+| `inbox service plan\|install\|uninstall` | Manage per-user background service (launchd / systemd / Task Scheduler) |
+| `inbox api <subcommand>` | Offline Client Interface v1 JSON commands (`workspace`, `list`, `receipt`, `events`, ...) |
+
+---
+
+## Highlights & Optional Clients
+
+- **Single static binary**: Pure Go standard library (`0` external Go deps, `0` Node.js runtime needed), cross-compiled for macOS, Linux, and Windows (`amd64` / `arm64`).
+- **Atomic handoffs & safe interrupts**: Agents write `.run/next-receipt.md`; the watcher publishes atomically without losing your unsent draft. Replying mid-run interrupts cleanly and resumes the same session.
+- **Non-invasive defaults**: `native_config_mode` defaults to `"inherit"` so Inbox never rewrites your global CLI settings unless explicitly opted in.
+- **Thin visual adapters ([Client Interface v1](docs/client-protocol.md))**: Optional zero-patch **VS Code / Cursor extension** (`inbox-dev.inbox`), **Obsidian desktop plugin**, and zero-dependency **TypeScript SDK** live in [`clients/`](clients/README.md).
+
+---
+
+## Documentation
+
+| Doc | Topic |
+|---|---|
+| [docs/why-files.md](docs/why-files.md) | Why plain Markdown files and dual-view organization |
+| [docs/architecture.md](docs/architecture.md) | Repository layout, on-disk format, and core invariants |
+| [docs/client-protocol.md](docs/client-protocol.md) | Client Interface v1 (Unix Socket / HTTP+SSE / `inbox api`) |
+| [docs/plugins.md](docs/plugins.md) | Plugin Contract v1 and built-in pure-Go **Dreaming** plugin |
+| [docs/homebrew-tap.md](docs/homebrew-tap.md) | Homebrew tap setup and automated release updates |
+| [clients/README.md](clients/README.md) | Building and packaging VS Code, Obsidian, and SDK adapters |
 
 ## Development
 

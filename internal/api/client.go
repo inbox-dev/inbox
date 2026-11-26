@@ -14,7 +14,7 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-// Discover reads the live watcher endpoint descriptor from .state/api.json.
+// Discover reads the live watcher endpoint descriptor from .inbox/state/api.json.
 func Discover(paths workspace.Paths) (EndpointInfo, error) {
 	raw, err := os.ReadFile(EndpointPath(paths))
 	if err != nil {

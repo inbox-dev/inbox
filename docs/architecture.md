@@ -10,14 +10,14 @@ cmd/inbox/                  Single-binary Go CLI entrypoint, split by subcommand
   cmd_init.go               Workspace initialization
   cmd_config.go             Config get/set/show/check/edit
   cmd_doctor.go             Environment & workspace health checks
-  cmd_task.go               submit / reply / list / search
+  cmd_task.go               submit / reply / close / show / list / projects / archive / search
   cmd_plugin.go             Plugin lifecycle, actions, and deterministic tool dispatch
   api.go                    Offline `inbox api` Client Interface v1 subcommands
 internal/
   workspace/                Portable on-disk Markdown format, frontmatter, reply queue, search, views
   runner/                   Focused orchestration modules:
     daemon.go               Watcher main loop, single-instance lock, hot reload, graceful drain
-    intake.go               new.md / inbox/ intake, compose template sync, task creation
+    intake.go               new.md / .inbox/queue/ intake, compose template sync, task creation
     lifecycle.go            Per-task state machine, reply queue consumption, status transitions
     model_sync.go           Runtime engine/model/effort reconciliation
     dispatch.go             Executor spawning & session lifecycle
@@ -46,9 +46,11 @@ clients/                    Modern pnpm + TypeScript (strict ESM) + tsdown + Vit
   vscode/                   Zero-patch VS Code extension (`inbox-dev.inbox`)
   obsidian/                 Obsidian desktop adapter (split into helpers, views, modal, main)
 docs/
+  why-files.md              File-driven design philosophy and dual-view mental model
   architecture.md           System overview and invariants
   client-protocol.md        Client Interface v1 specification
   plugins.md                Plugin Contract v1 & Dreaming guide
+  homebrew-tap.md           Homebrew tap setup and release automation guide
 ```
 
 ## On-Disk Format (Dual-View Workspace, Zero-Plugin Baseline)

@@ -57,7 +57,7 @@ func (c appleClient) call(ctx context.Context, request map[string]any, target an
 	defer cancel()
 	request["account"], request["folder"] = c.account, c.folder
 	data, _ := json.Marshal(request)
-	// Match Box's background launch: a closed Notes app must not steal focus.
+	// Keep background launch non-intrusive: a closed Notes app must not steal focus.
 	if err := exec.CommandContext(ctx, "pgrep", "-xq", "Notes").Run(); err != nil {
 		if err := exec.CommandContext(ctx, "open", "-g", "-j", "-a", "Notes").Run(); err != nil {
 			return fmt.Errorf("start Notes in background: %w", err)

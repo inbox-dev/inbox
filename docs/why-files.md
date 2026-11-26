@@ -21,7 +21,7 @@ Most task tools fail because they force one hierarchy to serve two conflicting b
   - **Zero-friction capture**: write freely in `new.md` and save — you do not have to pick a project or folder up front.
 - **Projects / Review View (`projects/`)**
   - Answers: *"What did we ship for this project? Where is that receipt or report from last month?"*
-  - Naturally sorts right below the Work View (**P** follows **A → D → L → O**).
+  - Naturally sorts right below the Work View (**P** follows **A → D → L**).
   - Inbox classifies tasks automatically and projects closed tasks, long-term deliverables, and Dreaming knowledge under one roof:
     ```text
     projects/

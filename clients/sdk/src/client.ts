@@ -25,7 +25,7 @@ export interface InboxClientOptions {
 
 /**
  * InboxClient is the Client Interface v1 adapter for visual clients and external
- * integrations. It connects to the live watcher API (.state/api.json) when
+ * integrations. It connects to the live watcher API (.inbox/state/api.json) when
  * running, and can fall back to `inbox api` JSON subcommands when stopped.
  */
 export class InboxClient {

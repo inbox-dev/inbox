@@ -78,7 +78,7 @@ func DefaultOptions() Options {
 	}
 }
 
-// State tracks consolidated task digests in .state/dreaming-state.json.
+// State tracks consolidated task digests in .inbox/state/dreaming-state.json.
 type State struct {
 	Version         int                    `json:"version"`
 	Plugin          string                 `json:"plugin"`

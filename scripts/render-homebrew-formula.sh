@@ -171,6 +171,7 @@ __BOTTLE_BLOCK__
     <<~EOS
       Run `inbox init` to detect your installed harness (codex / agy / grok / pi)
       and create your workspace (default: ~/inbox).
+      Optional (macOS desktop notifications): brew install terminal-notifier
     EOS
   end
 

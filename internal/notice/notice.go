@@ -3,6 +3,7 @@ package notice
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"math/rand/v2"
 	"net/url"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/inbox-dev/inbox/internal/i18n"
@@ -77,12 +79,9 @@ func Build(goos, language, id, status, sound string, brand ...string) (Command, 
 	message := id + " · " + label
 	switch goos {
 	case "darwin":
-		script := "on run argv\n display notification (item 1 of argv) with title " + fmt.Sprintf("%q", title)
-		if sound != "" {
-			script += " sound name (item 2 of argv)"
-		}
-		script += "\nend run"
-		return Command{"osascript", []string{"-e", script, message, sound}, nil}, nil
+		// macOS banners must use terminal-notifier / notification_command rather than
+		// osascript, which Notification Center attributes to Script Editor.app.
+		return Command{}, nil
 	case "linux":
 		return Command{"notify-send", []string{"--app-name=" + title, title, message}, nil}, nil
 	case "windows":
@@ -106,6 +105,46 @@ var runNoticeCommand = func(ctx context.Context, name string, args, env []string
 
 var runPlaySound = func(ctx context.Context, path string) error {
 	return exec.CommandContext(ctx, "/usr/bin/afplay", path).Run()
+}
+
+var lookPath = exec.LookPath
+
+var defaultMacNotifiers = []string{
+	"/opt/homebrew/bin/terminal-notifier",
+	"/usr/local/bin/terminal-notifier",
+}
+
+var macNotifierMissingOnce sync.Once
+
+func isExecutableFile(path string) bool {
+	if path == "" {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0
+}
+
+// ResolveMacNotifier returns an executable desktop notifier path on macOS.
+// When configured is non-empty, only that explicit path is validated.
+// When configured is empty, terminal-notifier is auto-detected from PATH and
+// standard Homebrew bin directories so LaunchAgent processes with a minimal
+// PATH still locate it without falling back to osascript / Script Editor.
+func ResolveMacNotifier(configured string) (string, bool) {
+	if configured != "" {
+		if isExecutableFile(configured) {
+			return configured, true
+		}
+		return "", false
+	}
+	if found, err := lookPath("terminal-notifier"); err == nil && isExecutableFile(found) {
+		return found, true
+	}
+	for _, candidate := range defaultMacNotifiers {
+		if isExecutableFile(candidate) {
+			return candidate, true
+		}
+	}
+	return "", false
 }
 
 func resolveNoticeTask(root, viewStyle, id, status string) (display, target string, fault bool) {
@@ -164,9 +203,17 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 		soundFile = filepath.Join(root, filepath.FromSlash(sound))
 		sound = ""
 	}
-	c, err := Build(runtime.GOOS, cfg.Language, options.display, status, sound, options.brand)
-	if err != nil || c.Name == "" {
-		return err
+	label := statusLabel(cfg.Language, status, options.fault)
+	if label == "" {
+		return nil
+	}
+	var c Command
+	if runtime.GOOS != "darwin" {
+		var err error
+		c, err = Build(runtime.GOOS, cfg.Language, options.display, status, sound, options.brand)
+		if err != nil || c.Name == "" {
+			return err
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, options.budget)
 	defer cancel()
@@ -192,26 +239,35 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 		return soundErr
 	}
 
-	commands := []string{cfg.NotificationCommand}
-	for _, command := range commands {
-		if runtime.GOOS == "darwin" && command != "" {
-			if info, statErr := os.Stat(command); statErr == nil && info.Mode().IsRegular() {
-				label := statusLabel(cfg.Language, status, options.fault)
-				openFlag, openTarget := editorOpen(options.editor, options.target)
-				args := []string{"-title", options.brand, "-subtitle", label, "-message", options.display, "-group", id, openFlag, openTarget}
-				if sound != "" {
-					args = append(args, "-sound", sound)
-				}
-				attempt, stop := context.WithTimeout(ctx, 3*time.Second)
-				err = runNoticeCommand(attempt, command, args, nil)
-				stop()
-				if err == nil {
-					return waitSound(nil)
-				}
+	if runtime.GOOS == "darwin" {
+		command, ok := ResolveMacNotifier(cfg.NotificationCommand)
+		if !ok {
+			if cfg.NotificationCommand != "" {
+				return waitSound(fmt.Errorf("notification command unavailable: %s", cfg.NotificationCommand))
 			}
+			macNotifierMissingOnce.Do(func() {
+				slog.Info("macOS desktop banners skipped: terminal-notifier not found; install with 'brew install terminal-notifier' or set notification_command")
+			})
+			slog.Debug("notification banner skipped", "task", id, "status", status, "reason", "terminal-notifier not found")
+			return waitSound(nil)
 		}
+		openFlag, openTarget := editorOpen(options.editor, options.target)
+		args := []string{"-title", options.brand, "-subtitle", label, "-message", options.display, "-group", id, openFlag, openTarget}
+		if sound != "" {
+			args = append(args, "-sound", sound)
+		}
+		attempt, stop := context.WithTimeout(ctx, 3*time.Second)
+		started := time.Now()
+		err := runNoticeCommand(attempt, command, args, nil)
+		stop()
+		if err != nil {
+			slog.Debug("notification command failed", "task", id, "status", status, "notifier", command, "duration_ms", time.Since(started).Milliseconds(), "error", err)
+			return waitSound(fmt.Errorf("notification (%s): %w", command, err))
+		}
+		slog.Debug("notification banner sent", "task", id, "status", status, "notifier", command, "duration_ms", time.Since(started).Milliseconds())
+		return waitSound(nil)
 	}
-	if err = runNoticeCommand(ctx, c.Name, c.Args, c.Env); err != nil {
+	if err := runNoticeCommand(ctx, c.Name, c.Args, c.Env); err != nil {
 		return waitSound(fmt.Errorf("notification: %w", err))
 	}
 	return waitSound(nil)

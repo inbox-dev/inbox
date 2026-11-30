@@ -8,6 +8,7 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -400,5 +401,27 @@ func TestChineseWorkspaceInitDoctorAndWelcome(t *testing.T) {
 	_ = call("doctor")
 	if !strings.Contains(out.String(), "提示：后台无人值守执行已关闭") || !strings.Contains(out.String(), "平台：") {
 		t.Fatalf("expected localized zh doctor output:\n%s", out.String())
+	}
+}
+
+func TestDoctorChecksMissingNotificationCommandOnDarwin(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS doctor check")
+	}
+	root := t.TempDir()
+	p := workspace.New(root)
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Defaults()
+	cfg.Projects = map[string]string{"default": root}
+	cfg.NotificationCommand = filepath.Join(root, "does-not-exist")
+	if err := settings.Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := doctor(p, &out)
+	if err == nil || !strings.Contains(out.String(), "FAIL: notification_command is unavailable:") {
+		t.Fatalf("expected missing notification_command failure, err=%v out=%q", err, out.String())
 	}
 }

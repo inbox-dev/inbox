@@ -2,7 +2,9 @@ package notice
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -13,16 +15,17 @@ import (
 )
 
 func TestPlatformNotificationsUseDataArguments(t *testing.T) {
-	for _, goos := range []string{"darwin", "linux", "windows"} {
+	c, err := Build("darwin", "zh", "task-1", "needs-you", "Glass")
+	if err != nil || c.Name != "" {
+		t.Fatalf("darwin Build must not return osascript command, got %+v err=%v", c, err)
+	}
+	for _, goos := range []string{"linux", "windows"} {
 		c, err := Build(goos, "zh", "task-1", "needs-you", "Glass")
 		if err != nil || c.Name == "" {
 			t.Fatal(c, err)
 		}
 		if goos == "windows" && !strings.Contains(strings.Join(c.Env, " "), "task-1") {
 			t.Fatal(c)
-		}
-		if goos == "darwin" && strings.Contains(c.Args[1], "task-1") {
-			t.Fatal("interpolated data in script")
 		}
 	}
 }
@@ -291,5 +294,158 @@ func TestStatusLabelLocalizedIncludingFault(t *testing.T) {
 	}
 	if got := statusLabel("zh", "needs-you", true); got != "系统故障" {
 		t.Fatalf("zh fault = %q, want 系统故障", got)
+	}
+}
+
+func TestDarwinAutoDetectsTerminalNotifierFromPathAndDefaults(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS notifier")
+	}
+	root := t.TempDir()
+	pathNotifier := filepath.Join(root, "path-terminal-notifier")
+	brewNotifier := filepath.Join(root, "brew-terminal-notifier")
+	for _, p := range []string{pathNotifier, brewNotifier} {
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var gotName string
+	var gotArgs []string
+	prevRun := runNoticeCommand
+	prevLook := lookPath
+	prevDefaults := defaultMacNotifiers
+	runNoticeCommand = func(ctx context.Context, name string, args, env []string) error {
+		gotName = name
+		gotArgs = append([]string(nil), args...)
+		return nil
+	}
+	t.Cleanup(func() {
+		runNoticeCommand = prevRun
+		lookPath = prevLook
+		defaultMacNotifiers = prevDefaults
+	})
+
+	// 1. Prefer terminal-notifier found on PATH.
+	lookPath = func(file string) (string, error) {
+		if file == "terminal-notifier" {
+			return pathNotifier, nil
+		}
+		return "", exec.ErrNotFound
+	}
+	defaultMacNotifiers = []string{brewNotifier}
+
+	cfg := settings.Defaults()
+	cfg.NotificationCommand = ""
+	if err := Send(context.Background(), cfg, root, "task-path", "review"); err != nil {
+		t.Fatal(err)
+	}
+	if gotName != pathNotifier || !strings.Contains(strings.Join(gotArgs, "\n"), "-message\ntask-path") {
+		t.Fatalf("expected PATH terminal-notifier, got %q args=%v", gotName, gotArgs)
+	}
+
+	// 2. Fall back to standard Homebrew path when PATH is minimal (e.g. LaunchAgent).
+	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	gotName = ""
+	gotArgs = nil
+	if err := Send(context.Background(), cfg, root, "task-brew", "review"); err != nil {
+		t.Fatal(err)
+	}
+	if gotName != brewNotifier || !strings.Contains(strings.Join(gotArgs, "\n"), "-message\ntask-brew") {
+		t.Fatalf("expected Homebrew terminal-notifier fallback, got %q args=%v", gotName, gotArgs)
+	}
+}
+
+func TestDarwinSkipsBannerWithoutOsascriptWhenNotifierMissing(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS notifier")
+	}
+	root := t.TempDir()
+	soundsDir := filepath.Join(root, "settings", "sounds")
+	if err := os.MkdirAll(soundsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(soundsDir, "done.wav"), []byte("RIFF"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var played []string
+	prevRun := runNoticeCommand
+	prevPlay := runPlaySound
+	prevLook := lookPath
+	prevDefaults := defaultMacNotifiers
+	runNoticeCommand = func(ctx context.Context, name string, args, env []string) error {
+		t.Fatalf("unexpected notification command invoked when terminal-notifier is absent: %s %v", name, args)
+		return nil
+	}
+	runPlaySound = func(ctx context.Context, path string) error {
+		played = append(played, filepath.Base(path))
+		return nil
+	}
+	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	defaultMacNotifiers = nil
+	t.Cleanup(func() {
+		runNoticeCommand = prevRun
+		runPlaySound = prevPlay
+		lookPath = prevLook
+		defaultMacNotifiers = prevDefaults
+	})
+
+	cfg := settings.Defaults()
+	cfg.NotificationCommand = ""
+	cfg.NotificationSound = map[string]string{"review": "settings/sounds/done.wav"}
+	if err := Send(context.Background(), cfg, root, "task-silent", "review"); err != nil {
+		t.Fatalf("expected nil when terminal-notifier is absent, got %v", err)
+	}
+	if len(played) != 1 || played[0] != "done.wav" {
+		t.Fatalf("expected custom sound to still play without banner, got %v", played)
+	}
+}
+
+func TestDarwinExplicitNotifierMissingOrFailingNeverFallsBackToOsascript(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS notifier")
+	}
+	root := t.TempDir()
+	existing := filepath.Join(root, "terminal-notifier")
+	if err := os.WriteFile(existing, []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	var calls []string
+	prevRun := runNoticeCommand
+	prevLook := lookPath
+	prevDefaults := defaultMacNotifiers
+	runNoticeCommand = func(ctx context.Context, name string, args, env []string) error {
+		calls = append(calls, name)
+		return errors.New("boom")
+	}
+	lookPath = func(string) (string, error) { return existing, nil }
+	defaultMacNotifiers = []string{existing}
+	t.Cleanup(func() {
+		runNoticeCommand = prevRun
+		lookPath = prevLook
+		defaultMacNotifiers = prevDefaults
+	})
+
+	// 1. Missing explicit notification_command returns an error without running anything.
+	cfg := settings.Defaults()
+	cfg.NotificationCommand = filepath.Join(root, "missing-notifier")
+	err := Send(context.Background(), cfg, root, "task-missing", "review")
+	if err == nil || !strings.Contains(err.Error(), "notification command unavailable") {
+		t.Fatalf("expected missing notification_command error, got %v", err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("expected zero command invocations for missing explicit notifier, got %v", calls)
+	}
+
+	// 2. Failing notifier returns error and never falls back to osascript.
+	cfg.NotificationCommand = existing
+	err = Send(context.Background(), cfg, root, "task-fail", "review")
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("expected wrapped notifier error, got %v", err)
+	}
+	if len(calls) != 1 || calls[0] != existing {
+		t.Fatalf("expected exactly one invocation of %q without osascript fallback, got %v", existing, calls)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"runtime"
 
 	"github.com/inbox-dev/inbox/internal/i18n"
+	"github.com/inbox-dev/inbox/internal/notice"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
@@ -51,6 +52,16 @@ func doctor(p workspace.Paths, out io.Writer) error {
 	}
 	if runtime.GOOS == "windows" {
 		fmt.Fprintln(out, i18n.T(lang, "cli.doctor.info.windows"))
+	}
+	if runtime.GOOS == "darwin" && cfg.Notifications {
+		if cfg.NotificationCommand != "" {
+			if _, ok := notice.ResolveMacNotifier(cfg.NotificationCommand); !ok {
+				fmt.Fprintln(out, i18n.Tf(lang, "cli.doctor.fail.notification_command", cfg.NotificationCommand))
+				failures++
+			}
+		} else if _, ok := notice.ResolveMacNotifier(""); !ok {
+			fmt.Fprintln(out, i18n.T(lang, "cli.doctor.info.mac_notifier"))
+		}
 	}
 	if cfg.CodexImport {
 		if _, err := exec.LookPath("sqlite3"); err != nil {

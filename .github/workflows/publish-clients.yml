@@ -1,0 +1,119 @@
+name: Publish Clients
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_vscode:
+        description: 'Publish VS Code extension to Visual Studio Marketplace (requires VSCE_PAT)'
+        type: boolean
+        default: true
+      publish_openvsx:
+        description: 'Publish VS Code extension to Open VSX for Cursor/VSCodium (requires OVSX_PAT)'
+        type: boolean
+        default: true
+      publish_obsidian:
+        description: 'Sync Obsidian plugin release to inbox-dev/inbox-obsidian (requires OBSIDIAN_REPO_TOKEN or HOMEBREW_TAP_TOKEN)'
+        type: boolean
+        default: true
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: clients/pnpm-lock.yaml
+
+      - name: Check and package VS Code and Obsidian clients
+        working-directory: clients
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm package:vscode
+          pnpm package:obsidian
+          vsix=$(ls vscode/*.vsix | head -n 1)
+          test -f "$vsix"
+          echo "vsix=$(realpath "$vsix")" >> "$GITHUB_OUTPUT"
+          echo "obsidian_version=$(node -p "JSON.parse(require('fs').readFileSync('dist/obsidian/manifest.json','utf8')).version")" >> "$GITHUB_OUTPUT"
+        id: build
+
+      - name: Publish to Visual Studio Marketplace (VS Code)
+        if: github.event_name == 'release' || inputs.publish_vscode
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          VSIX: ${{ steps.build.outputs.vsix }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "VSCE_PAT is not configured; skipping Visual Studio Marketplace publish."
+            exit 0
+          fi
+          pnpm --dir clients/vscode exec vsce publish --no-dependencies --packagePath "$VSIX" --pat "$VSCE_PAT" --skip-duplicate
+
+      - name: Publish to Open VSX Registry (Cursor / VSCodium)
+        if: github.event_name == 'release' || inputs.publish_openvsx
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          VSIX: ${{ steps.build.outputs.vsix }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "OVSX_PAT is not configured; skipping Open VSX publish."
+            exit 0
+          fi
+          npx --yes ovsx create-namespace inbox-dev -p "$OVSX_PAT" || true
+          npx --yes ovsx publish "$VSIX" -p "$OVSX_PAT" --skip-duplicate
+
+      - name: Publish Obsidian release to inbox-dev/inbox-obsidian
+        if: github.event_name == 'release' || inputs.publish_obsidian
+        env:
+          OBSIDIAN_TOKEN: ${{ secrets.OBSIDIAN_REPO_TOKEN || secrets.HOMEBREW_TAP_TOKEN }}
+          OBSIDIAN_REPO: ${{ vars.OBSIDIAN_PLUGIN_REPO || 'inbox-dev/inbox-obsidian' }}
+          OBSIDIAN_VERSION: ${{ steps.build.outputs.obsidian_version }}
+        run: |
+          if [ -z "$OBSIDIAN_TOKEN" ]; then
+            echo "OBSIDIAN_REPO_TOKEN / HOMEBREW_TAP_TOKEN is not configured; skipping Obsidian release repo sync."
+            exit 0
+          fi
+          git clone "https://x-access-token:${OBSIDIAN_TOKEN}@github.com/${OBSIDIAN_REPO}.git" obsidian-repo
+          cp clients/dist/obsidian/manifest.json obsidian-repo/manifest.json
+          cp clients/dist/obsidian/versions.json obsidian-repo/versions.json
+          cp clients/obsidian/README.md obsidian-repo/README.md
+          cp LICENSE obsidian-repo/LICENSE
+          cd obsidian-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet || [ -n "$(git status --porcelain)" ]; then
+            git add manifest.json versions.json README.md LICENSE
+            git commit -m "release ${OBSIDIAN_VERSION}"
+            git push origin HEAD
+          fi
+          GH_TOKEN="$OBSIDIAN_TOKEN"
+          export GH_TOKEN
+          if gh release view "$OBSIDIAN_VERSION" --repo "$OBSIDIAN_REPO" >/dev/null 2>&1; then
+            gh release upload "$OBSIDIAN_VERSION" \
+              ../clients/dist/obsidian/main.js \
+              ../clients/dist/obsidian/manifest.json \
+              ../clients/dist/obsidian/styles.css \
+              --repo "$OBSIDIAN_REPO" --clobber
+          else
+            gh release create "$OBSIDIAN_VERSION" \
+              ../clients/dist/obsidian/main.js \
+              ../clients/dist/obsidian/manifest.json \
+              ../clients/dist/obsidian/styles.css \
+              --repo "$OBSIDIAN_REPO" \
+              --title "$OBSIDIAN_VERSION" \
+              --notes "Release ${OBSIDIAN_VERSION} built from inbox-dev/inbox@${GITHUB_SHA}."
+          fi

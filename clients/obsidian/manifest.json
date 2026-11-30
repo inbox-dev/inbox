@@ -1,9 +1,10 @@
 {
-  "id": "inbox",
-  "name": "Inbox",
+  "id": "inbox-agents",
+  "name": "Inbox for AI Agents",
   "version": "1.0.0",
   "minAppVersion": "1.0.0",
-  "description": "Work with Inbox tasks from Obsidian.",
-  "author": "Inbox contributors",
+  "description": "Browse, submit, and reply to local Inbox Markdown tasks for AI coding harnesses.",
+  "author": "Novice (@Nov1c444)",
+  "authorUrl": "https://github.com/inbox-dev/inbox",
   "isDesktopOnly": true
 }

@@ -126,8 +126,8 @@ On Windows, Inbox skips symlinks by default so no Admin or Developer Mode is nee
 
 Inbox works out of the box with any editor, and ships optional adapters in [`clients/`](clients/README.md) (prebuilt `inbox-vscode.vsix` and `inbox-obsidian.zip` are attached to every [GitHub Release](https://github.com/inbox-dev/inbox/releases)):
 
-- **VS Code / Cursor extension** (`inbox-dev.inbox`) — task & project sidebars, attachment paste, live progress view
-- **Obsidian plugin** — browse and reply to local Inbox workspaces inside Obsidian
+- **VS Code / Cursor extension** (`inbox-dev.inbox`) — task & project sidebars, attachment paste, live progress view. Install from a release with `code --install-extension inbox-vscode.vsix` (or `cursor --install-extension inbox-vscode.vsix`).
+- **Obsidian plugin** (`inbox-agents`, release repo [`inbox-dev/inbox-obsidian`](https://github.com/inbox-dev/inbox-obsidian)) — browse and reply to local Inbox workspaces inside Obsidian. Install via BRAT (`inbox-dev/inbox-obsidian`) or unzip `inbox-obsidian.zip` into `<vault>/.obsidian/plugins/inbox-agents/`.
 - **TypeScript SDK** — build custom clients over [Client Interface v1](docs/client-protocol.md)
 
 ## Documentation

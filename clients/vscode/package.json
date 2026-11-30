@@ -6,12 +6,34 @@
   "version": "1.0.1",
   "icon": "icons/icon.png",
   "license": "MIT",
-  "repository": "https://github.com/inbox-dev/inbox",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/inbox-dev/inbox.git"
+  },
+  "homepage": "https://github.com/inbox-dev/inbox#readme",
+  "bugs": {
+    "url": "https://github.com/inbox-dev/inbox/issues"
+  },
+  "qna": "https://github.com/inbox-dev/inbox/discussions",
+  "galleryBanner": {
+    "color": "#0B0F19",
+    "theme": "dark"
+  },
+  "keywords": [
+    "inbox",
+    "maildir",
+    "ai",
+    "agents",
+    "markdown",
+    "codex",
+    "antigravity"
+  ],
   "engines": {
     "vscode": "^1.90.0"
   },
   "categories": [
-    "Other"
+    "Other",
+    "Machine Learning"
   ],
   "main": "./dist/extension.js",
   "files": [

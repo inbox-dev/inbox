@@ -126,8 +126,8 @@ Windows 下默认不创建软链接（无需管理员权限或开发者模式）
 
 不装插件也能正常使用。需要侧边栏或快捷粘贴附件时，[`clients/`](clients/README.md) 提供了可选插件，每次 [GitHub Release](https://github.com/inbox-dev/inbox/releases) 也会附带打包好的 `inbox-vscode.vsix` 和 `inbox-obsidian.zip`：
 
-- **VS Code / Cursor 扩展**（`inbox-dev.inbox`）— 任务与项目侧边栏、粘贴截图/文件自动存附件、实时进度视图
-- **Obsidian 插件** — 在 Obsidian 中直接浏览和回复本地 Inbox 工作区
+- **VS Code / Cursor 扩展**（`inbox-dev.inbox`）— 任务与项目侧边栏、粘贴截图/文件自动存附件、实时进度视图。从 Release 下载后执行 `code --install-extension inbox-vscode.vsix`（Cursor 用 `cursor`）即可安装。
+- **Obsidian 插件**（`inbox-agents`，独立发布仓 [`inbox-dev/inbox-obsidian`](https://github.com/inbox-dev/inbox-obsidian)）— 在 Obsidian 中直接浏览和回复本地 Inbox 工作区，支持 BRAT（填 `inbox-dev/inbox-obsidian`）或解压 `inbox-obsidian.zip` 到 `<Vault>/.obsidian/plugins/inbox-agents/`。
 - **TypeScript SDK** — 基于 [Client Interface v1](docs/client-protocol.md) 自建客户端
 
 ## 文档

@@ -42,4 +42,4 @@ pnpm --dir clients check
 
 ## Adding a New Harness
 
-Harnesses live under `internal/runner/` and implement non-interactive execution plus session resume. If you want to propose or contribute a new harness, open a [New Harness Request](https://github.com/inbox-dev/inbox/issues/new?template=harness_request.yml) first with the CLI's headless and resume flags.
+Harnesses live under `internal/executor/` and implement non-interactive execution plus session resume. If you want to propose or contribute a new harness, open a [New Harness Request](https://github.com/inbox-dev/inbox/issues/new?template=harness_request.yml) first with the CLI's headless and resume flags.

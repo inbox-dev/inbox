@@ -21,7 +21,7 @@ Requires Node.js 22+ and `pnpm` 10+. From `clients/`:
 pnpm install
 pnpm check             # Biome lint + TypeScript typecheck + Vitest + tsdown build
 pnpm test              # Vitest unit tests
-pnpm package:vscode    # Build and package inbox-1.0.0.vsix
+pnpm package:vscode    # Build and package vscode/inbox-*.vsix
 pnpm package:obsidian  # Build and package dist/inbox-obsidian.zip
 ```
 
@@ -31,7 +31,8 @@ pnpm package:obsidian  # Build and package dist/inbox-obsidian.zip
 - Subscribes to live watcher SSE events when `.inbox/state/api.json` is active and falls back gracefully to workspace file watchers when the daemon is stopped.
 - Emits portable relative Markdown links for pasted images, files, and long text (`> 100` chars) — no `vscode://` link rewriting and no app-bundle patches.
 
-## Obsidian Desktop
+## Obsidian Desktop (`inbox-agents`)
 
-- Copy `dist/obsidian/{main.js,manifest.json,styles.css}` into `<vault>/.obsidian/plugins/inbox/` and enable **Inbox** in Community plugins.
+- Release mirror repository for Obsidian Community Plugins & BRAT: [`inbox-dev/inbox-obsidian`](https://github.com/inbox-dev/inbox-obsidian).
+- Or install manually: copy `dist/obsidian/{main.js,manifest.json,styles.css}` into `<vault>/.obsidian/plugins/inbox-agents/` and enable **Inbox for AI Agents** in Community plugins.
 - Connects to local Inbox workspaces directly without copying tasks into vault notes or relying on symlinks.

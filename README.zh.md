@@ -22,11 +22,9 @@
   <a href="README.md">English</a> · <a href="README.zh.md">简体中文</a>
 </p>
 
-<!-- 演示预留位：录屏放 assets/demo.gif 后取消注释
 <p align="center">
-  <img src="assets/demo.gif" alt="Inbox 演示" width="760">
+  <img src="assets/demo.gif" alt="Inbox CLI 演示" width="820">
 </p>
--->
 
 在 Markdown 文件里写下任务并保存，Inbox 在后台调用你本机的 AI CLI（`codex`、`agy`、`grok` 或 `pi`）执行，把结果写回同一个文件；要继续就直接在末尾回复，做完自动按项目归档。
 

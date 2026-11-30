@@ -22,11 +22,9 @@
   <a href="README.md">English</a> · <a href="README.zh.md">简体中文</a>
 </p>
 
-<!-- Demo slot: place recording at assets/demo.gif and uncomment
 <p align="center">
-  <img src="assets/demo.gif" alt="Inbox demo" width="760">
+  <img src="assets/demo.gif" alt="Inbox CLI demo" width="820">
 </p>
--->
 
 Write a task in a Markdown file and save. Inbox runs your local AI CLI (`codex`, `agy`, `grok`, or `pi`) in the background, writes the result back to the same file, and archives it by project when you're done.
 

@@ -135,7 +135,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		if err := appendReply(taskPath, answer); err != nil {
 			return err
 		}
-		if err := appendChat(taskPath, "user", answer); err != nil {
+		if err := writeChatEntry(taskPath, "user", answer); err != nil {
 			return err
 		}
 		meta.LastAnswer = rawAnswer
@@ -261,7 +261,7 @@ func saveDirectDraft(task string, cfg settings.Config, meta *workspace.Meta, rec
 	if err := appendReply(task, saved); err != nil {
 		return err
 	}
-	if err := appendChat(task, "user", saved); err != nil {
+	if err := writeChatEntry(task, "user", saved); err != nil {
 		return err
 	}
 	meta.LastAnswer = draft
@@ -417,16 +417,6 @@ func archiveReply(task, path string) error {
 		return err
 	}
 	return os.Rename(path, filepath.Join(dir, strconv.FormatInt(time.Now().UnixNano(), 10)+"-"+filepath.Base(path)))
-}
-
-func appendChat(task, role, text string) error {
-	f, err := os.OpenFile(filepath.Join(task, ".run", "chat.md"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	_, err = fmt.Fprintf(f, "## %s %s\n%s\n\n", time.Now().Format("2006-01-02 15:04"), role, strings.TrimSpace(text))
-	return err
 }
 
 func appendReply(task, text string) error {

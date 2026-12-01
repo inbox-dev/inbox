@@ -61,7 +61,7 @@ func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, r
 							slog.Warn("progress update failed", "task", filepath.Base(task), "error", err)
 						}
 						for _, message := range chat {
-							if err := appendChat(task, "assistant", message); err != nil {
+							if err := writeChatEntry(task, "assistant", message); err != nil {
 								slog.Warn("chat update failed", "task", filepath.Base(task), "error", err)
 							}
 						}

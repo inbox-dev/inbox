@@ -93,7 +93,7 @@ func (s *Service) peer(ctx context.Context, cfg settings.Config, tasks []workspa
 				slog.Info("peer message waiting for user reply", "source", source.ID, "target", targetID)
 				continue
 			}
-			if err := appendChat(target.Path, "peer "+source.ID, message); err != nil {
+			if err := writeChatEntry(target.Path, "peer "+source.ID, message); err != nil {
 				return err
 			}
 			if active != nil {

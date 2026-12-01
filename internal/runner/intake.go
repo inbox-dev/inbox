@@ -391,7 +391,7 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 	if err := workspace.AtomicWrite(filepath.Join(stage, "request.md"), []byte(withAttachments), 0644); err != nil {
 		return err
 	}
-	if err := appendChat(stage, "user", withAttachments); err != nil {
+	if err := writeChatEntry(stage, "user", withAttachments); err != nil {
 		return err
 	}
 	if err := workspace.AtomicWrite(filepath.Join(stage, ".run", "intake.sha256"), []byte(marker), 0600); err != nil {

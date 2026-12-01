@@ -382,7 +382,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	prev := filepath.Join(task, ".run", "rounds", strconv.Itoa(meta.Round)+"-receipt.md")
 	_ = os.MkdirAll(filepath.Dir(prev), 0755)
 	_ = workspace.AtomicWrite(prev, next, 0600)
-	_ = appendChat(task, "agent", string(next))
+	_ = writeChatEntry(task, "agent", string(next))
 	if engine != "agy" || meta.PID == 0 {
 		_ = os.Remove(draft)
 	}

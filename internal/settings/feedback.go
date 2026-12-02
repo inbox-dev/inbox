@@ -101,8 +101,6 @@ func ChangeMessage(language, key string) string {
 		return i18n.T(language, "settings.change.plugins")
 	case strings.HasPrefix(key, "subtask.") || key == "subtask":
 		return i18n.T(language, "settings.change.subtask")
-	case strings.HasPrefix(key, "session_warning.") || key == "session_warning":
-		return i18n.T(language, "settings.change.session_warning")
 	case strings.HasPrefix(key, "notification"):
 		return i18n.T(language, "settings.change.notifications")
 	case strings.HasPrefix(key, "projects.") || strings.HasPrefix(key, "engines."):

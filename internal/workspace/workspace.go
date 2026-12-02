@@ -392,6 +392,7 @@ type Meta struct {
 	AgyStartRetry       *AgyStartRetry  `json:"agy_start_retry,omitempty"`
 	Parent              string          `json:"parent,omitempty"`
 	ContextTokens       int64           `json:"context_tokens,omitempty"`
+	ContextWindow       int64           `json:"context_window,omitempty"`
 	Steps               int             `json:"steps,omitempty"`
 }
 

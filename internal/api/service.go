@@ -137,6 +137,7 @@ func summarizeTask(t workspace.Task) TaskSummary {
 		Effort:        effort,
 		Round:         t.Meta.Round,
 		ContextTokens: t.Meta.ContextTokens,
+		ContextWindow: t.Meta.ContextWindow,
 		Fault:         t.Meta.Fault,
 		Updated:       t.Meta.Updated,
 		MtimeMs:       mtimeMs,

@@ -59,7 +59,7 @@ func TestAgyParseStreamLineAggregatesStepUsageAndContext(t *testing.T) {
 	}
 }
 
-func TestSessionReceiptLongSessionWarningAndSubtaskLinks(t *testing.T) {
+func TestSessionReceiptContextWindowAndSubtaskLinks(t *testing.T) {
 	root := t.TempDir()
 	p := workspace.New(root)
 	if err := p.Ensure(); err != nil {
@@ -94,52 +94,64 @@ func TestSessionReceiptLongSessionWarningAndSubtaskLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Below thresholds: no warning, but subtask links and rollup appear.
-	smallMeta := workspace.Meta{
-		Engine:        "agy",
-		Model:         "gemini-4-neon",
-		Effort:        "xhigh",
-		Round:         2,
-		ContextTokens: 45000,
-		Usage:         json.RawMessage(`{"input_tokens":40000,"cache_read_tokens":500000,"output_tokens":3000,"thinking_tokens":1200}`),
-	}
-	smallDoc := sessionReceipt(workspace.Receipt("review", "zh", "已完成。"), parentDir, cfg, smallMeta)
-	if strings.Contains(smallDoc, "长会话提醒") {
-		t.Fatalf("unexpected warning below threshold:\n%s", smallDoc)
-	}
-	if !strings.Contains(smallDoc, "当前上下文 ~45K") || !strings.Contains(smallDoc, "[audit-batch-1](/.inbox/tasks/audit-batch-1/receipt.md)") || !strings.Contains(smallDoc, "子任务汇总") {
-		t.Fatalf("missing context or subtask rollup in receipt:\n%s", smallDoc)
-	}
-
-	// Above thresholds: context >= 150K, round >= 10, cache_read >= 20M -> warning rendered.
-	bigMeta := workspace.Meta{
+	// Without known window capacity (e.g. agy): show dedicated context window line + round + steps, no warning callout.
+	agyMeta := workspace.Meta{
 		Engine:        "agy",
 		Model:         "gemini-4-neon",
 		Effort:        "xhigh",
 		Round:         11,
-		ContextTokens: 221000,
-		Usage:         json.RawMessage(`{"input_tokens":800000,"cache_read_tokens":46000000,"output_tokens":232000,"thinking_tokens":64000}`),
+		Steps:         271,
+		ContextTokens: 452000,
+		Usage:         json.RawMessage(`{"input_tokens":658000,"cache_read_tokens":20000000,"output_tokens":142000,"thinking_tokens":61000,"total_tokens":800000}`),
 	}
-	bigDoc := sessionReceipt(workspace.Receipt("needs-you", "zh", "待确认。"), parentDir, cfg, bigMeta)
-	if !strings.Contains(bigDoc, "长会话提醒") || !strings.Contains(bigDoc, "221K") || !strings.Contains(bigDoc, "第 11 轮") || !strings.Contains(bigDoc, "46.0M") {
-		t.Fatalf("expected long-session warning with metrics:\n%s", bigDoc)
+	agyDoc := sessionReceipt(workspace.Receipt("review", "zh", "已完成。"), parentDir, cfg, agyMeta)
+	if strings.Contains(agyDoc, "长会话提醒") || strings.Contains(agyDoc, "⚠️") {
+		t.Fatalf("unexpected nagging warning in receipt:\n%s", agyDoc)
+	}
+	if !strings.Contains(agyDoc, "- 上下文窗口：452K · 第 11 轮 · 271 步\n") {
+		t.Fatalf("missing dedicated context window metric line:\n%s", agyDoc)
+	}
+	if !strings.Contains(agyDoc, "[audit-batch-1](/.inbox/tasks/audit-batch-1/receipt.md)") || !strings.Contains(agyDoc, "子任务汇总") {
+		t.Fatalf("missing subtask links or rollup in receipt:\n%s", agyDoc)
 	}
 
-	// Suppressed on closed receipts, subtasks, and when disabled.
-	closedDoc := sessionReceipt(workspace.Receipt("closed", "zh", "已关。"), parentDir, cfg, bigMeta)
-	if strings.Contains(closedDoc, "长会话提醒") {
-		t.Fatalf("closed receipt should not show long-session warning:\n%s", closedDoc)
+	// With known window capacity (e.g. codex): show used / window (pct%) cleanly in both zh and en.
+	codexMeta := workspace.Meta{
+		Engine:        "codex",
+		Model:         "gpt-6.2-terra",
+		Effort:        "high",
+		Round:         3,
+		ContextTokens: 114000,
+		ContextWindow: 258400,
+		Usage:         json.RawMessage(`{"input_tokens":114000,"output_tokens":1200}`),
 	}
-	subMeta := bigMeta
-	subMeta.Parent = "parent-audit"
-	subDoc := sessionReceipt(workspace.Receipt("review", "zh", "子完成。"), childDir, cfg, subMeta)
-	if strings.Contains(subDoc, "长会话提醒") {
-		t.Fatalf("subtask receipt should not show long-session warning:\n%s", subDoc)
+	codexDocZH := sessionReceipt(workspace.Receipt("needs-you", "zh", "待确认。"), parentDir, cfg, codexMeta)
+	if !strings.Contains(codexDocZH, "- 上下文窗口：114K / 258K (44%) · 第 3 轮\n") {
+		t.Fatalf("unexpected codex zh context window line:\n%s", codexDocZH)
 	}
-	cfg.SessionWarning.Disabled = true
-	disabledDoc := sessionReceipt(workspace.Receipt("needs-you", "zh", "待确认。"), parentDir, cfg, bigMeta)
-	if strings.Contains(disabledDoc, "长会话提醒") {
-		t.Fatalf("disabled warning should not appear:\n%s", disabledDoc)
+	cfg.Language = "en"
+	codexDocEN := sessionReceipt(workspace.Receipt("needs-you", "en", "Confirm."), parentDir, cfg, codexMeta)
+	if !strings.Contains(codexDocEN, "- Context window: 114K / 258K (44%) · round 3\n") {
+		t.Fatalf("unexpected codex en context window line:\n%s", codexDocEN)
+	}
+}
+
+func TestReadRoundCodexMetricsCapturesContextWindow(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "sessions")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"timestamp":"2026-12-02T03:00:05Z","type":"event_msg","payload":{"type":"token_count","info":{"model_context_window":258400,"last_token_usage":{"input_tokens":114013,"cached_input_tokens":32256}},"rate_limits":{"primary":{"used_percent":12,"window_minutes":300}}}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "rollout-sess-cw.jsonl"), []byte(line), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := readRoundCodexMetrics(home, workspace.Meta{SessionID: "sess-cw", Started: "2026-12-02T03:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.ContextWindow != 258400 || m.ContextTokens != 114013 || !strings.Contains(string(m.Quota), `"used_percent":12`) {
+		t.Fatalf("unexpected codex metrics: %+v", m)
 	}
 }
 

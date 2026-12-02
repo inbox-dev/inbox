@@ -62,6 +62,7 @@ type TaskSummary struct {
 	Effort        string          `json:"effort,omitempty"`
 	Round         int             `json:"round"`
 	ContextTokens int64           `json:"context_tokens,omitempty"`
+	ContextWindow int64           `json:"context_window,omitempty"`
 	Fault         string          `json:"fault,omitempty"`
 	Updated       string          `json:"updated,omitempty"`
 	MtimeMs       int64           `json:"mtime_ms"`

@@ -72,6 +72,7 @@ type TurnState struct {
 	FinalMessage        string
 	Usage               json.RawMessage
 	ContextTokens       int64
+	ContextWindow       int64
 	Steps               int
 	StepUsage           StepUsageTotals
 	AgyResultUsage      bool

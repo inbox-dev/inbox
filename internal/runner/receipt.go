@@ -62,7 +62,10 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if quota := formatQuotaText(meta.Engine, meta.Quota, model, cfg.Language); quota != "" {
 		section += "- " + i18n.Tf(cfg.Language, "receipt.session.quota", quota) + "\n"
 	}
-	if usage := formatUsageLine(meta.Usage, meta.ContextTokens, meta.Round, cfg.Language); usage != "" {
+	if ctxWindow := formatContextWindowLine(meta, cfg.Language); ctxWindow != "" {
+		section += "- " + i18n.Tf(cfg.Language, "receipt.session.context_window", ctxWindow) + "\n"
+	}
+	if usage := usageText(meta.Usage); usage != "" {
 		section += "- " + i18n.Tf(cfg.Language, "receipt.session.usage", usage) + "\n"
 	}
 	if subtasks := formatSubtasksSection(task, cfg.Language); subtasks != "" {
@@ -80,11 +83,6 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		if project := cfg.Projects[meta.Project]; flag != "" && project != "" {
 			quote := func(value string) string { return "'" + strings.ReplaceAll(clean(value), "'", "'\"'\"'") + "'" }
 			section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\ncd " + quote(project) + " && " + quote(command) + " " + flag + " " + quote(meta.SessionID) + "\n```\n"
-		}
-	}
-	if fm["status"] != "closed" {
-		if warning := sessionWarningLine(cfg, meta); warning != "" {
-			section += "\n" + warning + "\n"
 		}
 	}
 	section += "<!-- inbox-session:end -->\n"
@@ -167,51 +165,24 @@ func usageText(raw json.RawMessage) string {
 	return strings.Join(parts, " · ")
 }
 
-func formatUsageLine(raw json.RawMessage, contextTokens int64, round int, lang string) string {
-	base := usageText(raw)
-	var extra []string
-	if contextTokens > 0 {
-		extra = append(extra, i18n.Tf(lang, "receipt.session.context", formatTokenCount(float64(contextTokens))))
-	}
-	if round > 1 && (base != "" || contextTokens > 0) {
-		extra = append(extra, i18n.Tf(lang, "receipt.session.round", round))
-	}
-	if base == "" {
-		return strings.Join(extra, " · ")
-	}
-	if len(extra) == 0 {
-		return base
-	}
-	return base + " ｜ " + strings.Join(extra, " · ")
-}
-
-func sessionWarningLine(cfg settings.Config, meta workspace.Meta) string {
-	if meta.IsSubtask() || cfg.SessionWarning.Disabled {
+func formatContextWindowLine(meta workspace.Meta, lang string) string {
+	if meta.ContextTokens <= 0 {
 		return ""
 	}
-	var reasons []string
-	if thresh := cfg.EffectiveWarningContextTokens(); thresh > 0 && meta.ContextTokens >= thresh {
-		reasons = append(reasons, i18n.Tf(cfg.Language, "receipt.session.warning.context", formatTokenCount(float64(meta.ContextTokens))))
+	used := formatTokenCount(float64(meta.ContextTokens))
+	primary := used
+	if meta.ContextWindow > 0 {
+		pct := math.Round(float64(meta.ContextTokens) * 100 / float64(meta.ContextWindow))
+		primary = fmt.Sprintf("%s / %s (%.0f%%)", used, formatTokenCount(float64(meta.ContextWindow)), pct)
 	}
-	if thresh := cfg.EffectiveWarningRounds(); thresh > 0 && meta.Round >= thresh {
-		reasons = append(reasons, i18n.Tf(cfg.Language, "receipt.session.warning.rounds", meta.Round))
+	parts := []string{primary}
+	if meta.Round > 0 {
+		parts = append(parts, i18n.Tf(lang, "receipt.session.round", meta.Round))
 	}
-	if thresh := cfg.EffectiveWarningCacheReadTokens(); thresh > 0 && len(meta.Usage) > 0 {
-		var values map[string]json.RawMessage
-		if json.Unmarshal(meta.Usage, &values) == nil {
-			if cacheRead, ok := usageNumber(values, "cache_read_tokens", "cached_input_tokens"); ok && int64(cacheRead) >= thresh {
-				reasons = append(reasons, i18n.Tf(cfg.Language, "receipt.session.warning.cache_read", formatTokenCount(cacheRead)))
-			}
-		}
+	if meta.Steps > 0 {
+		parts = append(parts, i18n.Tf(lang, "receipt.session.steps", meta.Steps))
 	}
-	if len(reasons) == 0 {
-		return ""
-	}
-	sep := ", "
-	if i18n.Normalize(cfg.Language) == "zh" {
-		sep = "、"
-	}
-	return i18n.Tf(cfg.Language, "receipt.session.warning", strings.Join(reasons, sep))
+	return strings.Join(parts, " · ")
 }
 
 func formatSubtasksSection(parentTaskDir, lang string) string {
@@ -345,15 +316,27 @@ type quotaWindow struct {
 	Resets  int64    `json:"resets_at"`
 }
 
+type codexRoundMetrics struct {
+	Quota         json.RawMessage
+	QuotaAt       string
+	ContextTokens int64
+	ContextWindow int64
+}
+
 // Native snapshots are accepted only from this session and this round.
 func readRoundQuota(home string, meta workspace.Meta) (json.RawMessage, string, error) {
+	m, err := readRoundCodexMetrics(home, meta)
+	return m.Quota, m.QuotaAt, err
+}
+
+func readRoundCodexMetrics(home string, meta workspace.Meta) (codexRoundMetrics, error) {
 	start, err := time.Parse(time.RFC3339, meta.Started)
 	if err != nil || meta.SessionID == "" {
-		return nil, "", nil
+		return codexRoundMetrics{}, nil
 	}
-	var raw json.RawMessage
-	var stamp string
-	latest := start.Add(-time.Nanosecond)
+	var out codexRoundMetrics
+	latestQuota := start.Add(-time.Nanosecond)
+	latestCtx := start.Add(-time.Nanosecond)
 	err = filepath.WalkDir(filepath.Join(home, "sessions"), func(path string, d fs.DirEntry, walkErr error) error {
 		if errors.Is(walkErr, os.ErrNotExist) {
 			return nil
@@ -372,7 +355,7 @@ func readRoundQuota(home string, meta workspace.Meta) (json.RawMessage, string, 
 		scan := bufio.NewScanner(f)
 		scan.Buffer(make([]byte, 4096), 8*1024*1024)
 		for scan.Scan() {
-			if !bytes.Contains(scan.Bytes(), []byte(`"rate_limits"`)) {
+			if !bytes.Contains(scan.Bytes(), []byte(`"token_count"`)) {
 				continue
 			}
 			var event struct {
@@ -380,19 +363,44 @@ func readRoundQuota(home string, meta workspace.Meta) (json.RawMessage, string, 
 				Payload   struct {
 					Type   string          `json:"type"`
 					Limits json.RawMessage `json:"rate_limits"`
+					Info   *struct {
+						ModelContextWindow int64 `json:"model_context_window"`
+						LastTokenUsage     *struct {
+							InputTokens       int64 `json:"input_tokens"`
+							CachedInputTokens int64 `json:"cached_input_tokens"`
+						} `json:"last_token_usage"`
+					} `json:"info"`
 				} `json:"payload"`
 			}
-			if json.Unmarshal(scan.Bytes(), &event) != nil || event.Payload.Type != "token_count" || len(event.Payload.Limits) == 0 || string(event.Payload.Limits) == "null" {
+			if json.Unmarshal(scan.Bytes(), &event) != nil || event.Payload.Type != "token_count" {
 				continue
 			}
 			t, err := time.Parse(time.RFC3339Nano, event.Timestamp)
-			if err == nil && !t.Before(start) && !t.Before(latest) {
-				raw = append(json.RawMessage(nil), event.Payload.Limits...)
-				stamp = event.Timestamp
-				latest = t
+			if err != nil || t.Before(start) {
+				continue
+			}
+			if len(event.Payload.Limits) > 0 && string(event.Payload.Limits) != "null" && !t.Before(latestQuota) {
+				out.Quota = append(json.RawMessage(nil), event.Payload.Limits...)
+				out.QuotaAt = event.Timestamp
+				latestQuota = t
+			}
+			if event.Payload.Info != nil && !t.Before(latestCtx) {
+				if event.Payload.Info.ModelContextWindow > 0 {
+					out.ContextWindow = event.Payload.Info.ModelContextWindow
+				}
+				if u := event.Payload.Info.LastTokenUsage; u != nil {
+					ctxTokens := u.InputTokens
+					if u.CachedInputTokens > ctxTokens {
+						ctxTokens = u.CachedInputTokens
+					}
+					if ctxTokens > 0 {
+						out.ContextTokens = ctxTokens
+					}
+				}
+				latestCtx = t
 			}
 		}
 		return scan.Err()
 	})
-	return raw, stamp, err
+	return out, err
 }

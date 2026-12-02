@@ -84,6 +84,9 @@ func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) err
 		if job.state.contextTokens > 0 {
 			meta.ContextTokens = job.state.contextTokens
 		}
+		if job.state.contextWindow > 0 {
+			meta.ContextWindow = job.state.contextWindow
+		}
 		if job.state.steps > meta.Steps {
 			meta.Steps = job.state.steps
 		}
@@ -132,18 +135,20 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	if state.session != "" {
 		quotaMeta.SessionID = state.session
 	}
+	var codexMetrics codexRoundMetrics
 	if engine == "codex" {
 		home := os.Getenv("CODEX_HOME")
 		if home == "" {
 			userHome, _ := os.UserHomeDir()
 			home = filepath.Join(userHome, ".codex")
 		}
-		quota, at, err := readRoundQuota(home, quotaMeta)
+		metrics, err := readRoundCodexMetrics(home, quotaMeta)
 		if err != nil {
 			slog.Warn("quota snapshot failed", "task", filepath.Base(task), "error", err)
 		}
-		quotaMeta.Quota, quotaMeta.QuotaAt = quota, at
-		slog.Info("quota snapshot", "task", filepath.Base(task), "available", len(quota) > 0)
+		codexMetrics = metrics
+		quotaMeta.Quota, quotaMeta.QuotaAt = metrics.Quota, metrics.QuotaAt
+		slog.Info("quota snapshot", "task", filepath.Base(task), "available", len(metrics.Quota) > 0, "context_window", metrics.ContextWindow)
 	}
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
@@ -180,11 +185,20 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	if state.contextTokens > 0 {
 		meta.ContextTokens = state.contextTokens
 	}
+	if state.contextWindow > 0 {
+		meta.ContextWindow = state.contextWindow
+	}
 	if state.steps > meta.Steps {
 		meta.Steps = state.steps
 	}
 	if engine == "codex" && quotaMeta.Started == meta.Started && quotaMeta.SessionID == meta.SessionID {
 		meta.Quota, meta.QuotaAt = quotaMeta.Quota, quotaMeta.QuotaAt
+		if codexMetrics.ContextWindow > 0 {
+			meta.ContextWindow = codexMetrics.ContextWindow
+		}
+		if codexMetrics.ContextTokens > 0 {
+			meta.ContextTokens = codexMetrics.ContextTokens
+		}
 	}
 	_ = workspace.WriteMeta(task, meta)
 	draft := filepath.Join(task, ".run", "next-receipt.md")

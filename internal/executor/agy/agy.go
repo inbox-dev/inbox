@@ -96,15 +96,22 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 		}
 		if phase == "DONE" && len(info["usage"]) > 0 && string(info["usage"]) != "null" {
 			var u struct {
-				InputTokens     int64 `json:"input_tokens"`
-				OutputTokens    int64 `json:"output_tokens"`
-				ThinkingTokens  int64 `json:"thinking_tokens"`
-				CacheReadTokens int64 `json:"cache_read_tokens"`
-				TotalTokens     int64 `json:"total_tokens"`
+				InputTokens      int64 `json:"input_tokens"`
+				OutputTokens     int64 `json:"output_tokens"`
+				ThinkingTokens   int64 `json:"thinking_tokens"`
+				CacheReadTokens  int64 `json:"cache_read_tokens"`
+				TotalTokens      int64 `json:"total_tokens"`
+				ContextWindow    int64 `json:"context_window"`
+				MaxContextTokens int64 `json:"max_context_tokens"`
 			}
 			if json.Unmarshal(info["usage"], &u) == nil && (u.InputTokens > 0 || u.OutputTokens > 0 || u.CacheReadTokens > 0 || u.TotalTokens > 0) {
 				if ctxTokens := u.InputTokens + u.CacheReadTokens; ctxTokens > 0 {
 					state.ContextTokens = ctxTokens
+				}
+				if u.ContextWindow > 0 {
+					state.ContextWindow = u.ContextWindow
+				} else if u.MaxContextTokens > 0 {
+					state.ContextWindow = u.MaxContextTokens
 				}
 				alreadySeen := false
 				if hasStepIdx {

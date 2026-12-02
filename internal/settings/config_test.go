@@ -120,7 +120,7 @@ func TestValidateAllowsSubsetOfEngines(t *testing.T) {
 	}
 }
 
-func TestValidateSubtaskAndSessionWarningConfig(t *testing.T) {
+func TestValidateSubtaskConfig(t *testing.T) {
 	c := Defaults()
 	c.DefaultExecutor = "agy"
 	c.Engines["agy"] = Engine{Command: "agy", Model: "gemini-4-neon", ReasoningEffort: "xhigh"}
@@ -131,9 +131,6 @@ func TestValidateSubtaskAndSessionWarningConfig(t *testing.T) {
 	}
 	if c.EffectiveSubtaskMaxConcurrent() != DefaultSubtaskMaxConcurrent || !c.EffectiveSubtaskBlockNative() {
 		t.Fatalf("unexpected effective subtask flags")
-	}
-	if c.EffectiveWarningContextTokens() != DefaultSessionWarningContextTokens || c.EffectiveWarningRounds() != DefaultSessionWarningRounds || c.EffectiveWarningCacheReadTokens() != DefaultSessionWarningCacheRead {
-		t.Fatalf("unexpected effective warning defaults")
 	}
 
 	c.Subtask.MaxConcurrent = -1
@@ -151,12 +148,7 @@ func TestValidateSubtaskAndSessionWarningConfig(t *testing.T) {
 		t.Fatal("invalid subtask.reasoning_effort accepted")
 	}
 	c.Subtask.Effort = "medium"
-	c.SessionWarning.ContextTokens = -10
-	if err := Validate(c); err == nil {
-		t.Fatal("negative session_warning.context_tokens accepted")
-	}
-	c.SessionWarning.ContextTokens = 150000
 	if err := Validate(c); err != nil {
-		t.Fatalf("valid subtask/session_warning config rejected: %v", err)
+		t.Fatalf("valid subtask config rejected: %v", err)
 	}
 }

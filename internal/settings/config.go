@@ -43,7 +43,6 @@ type Config struct {
 	CodexImport         bool                    `json:"codex_import"`
 	Plugins             map[string]PluginConfig `json:"plugins,omitempty"`
 	Subtask             SubtaskConfig           `json:"subtask,omitempty"`
-	SessionWarning      SessionWarningConfig    `json:"session_warning,omitempty"`
 }
 
 // SubtaskConfig controls explicit Inbox subtasks spawned by parent tasks.
@@ -55,21 +54,10 @@ type SubtaskConfig struct {
 	BlockNative   *bool  `json:"block_native,omitempty"`
 }
 
-// SessionWarningConfig configures soft long-session/large-context reminders in receipts.
-type SessionWarningConfig struct {
-	Disabled        bool  `json:"disabled,omitempty"`
-	ContextTokens   int64 `json:"context_tokens,omitempty"`
-	Rounds          int   `json:"rounds,omitempty"`
-	CacheReadTokens int64 `json:"cache_read_tokens,omitempty"`
-}
-
 const (
-	DefaultSubtaskMaxConcurrent        = 4
-	DefaultSubtaskAgyModel             = "gemini-4-hydrogen"
-	DefaultSubtaskEffort               = "medium"
-	DefaultSessionWarningContextTokens = 150000
-	DefaultSessionWarningRounds        = 10
-	DefaultSessionWarningCacheRead     = 20000000
+	DefaultSubtaskMaxConcurrent = 4
+	DefaultSubtaskAgyModel      = "gemini-4-hydrogen"
+	DefaultSubtaskEffort        = "medium"
 )
 
 func (c Config) EffectiveSubtaskMaxConcurrent() int {
@@ -110,36 +98,6 @@ func (c Config) ResolveSubtaskDefaults() (engine, model, effort string) {
 		}
 	}
 	return engine, model, effort
-}
-
-func (c Config) EffectiveWarningContextTokens() int64 {
-	if c.SessionWarning.Disabled {
-		return 0
-	}
-	if c.SessionWarning.ContextTokens > 0 {
-		return c.SessionWarning.ContextTokens
-	}
-	return DefaultSessionWarningContextTokens
-}
-
-func (c Config) EffectiveWarningRounds() int {
-	if c.SessionWarning.Disabled {
-		return 0
-	}
-	if c.SessionWarning.Rounds > 0 {
-		return c.SessionWarning.Rounds
-	}
-	return DefaultSessionWarningRounds
-}
-
-func (c Config) EffectiveWarningCacheReadTokens() int64 {
-	if c.SessionWarning.Disabled {
-		return 0
-	}
-	if c.SessionWarning.CacheReadTokens > 0 {
-		return c.SessionWarning.CacheReadTokens
-	}
-	return DefaultSessionWarningCacheRead
 }
 
 // PluginConfig is workspace-owned; disabling a plugin never removes its data.
@@ -362,9 +320,6 @@ func Validate(c Config) error {
 				return fmt.Errorf("subtask.reasoning_effort: %w", err)
 			}
 		}
-	}
-	if c.SessionWarning.ContextTokens < 0 || c.SessionWarning.Rounds < 0 || c.SessionWarning.CacheReadTokens < 0 {
-		return fmt.Errorf("session_warning thresholds must be non-negative")
 	}
 	return nil
 }

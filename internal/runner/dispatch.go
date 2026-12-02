@@ -28,6 +28,7 @@ type eventState struct {
 	session             string
 	usage               json.RawMessage
 	contextTokens       int64
+	contextWindow       int64
 	steps               int
 	roundID             string
 	expectedSession     string
@@ -47,6 +48,9 @@ func (state *eventState) updateTurn(turn executor.TurnState) {
 	state.usage = turn.Usage
 	if turn.ContextTokens > 0 {
 		state.contextTokens = turn.ContextTokens
+	}
+	if turn.ContextWindow > 0 {
+		state.contextWindow = turn.ContextWindow
 	}
 	if turn.Steps > state.steps {
 		state.steps = turn.Steps
@@ -96,6 +100,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	if resume && meta.Engine != "" && (meta.Engine != selection || selection == "agy" && meta.ActiveModel != "" && meta.ActiveModel != model) {
 		meta.SessionID = ""
 		meta.ContextTokens = 0
+		meta.ContextWindow = 0
 		meta.Steps = 0
 		resume = false
 	}

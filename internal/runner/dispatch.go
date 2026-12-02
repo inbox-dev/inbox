@@ -390,7 +390,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	}
 	_ = writeProgressLog(task, []string{roundLabel})
 	if selection == "agy" && !meta.IsSubtask() {
-		go s.collectAgyQuota(task, meta.RoundID, cfg, startAgyQuotaProbe(quotaCtx, cfg, model))
+		go s.collectAgyQuota(task, meta.RoundID, startAgyQuotaProbe(quotaCtx, cfg, model))
 	} else {
 		cancelQuota()
 	}

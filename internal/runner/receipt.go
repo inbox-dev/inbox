@@ -93,8 +93,8 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	return workspace.Document(fm, body)
 }
 
-// A handoff may precede final usage/quota events. Refresh only the generated
-// session block after shutdown, retaining the user's current reply verbatim.
+// Refresh only the generated session block for explicit user-triggered metadata
+// sync (such as frontmatter model/effort edits), retaining the reply verbatim.
 func refreshSessionReceipt(task string, cfg settings.Config, meta workspace.Meta) error {
 	path := filepath.Join(task, "receipt.md")
 	for attempt := 0; attempt < 4; attempt++ {

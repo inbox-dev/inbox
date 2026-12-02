@@ -132,17 +132,15 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 						state.StepUsage.TotalTokens += u.InputTokens + u.OutputTokens
 					}
 					state.StepUsage.LLMCalls++
-					if !state.AgyResultUsage {
-						if raw, err := json.Marshal(map[string]any{
-							"input_tokens":      state.StepUsage.InputTokens,
-							"output_tokens":     state.StepUsage.OutputTokens,
-							"thinking_tokens":   state.StepUsage.ThinkingTokens,
-							"cache_read_tokens": state.StepUsage.CacheReadTokens,
-							"total_tokens":      state.StepUsage.TotalTokens,
-							"llm_calls":         state.StepUsage.LLMCalls,
-						}); err == nil {
-							state.Usage = raw
-						}
+					if raw, err := json.Marshal(map[string]any{
+						"input_tokens":      state.StepUsage.InputTokens,
+						"output_tokens":     state.StepUsage.OutputTokens,
+						"thinking_tokens":   state.StepUsage.ThinkingTokens,
+						"cache_read_tokens": state.StepUsage.CacheReadTokens,
+						"total_tokens":      state.StepUsage.TotalTokens,
+						"llm_calls":         state.StepUsage.LLMCalls,
+					}); err == nil {
+						state.Usage = raw
 					}
 				}
 			}
@@ -159,10 +157,13 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 		if len(resultUsage) == 0 || string(resultUsage) == "null" {
 			resultUsage = info["stats"]
 		}
-		if len(resultUsage) > 0 && string(resultUsage) != "null" {
+		// agy's result.usage is conversation-cumulative across all rounds, whereas
+		// StepUsage aggregates only the current round's step_update events. Keep
+		// per-round totals whenever step_update usage was observed, and fall back
+		// to result.usage only when no step-level usage arrived.
+		if len(resultUsage) > 0 && string(resultUsage) != "null" && state.StepUsage.LLMCalls == 0 {
 			state.Usage = resultUsage
-			state.AgyResultUsage = true
-			if state.ContextTokens == 0 && state.StepUsage.LLMCalls <= 1 {
+			if state.ContextTokens == 0 {
 				var u struct {
 					InputTokens     int64 `json:"input_tokens"`
 					CacheReadTokens int64 `json:"cache_read_tokens"`

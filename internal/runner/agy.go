@@ -210,7 +210,7 @@ func startAgyQuotaProbe(parent context.Context, cfg settings.Config, model strin
 	return result
 }
 
-func (s *Service) collectAgyQuota(task, roundID string, cfg settings.Config, result <-chan agyQuotaResult) {
+func (s *Service) collectAgyQuota(task, roundID string, result <-chan agyQuotaResult) {
 	value, ok := <-result
 	if !ok {
 		return
@@ -234,14 +234,7 @@ func (s *Service) collectAgyQuota(task, roundID string, cfg settings.Config, res
 		slog.Warn("agy quota save failed", "task", filepath.Base(task), "round", roundID, "error", err)
 		return
 	}
+	// Persist quota in session.json without rewriting receipt.md mid-run;
+	// acceptReceipt picks it up automatically on the single handoff write.
 	slog.Info("agy quota snapshot", "task", filepath.Base(task), "round", roundID, "available", len(value.Left) > 0)
-	if meta.HandedBack {
-		return
-	}
-	current, err := os.ReadFile(filepath.Join(task, "receipt.md"))
-	if err == nil && workspace.Status(string(current)) == "running" {
-		if err := refreshSessionReceipt(task, cfg, meta); err != nil {
-			slog.Warn("agy quota running receipt refresh failed", "task", filepath.Base(task), "error", err)
-		}
-	}
 }

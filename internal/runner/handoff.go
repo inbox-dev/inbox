@@ -216,11 +216,9 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 			_ = os.Remove(draft)
 			slog.Info("agy exited after receipt", "task", filepath.Base(task), "failed_event", state.failed != "", "exit_error", waitErr != nil)
 		}
-		if !interrupted {
-			if err := refreshSessionReceipt(task, cfg, meta); err != nil {
-				slog.Warn("session usage refresh failed", "task", filepath.Base(task), "error", err)
-			}
-		}
+		// Never rewrite receipt.md after handoff: once published and notified,
+		// the receipt is user-editable space. Final metrics are already
+		// persisted in session.json above for API consumers and later turns.
 		if interrupted {
 			if parent.Err() == nil && cfgErr == nil && plugins.TaskAllowed(cfg, task) {
 				if current, err := os.ReadFile(filepath.Join(task, "receipt.md")); err == nil && workspace.Status(string(current)) == "running" {

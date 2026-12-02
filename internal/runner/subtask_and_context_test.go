@@ -10,9 +10,10 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
-	agyexec "github.com/inbox-dev/inbox/internal/executor/agy"
 	"github.com/inbox-dev/inbox/internal/executor"
+	agyexec "github.com/inbox-dev/inbox/internal/executor/agy"
 	"github.com/inbox-dev/inbox/internal/plugins/dreaming"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -46,16 +47,185 @@ func TestAgyParseStreamLineAggregatesStepUsageAndContext(t *testing.T) {
 	if got["input_tokens"] != 13000 || got["cache_read_tokens"] != 190000 || got["output_tokens"] != 1000 || got["thinking_tokens"] != 350 {
 		t.Fatalf("unexpected aggregated usage: %+v", got)
 	}
-	// Final result usage overrides totals while keeping latest ContextTokens.
-	resLine := `{"event":"result","conversation_id":"conv-step-1","result":{"status":"SUCCESS","response":"ok","usage":{"input_tokens":13050,"cache_read_tokens":190000,"output_tokens":1020,"thinking_tokens":360,"total_tokens":14070}}}`
+	// Final result.usage in agy is conversation-cumulative across all rounds;
+	// keep per-round StepUsage totals and latest ContextTokens instead of overwriting.
+	resLine := `{"event":"result","conversation_id":"conv-step-1","result":{"status":"SUCCESS","response":"ok","usage":{"input_tokens":3500000,"cache_read_tokens":100000000,"output_tokens":600000,"thinking_tokens":170000,"total_tokens":4100000}}}`
 	if err := e.ParseStreamLine([]byte(resLine), &st); err != nil {
 		t.Fatal(err)
 	}
 	if st.ContextTokens != 188000 {
 		t.Fatalf("ContextTokens overwritten after result: %d", st.ContextTokens)
 	}
-	if !strings.Contains(string(st.Usage), `"total_tokens":14070`) {
-		t.Fatalf("expected result usage to take precedence, got %s", st.Usage)
+	var after map[string]float64
+	if err := json.Unmarshal(st.Usage, &after); err != nil {
+		t.Fatalf("unmarshal usage after result %s: %v", st.Usage, err)
+	}
+	if after["input_tokens"] != 13000 || after["cache_read_tokens"] != 190000 || after["total_tokens"] != 14000 {
+		t.Fatalf("cumulative result.usage overwrote per-round StepUsage: %+v", after)
+	}
+
+	// Fallback: when no step_update usage was emitted, result.usage populates both Usage and ContextTokens.
+	var fallback executor.TurnState
+	fallbackLine := `{"event":"result","conversation_id":"conv-step-2","result":{"status":"SUCCESS","response":"ok","usage":{"input_tokens":4000,"cache_read_tokens":16000,"output_tokens":250,"total_tokens":4250}}}`
+	if err := e.ParseStreamLine([]byte(fallbackLine), &fallback); err != nil {
+		t.Fatal(err)
+	}
+	if fallback.ContextTokens != 20000 || !strings.Contains(string(fallback.Usage), `"total_tokens":4250`) {
+		t.Fatalf("fallback result.usage not applied: ctx=%d usage=%s", fallback.ContextTokens, fallback.Usage)
+	}
+}
+
+func TestFinishAfterHandoffDoesNotRewriteReceipt(t *testing.T) {
+	for _, engine := range []string{"agy", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			p := workspace.New(t.TempDir())
+			if err := p.Ensure(); err != nil {
+				t.Fatal(err)
+			}
+			cfg := settings.Defaults()
+			cfg.Language = "zh"
+			cfg.Notifications = false
+			if err := settings.Save(p, cfg); err != nil {
+				t.Fatal(err)
+			}
+
+			taskDir := p.Task("single-write-" + engine)
+			if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			initialMeta := workspace.Meta{
+				Engine:        engine,
+				Model:         "gemini-4-neon",
+				ActiveModel:   "gemini-4-neon",
+				Effort:        "xhigh",
+				ActiveEffort:  "xhigh",
+				Round:         10,
+				Steps:         1129,
+				ContextTokens: 257000,
+				SessionID:     "sess-1",
+				HandedBack:    true,
+				HandoffStatus: "needs-you",
+				PID:           99999,
+				Usage:         json.RawMessage(`{"input_tokens":14000,"cache_read_tokens":1300000,"output_tokens":12000,"total_tokens":26000}`),
+			}
+			if err := workspace.WriteMeta(taskDir, initialMeta); err != nil {
+				t.Fatal(err)
+			}
+			receiptPath := filepath.Join(taskDir, "receipt.md")
+			initialDoc := sessionReceipt(workspace.Receipt("needs-you", "zh", "请确认下一步。"), taskDir, cfg, initialMeta)
+			if err := workspace.AtomicWrite(receiptPath, []byte(initialDoc), 0644); err != nil {
+				t.Fatal(err)
+			}
+			stamp := time.Now().Add(-30 * time.Second).Truncate(time.Second)
+			if err := os.Chtimes(receiptPath, stamp, stamp); err != nil {
+				t.Fatal(err)
+			}
+			draftPath := filepath.Join(taskDir, ".run", "next-receipt.md")
+			if err := os.WriteFile(draftPath, []byte("stale"), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			svc := &Service{paths: p, active: map[string]*process{}}
+			job := &process{}
+			svc.active[filepath.Base(taskDir)] = job
+			finalState := &eventState{
+				completed:     true,
+				session:       "sess-1",
+				contextTokens: 266000,
+				contextWindow: 1000000,
+				steps:         1130,
+				usage:         json.RawMessage(`{"input_tokens":20000,"cache_read_tokens":1500000,"output_tokens":13000,"total_tokens":33000}`),
+			}
+			svc.finish(context.Background(), cfg, taskDir, engine, finalState, nil, job)
+
+			afterRaw, err := os.ReadFile(receiptPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(afterRaw) != initialDoc {
+				t.Fatalf("receipt.md was rewritten after handoff:\n--- before ---\n%s\n--- after ---\n%s", initialDoc, afterRaw)
+			}
+			afterInfo, err := os.Stat(receiptPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !afterInfo.ModTime().Equal(stamp) {
+				t.Fatalf("receipt.md ModTime changed after handoff: got %v, want %v", afterInfo.ModTime(), stamp)
+			}
+			meta, err := workspace.ReadMeta(taskDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var savedUsage map[string]float64
+			if err := json.Unmarshal(meta.Usage, &savedUsage); err != nil {
+				t.Fatalf("unmarshal saved usage: %v", err)
+			}
+			if meta.PID != 0 || meta.ContextTokens != 266000 || meta.ContextWindow != 1000000 || meta.Steps != 1130 || savedUsage["total_tokens"] != 33000 {
+				t.Fatalf("final metrics not persisted in session.json: %+v usage=%+v", meta, savedUsage)
+			}
+		})
+	}
+}
+
+func TestCollectAgyQuotaSavesMetaWithoutRewritingRunningReceipt(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Defaults()
+	cfg.Language = "zh"
+	taskDir := p.Task("quota-no-rewrite")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	roundID := "2026-12-02T13:30:00+08:00"
+	meta := workspace.Meta{
+		Engine:  "agy",
+		Model:   "gemini-4-neon",
+		RoundID: roundID,
+		Runs:    []workspace.ExecutionRun{{RoundID: roundID, Engine: "agy", Started: roundID}},
+	}
+	if err := workspace.WriteMeta(taskDir, meta); err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(taskDir, "receipt.md")
+	initialDoc := sessionReceipt(workspace.Receipt("running", "zh", "正在执行。"), taskDir, cfg, meta)
+	if err := workspace.AtomicWrite(receiptPath, []byte(initialDoc), 0644); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Now().Add(-30 * time.Second).Truncate(time.Second)
+	if err := os.Chtimes(receiptPath, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+
+	quota := json.RawMessage(`{"groups":[{"name":"Gemini","buckets":[{"window":"5h","remaining_fraction":0.75}]}]}`)
+	ch := make(chan agyQuotaResult, 1)
+	ch <- agyQuotaResult{Quota: quota, At: "2026-12-02T13:30:05+08:00", Left: map[string]int{"5h": 75}}
+	close(ch)
+
+	svc := &Service{paths: p, active: map[string]*process{}}
+	svc.collectAgyQuota(taskDir, roundID, ch)
+
+	afterRaw, err := os.ReadFile(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(afterRaw) != initialDoc {
+		t.Fatalf("running receipt.md was rewritten by collectAgyQuota:\n%s", afterRaw)
+	}
+	afterInfo, err := os.Stat(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !afterInfo.ModTime().Equal(stamp) {
+		t.Fatalf("running receipt.md ModTime changed: got %v, want %v", afterInfo.ModTime(), stamp)
+	}
+	saved, err := workspace.ReadMeta(taskDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := agyQuotaLeft(saved.Quota, "gemini-4-neon"); got["5h"] != 75 || saved.QuotaAt != "2026-12-02T13:30:05+08:00" {
+		t.Fatalf("quota not persisted in session.json: left=%+v quotaAt=%q", got, saved.QuotaAt)
 	}
 }
 

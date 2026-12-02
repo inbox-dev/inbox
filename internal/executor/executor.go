@@ -75,7 +75,6 @@ type TurnState struct {
 	ContextWindow       int64
 	Steps               int
 	StepUsage           StepUsageTotals
-	AgyResultUsage      bool
 	ProgressLines       []string
 	AgyTurnComplete     bool
 	AgyRawStatus        string

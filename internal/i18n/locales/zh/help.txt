@@ -10,6 +10,7 @@ inbox [--workspace PATH] COMMAND
   archive [--project NAME] [--json]       回顾视图：按项目和日期查看已归档任务
   search [--json] [--project NAME] 关键词  搜索活跃任务与归档历史
   submit [--id NAME] [--plugin dreaming] [TEXT]
+  subtask spawn|wait|list        显式派发、等待并自动归档 Inbox 子任务
   reply ID [TEXT]                继续任务或变更状态
   close ID                       排队关闭并归档指定任务
   plugin list|enable|disable|maintenance|recall|update|<id> <tool>

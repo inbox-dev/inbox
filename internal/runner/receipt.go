@@ -62,8 +62,11 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if quota := formatQuotaText(meta.Engine, meta.Quota, model, cfg.Language); quota != "" {
 		section += "- " + i18n.Tf(cfg.Language, "receipt.session.quota", quota) + "\n"
 	}
-	if usage := usageText(meta.Usage); usage != "" {
+	if usage := formatUsageLine(meta.Usage, meta.ContextTokens, meta.Round, cfg.Language); usage != "" {
 		section += "- " + i18n.Tf(cfg.Language, "receipt.session.usage", usage) + "\n"
+	}
+	if subtasks := formatSubtasksSection(task, cfg.Language); subtasks != "" {
+		section += subtasks
 	}
 	section += "\n" + i18n.Tf(cfg.Language, "receipt.session.progress", workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task)) +
 		" · " + i18n.Tf(cfg.Language, "receipt.session.conversation", workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task)) + "\n"
@@ -77,6 +80,11 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		if project := cfg.Projects[meta.Project]; flag != "" && project != "" {
 			quote := func(value string) string { return "'" + strings.ReplaceAll(clean(value), "'", "'\"'\"'") + "'" }
 			section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\ncd " + quote(project) + " && " + quote(command) + " " + flag + " " + quote(meta.SessionID) + "\n```\n"
+		}
+	}
+	if fm["status"] != "closed" {
+		if warning := sessionWarningLine(cfg, meta); warning != "" {
+			section += "\n" + warning + "\n"
 		}
 	}
 	section += "<!-- inbox-session:end -->\n"
@@ -112,19 +120,168 @@ func refreshSessionReceipt(task string, cfg settings.Config, meta workspace.Meta
 	return fmt.Errorf("receipt changed while refreshing session metadata")
 }
 
+func formatTokenCount(n float64) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", n/1_000_000)
+	case n >= 10_000:
+		return fmt.Sprintf("%.0fK", n/1_000)
+	case n >= 1_000:
+		return fmt.Sprintf("%.1fK", n/1_000)
+	default:
+		return fmt.Sprintf("%.0f", n)
+	}
+}
+
+func usageNumber(values map[string]json.RawMessage, keys ...string) (float64, bool) {
+	for _, k := range keys {
+		var v float64
+		if raw, ok := values[k]; ok && json.Unmarshal(raw, &v) == nil && v >= 0 {
+			return v, true
+		}
+	}
+	return 0, false
+}
+
 func usageText(raw json.RawMessage) string {
 	var values map[string]json.RawMessage
 	if json.Unmarshal(raw, &values) != nil {
 		return ""
 	}
 	var parts []string
-	for _, k := range []string{"input_tokens", "output_tokens", "total_tokens"} {
-		var v float64
-		if value, ok := values[k]; ok && json.Unmarshal(value, &v) == nil && v >= 0 {
-			parts = append(parts, fmt.Sprintf("%s %.0f", k, v))
-		}
+	if v, ok := usageNumber(values, "input_tokens"); ok {
+		parts = append(parts, "input_tokens "+formatTokenCount(v))
+	}
+	if v, ok := usageNumber(values, "cache_read_tokens", "cached_input_tokens"); ok && v > 0 {
+		parts = append(parts, "cache_read "+formatTokenCount(v))
+	}
+	if v, ok := usageNumber(values, "output_tokens"); ok {
+		parts = append(parts, "output_tokens "+formatTokenCount(v))
+	}
+	if v, ok := usageNumber(values, "thinking_tokens"); ok && v > 0 {
+		parts = append(parts, "thinking "+formatTokenCount(v))
+	}
+	if v, ok := usageNumber(values, "total_tokens"); ok {
+		parts = append(parts, "total_tokens "+formatTokenCount(v))
 	}
 	return strings.Join(parts, " · ")
+}
+
+func formatUsageLine(raw json.RawMessage, contextTokens int64, round int, lang string) string {
+	base := usageText(raw)
+	var extra []string
+	if contextTokens > 0 {
+		extra = append(extra, i18n.Tf(lang, "receipt.session.context", formatTokenCount(float64(contextTokens))))
+	}
+	if round > 1 && (base != "" || contextTokens > 0) {
+		extra = append(extra, i18n.Tf(lang, "receipt.session.round", round))
+	}
+	if base == "" {
+		return strings.Join(extra, " · ")
+	}
+	if len(extra) == 0 {
+		return base
+	}
+	return base + " ｜ " + strings.Join(extra, " · ")
+}
+
+func sessionWarningLine(cfg settings.Config, meta workspace.Meta) string {
+	if meta.IsSubtask() || cfg.SessionWarning.Disabled {
+		return ""
+	}
+	var reasons []string
+	if thresh := cfg.EffectiveWarningContextTokens(); thresh > 0 && meta.ContextTokens >= thresh {
+		reasons = append(reasons, i18n.Tf(cfg.Language, "receipt.session.warning.context", formatTokenCount(float64(meta.ContextTokens))))
+	}
+	if thresh := cfg.EffectiveWarningRounds(); thresh > 0 && meta.Round >= thresh {
+		reasons = append(reasons, i18n.Tf(cfg.Language, "receipt.session.warning.rounds", meta.Round))
+	}
+	if thresh := cfg.EffectiveWarningCacheReadTokens(); thresh > 0 && len(meta.Usage) > 0 {
+		var values map[string]json.RawMessage
+		if json.Unmarshal(meta.Usage, &values) == nil {
+			if cacheRead, ok := usageNumber(values, "cache_read_tokens", "cached_input_tokens"); ok && int64(cacheRead) >= thresh {
+				reasons = append(reasons, i18n.Tf(cfg.Language, "receipt.session.warning.cache_read", formatTokenCount(cacheRead)))
+			}
+		}
+	}
+	if len(reasons) == 0 {
+		return ""
+	}
+	sep := ", "
+	if i18n.Normalize(cfg.Language) == "zh" {
+		sep = "、"
+	}
+	return i18n.Tf(cfg.Language, "receipt.session.warning", strings.Join(reasons, sep))
+}
+
+func formatSubtasksSection(parentTaskDir, lang string) string {
+	refs, err := workspace.ReadSubtasks(parentTaskDir)
+	if err != nil || len(refs) == 0 {
+		return ""
+	}
+	tasksDir := filepath.Dir(parentTaskDir)
+	var links []string
+	var sumIn, sumCache, sumOut float64
+	hasUsage := false
+	for _, ref := range refs {
+		childDir := filepath.Join(tasksDir, ref.ID)
+		receiptPath := filepath.Join(childDir, "receipt.md")
+		status := "queued"
+		if raw, rerr := os.ReadFile(receiptPath); rerr == nil {
+			if st := workspace.Status(string(raw)); st != "" {
+				status = st
+			}
+		}
+		meta, _ := workspace.ReadMeta(childDir)
+		if len(meta.Usage) > 0 {
+			var values map[string]json.RawMessage
+			if json.Unmarshal(meta.Usage, &values) == nil {
+				if v, ok := usageNumber(values, "input_tokens"); ok {
+					sumIn += v
+					hasUsage = true
+				}
+				if v, ok := usageNumber(values, "cache_read_tokens", "cached_input_tokens"); ok {
+					sumCache += v
+					hasUsage = true
+				}
+				if v, ok := usageNumber(values, "output_tokens"); ok {
+					sumOut += v
+					hasUsage = true
+				}
+			}
+		}
+		model := meta.ActiveModel
+		if model == "" {
+			model = meta.Model
+		}
+		effort := meta.ActiveEffort
+		if effort == "" {
+			effort = meta.Effort
+		}
+		detail := status
+		if model != "" && effort != "" {
+			detail += " · " + model + "/" + effort
+		} else if model != "" {
+			detail += " · " + model
+		}
+		link := workspace.ReceiptFileLink(receiptPath, parentTaskDir)
+		// Show the child task ID instead of generic "receipt.md" as link label.
+		if idx := strings.Index(link, "]("); idx > 0 {
+			link = "[" + ref.ID + link[idx:]
+		}
+		links = append(links, fmt.Sprintf("%s (`%s`)", link, detail))
+	}
+	var b strings.Builder
+	b.WriteString("- " + i18n.Tf(lang, "receipt.session.subtasks", len(refs), strings.Join(links, " · ")) + "\n")
+	if hasUsage {
+		parts := []string{"input " + formatTokenCount(sumIn)}
+		if sumCache > 0 {
+			parts = append(parts, "cache "+formatTokenCount(sumCache))
+		}
+		parts = append(parts, "output "+formatTokenCount(sumOut))
+		b.WriteString("- " + i18n.Tf(lang, "receipt.session.subtasks_usage", strings.Join(parts, " · ")) + "\n")
+	}
+	return b.String()
 }
 
 func formatQuotaText(engine string, raw json.RawMessage, model, lang string) string {

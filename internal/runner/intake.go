@@ -158,6 +158,10 @@ func isAutoProject(cfg settings.Config, project string) bool {
 }
 
 func resolveIntakeModel(cfg settings.Config, fm map[string]string) (engine, model, effort string) {
+	return resolveIntakeModelForTask(cfg, fm, strings.TrimSpace(fm["parent"]) != "")
+}
+
+func resolveIntakeModelForTask(cfg settings.Config, fm map[string]string, isSubtask bool) (engine, model, effort string) {
 	rawEngine := strings.TrimSpace(fm["engine"])
 	rawModel := strings.TrimSpace(fm["model"])
 	rawEffort := strings.ToLower(strings.TrimSpace(fm["effort"]))
@@ -167,10 +171,25 @@ func resolveIntakeModel(cfg settings.Config, fm map[string]string) (engine, mode
 	defaultEngine := strings.TrimSpace(cfg.DefaultExecutor)
 	defaultModel := strings.TrimSpace(cfg.Engines[defaultEngine].Model)
 	defaultEffort := strings.ToLower(strings.TrimSpace(cfg.Engines[defaultEngine].ReasoningEffort))
+	if isSubtask {
+		defaultEngine, defaultModel, defaultEffort = cfg.ResolveSubtaskDefaults()
+	}
 
 	targetEngine := rawEngine
 	targetModel := rawModel
 	targetEffort := rawEffort
+
+	if isSubtask {
+		if targetEngine == "" && !strings.Contains(targetModel, "/") {
+			targetEngine = defaultEngine
+		}
+		if targetModel == "" && (rawEngine == "" || rawEngine == defaultEngine) {
+			targetModel = defaultModel
+		}
+		if targetEffort == "" && (rawEngine == "" || rawEngine == defaultEngine) {
+			targetEffort = defaultEffort
+		}
+	}
 
 	if rawEngine != "" && rawEngine != defaultEngine {
 		if targetModel == defaultModel {
@@ -188,7 +207,11 @@ func resolveIntakeModel(cfg settings.Config, fm map[string]string) (engine, mode
 		targetEffort = ""
 	}
 	if targetEffort == "" {
-		targetEffort = strings.ToLower(strings.TrimSpace(cfg.Engines[resolvedEngine].ReasoningEffort))
+		if isSubtask && resolvedEngine == defaultEngine {
+			targetEffort = defaultEffort
+		} else {
+			targetEffort = strings.ToLower(strings.TrimSpace(cfg.Engines[resolvedEngine].ReasoningEffort))
+		}
 	}
 	return resolvedEngine, resolvedModel, targetEffort
 }
@@ -237,8 +260,12 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 		}
 		title = explicitSlug
 	}
+	parent := strings.TrimSpace(fm["parent"])
+	if parent != "" && !workspace.SafeID(parent) {
+		return fmt.Errorf("invalid parent task id %q", parent)
+	}
 	needSlug := explicitSlug == "" && (compose || workspace.NewID(title) == "task")
-	needProject := isAutoProject(cfg, fm["project"]) && len(cfg.Projects) > 1
+	needProject := isAutoProject(cfg, fm["project"]) && len(cfg.Projects) > 1 && parent == ""
 	var naming *workspace.PendingNaming
 	if cfg.AutoClassify && (needSlug || needProject) {
 		naming = &workspace.PendingNaming{Slug: needSlug, Project: needProject}
@@ -397,16 +424,28 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 	if err := workspace.AtomicWrite(filepath.Join(stage, ".run", "intake.sha256"), []byte(marker), 0600); err != nil {
 		return err
 	}
+	parent := strings.TrimSpace(fm["parent"])
+	if parent != "" && !workspace.SafeID(parent) {
+		return fmt.Errorf("invalid parent task id %q", parent)
+	}
 	project := strings.TrimSpace(fm["project"])
 	if isAutoProject(cfg, project) {
-		project = cfg.DefaultProject
+		if parent != "" {
+			if pmeta, err := workspace.ReadMeta(s.paths.Task(parent)); err == nil && strings.TrimSpace(pmeta.Project) != "" {
+				project = strings.TrimSpace(pmeta.Project)
+			}
+		}
+		if isAutoProject(cfg, project) {
+			project = cfg.DefaultProject
+		}
 	}
-	engine, model, effort := resolveIntakeModel(cfg, fm)
-	meta := workspace.Meta{Project: project, Goal: fm["goal"], Engine: engine, Model: model, Effort: effort, Schedule: schedule, Queued: true, Naming: naming}
+	engine, model, effort := resolveIntakeModelForTask(cfg, fm, parent != "")
+	meta := workspace.Meta{Project: project, Goal: fm["goal"], Engine: engine, Model: model, Effort: effort, Schedule: schedule, Parent: parent, Queued: true, Naming: naming}
 	if err := workspace.WriteMeta(stage, meta); err != nil {
 		return err
 	}
-	if err := workspace.AtomicWrite(filepath.Join(stage, "receipt.md"), []byte(workspace.Receipt("running", cfg.Language, i18n.T(cfg.Language, "runner.status.queued"))), 0644); err != nil {
+	queuedMsg := i18n.T(cfg.Language, "runner.status.queued")
+	if err := workspace.AtomicWrite(filepath.Join(stage, "receipt.md"), []byte(workspace.Receipt("running", cfg.Language, queuedMsg)), 0644); err != nil {
 		return err
 	}
 	if err := os.Rename(stage, taskPath); err != nil {
@@ -416,7 +455,12 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 	if accepted != nil {
 		*accepted = taskPath
 	}
-	slog.Info("intake committed", "task", filepath.Base(taskPath), "source", filepath.Base(source), "schedule", schedule != "")
+	if parent != "" {
+		if err := workspace.RecordSubtask(s.paths.Task(parent), filepath.Base(taskPath)); err != nil {
+			slog.Warn("subtask parent link failed", "task", filepath.Base(taskPath), "parent", parent, "error", err)
+		}
+	}
+	slog.Info("intake committed", "task", filepath.Base(taskPath), "source", filepath.Base(source), "schedule", schedule != "", "parent", parent, "engine", engine, "model", model, "effort", effort)
 	if !plugins.AllowTask(cfg, fm["plugin"], taskPath) {
 		meta.Queued = false
 		if err := workspace.WriteMeta(taskPath, meta); err != nil {
@@ -425,6 +469,10 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 		return s.setStatus(taskPath, cfg, "needs-you", disabledPluginMessage(cfg, fm["plugin"]))
 	}
 	if queueOnly {
+		return nil
+	}
+	if meta.IsSubtask() && !s.canStartSubtask(cfg) {
+		slog.Info("subtask queued for concurrency slot", "task", filepath.Base(taskPath), "parent", parent, "active_subtasks", s.activeSubtaskCount(), "limit", cfg.EffectiveSubtaskMaxConcurrent())
 		return nil
 	}
 	return s.start(ctx, cfg, taskPath, "", false)

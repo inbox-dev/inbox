@@ -94,9 +94,11 @@ func run(args []string, in io.Reader, out, errOut io.Writer) error {
 		return pluginCommand(p, args[1:], in, out)
 	case "hook":
 		if len(args) != 2 {
-			return errors.New("hook session-start|stop")
+			return errors.New("hook session-start|stop|pre-tool-use")
 		}
 		return runner.HandleHook(p, args[1], in, out)
+	case "subtask":
+		return subtaskCommand(p, args[1:], in, out)
 	case "submit":
 		return submit(p, args[1:], in, out)
 	case "show":

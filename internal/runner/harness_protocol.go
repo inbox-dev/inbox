@@ -48,6 +48,8 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 	b.WriteString("\n")
 	b.WriteString(i18n.T(lang, "runner.protocol.rule.final_handoff"))
 	b.WriteString("\n")
+	b.WriteString(i18n.T(lang, "runner.protocol.rule.subtasks"))
+	b.WriteString("\n")
 	if instruction := strings.TrimSpace(plugins.Instruction(p, cfg)); instruction != "" {
 		b.WriteString("- " + instruction + "\n")
 	}
@@ -59,7 +61,14 @@ func taskBindingBlock(root, task, goal string, namingProject bool, lang string) 
 	b.WriteString("[INBOX_TASK]\n")
 	b.WriteString("WORKSPACE=" + root + "\n")
 	b.WriteString("TASK=" + task + "\n")
+	b.WriteString("TASK_ID=" + filepath.Base(task) + "\n")
 	b.WriteString("HANDOFF=" + filepath.Join(task, ".run", "next-receipt.md") + "\n")
+	if bin := resolveHookBinary(root); bin != "" {
+		b.WriteString("INBOX_BIN=" + bin + "\n")
+	}
+	if parent := strings.TrimSpace(os.Getenv("INBOX_PARENT_TASK_ID")); parent != "" {
+		b.WriteString("PARENT=" + parent + "\n")
+	}
 	if goal = strings.TrimSpace(goal); goal != "" {
 		b.WriteString("GOAL=" + goal + "\n")
 	}
@@ -145,7 +154,7 @@ func ensureAgyHarnessFiles(p workspace.Paths, cfg settings.Config) (bool, error)
 		_ = json.Unmarshal(raw, &hooksMap)
 	}
 	baseCmd := quoteHookArg(bin, runtime.GOOS) + " --workspace " + quoteHookArg(p.Root, runtime.GOOS) + " hook "
-	hooksMap["inbox-protocol"] = map[string]any{
+	protocolHooks := map[string]any{
 		"SessionStart": []map[string]any{
 			{"type": "command", "command": baseCmd + "session-start", "timeout": 5},
 		},
@@ -153,6 +162,17 @@ func ensureAgyHarnessFiles(p workspace.Paths, cfg settings.Config) (bool, error)
 			{"type": "command", "command": baseCmd + "stop", "timeout": 5},
 		},
 	}
+	if cfg.EffectiveSubtaskBlockNative() {
+		protocolHooks["PreToolUse"] = []map[string]any{
+			{
+				"matcher": "invoke_subagent|define_subagent|run_workflow",
+				"hooks": []map[string]any{
+					{"type": "command", "command": baseCmd + "pre-tool-use", "timeout": 5},
+				},
+			},
+		}
+	}
+	hooksMap["inbox-protocol"] = protocolHooks
 	encoded, err := json.MarshalIndent(hooksMap, "", "  ")
 	if err != nil {
 		return false, err
@@ -172,6 +192,10 @@ func ensureAgyHarnessFiles(p workspace.Paths, cfg settings.Config) (bool, error)
 func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) error {
 	taskDir := strings.TrimSpace(os.Getenv("INBOX_TASK_DIR"))
 	if taskDir == "" {
+		if event == "pre-tool-use" {
+			_, err := io.WriteString(out, "{\"decision\":\"allow\"}\n")
+			return err
+		}
 		_, err := io.WriteString(out, "{}\n")
 		return err
 	}
@@ -182,6 +206,45 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 	lang := i18n.Normalize(os.Getenv("INBOX_LANGUAGE"))
 
 	switch event {
+	case "pre-tool-use":
+		cfg, err := settings.Load(workspace.New(wsRoot))
+		if err == nil && !cfg.EffectiveSubtaskBlockNative() {
+			_, err := io.WriteString(out, "{\"decision\":\"allow\"}\n")
+			return err
+		}
+		var hookIn struct {
+			ToolCall struct {
+				Name string `json:"name"`
+			} `json:"toolCall"`
+		}
+		if raw, err := io.ReadAll(io.LimitReader(in, 1<<20)); err == nil && len(raw) > 0 {
+			_ = json.Unmarshal(raw, &hookIn)
+		}
+		toolName := strings.ToLower(strings.TrimSpace(hookIn.ToolCall.Name))
+		if toolName == "invoke_subagent" || toolName == "define_subagent" || toolName == "run_workflow" {
+			bin := strings.TrimSpace(os.Getenv("INBOX_BIN"))
+			if bin == "" {
+				bin = resolveHookBinary(wsRoot)
+			}
+			if bin == "" {
+				bin = "inbox"
+			}
+			subtaskCmd := quoteHookArg(bin, runtime.GOOS) + " --workspace " + quoteHookArg(wsRoot, runtime.GOOS) + " subtask"
+			reason := i18n.Tf(lang, "runner.hook.pre_tool_use.block_native_subagent", toolName, subtaskCmd, subtaskCmd)
+			resp := map[string]any{
+				"decision": "deny",
+				"reason":   reason,
+			}
+			data, err := json.Marshal(resp)
+			if err != nil {
+				return err
+			}
+			_, err = out.Write(append(data, '\n'))
+			return err
+		}
+		_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")
+		return err
+
 	case "session-start":
 		namingProject := os.Getenv("INBOX_PROJECT_NAMING") == "1"
 		goal := strings.TrimSpace(os.Getenv("INBOX_GOAL"))
@@ -238,7 +301,7 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 		return err
 
 	default:
-		return fmt.Errorf("unknown hook event %q (expected session-start or stop)", event)
+		return fmt.Errorf("unknown hook event %q (expected session-start, stop, or pre-tool-use)", event)
 	}
 }
 

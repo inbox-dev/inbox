@@ -52,6 +52,16 @@ type Command struct {
 	Env       []string
 }
 
+type StepUsageTotals struct {
+	InputTokens     int64
+	OutputTokens    int64
+	ThinkingTokens  int64
+	CacheReadTokens int64
+	TotalTokens     int64
+	LLMCalls        int
+	SeenSteps       map[int]bool
+}
+
 type TurnState struct {
 	SessionID           string
 	Language            string
@@ -61,6 +71,10 @@ type TurnState struct {
 	FailedReason        string
 	FinalMessage        string
 	Usage               json.RawMessage
+	ContextTokens       int64
+	Steps               int
+	StepUsage           StepUsageTotals
+	AgyResultUsage      bool
 	ProgressLines       []string
 	AgyTurnComplete     bool
 	AgyRawStatus        string

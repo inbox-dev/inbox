@@ -50,10 +50,11 @@ func (s *Service) adoptProcess(ctx context.Context, cfg settings.Config, task wo
 	}
 
 	job := &process{
-		state:    state,
-		adopted:  true,
-		detachCh: make(chan struct{}),
-		done:     make(chan struct{}),
+		state:     state,
+		adopted:   true,
+		isSubtask: meta.IsSubtask(),
+		detachCh:  make(chan struct{}),
+		done:      make(chan struct{}),
 	}
 	job.cancel = func() { stopOwnedProcess(meta.PID, meta.ProcessIdentity) }
 	s.mu.Lock()

@@ -66,9 +66,36 @@ type process struct {
 	interrupted bool
 	state       *eventState
 	adopted     bool
+	isSubtask   bool
 	detachOnce  sync.Once
 	detachCh    chan struct{}
 	done        chan struct{}
+}
+
+func (s *Service) signalWake() {
+	if s == nil || s.wake == nil {
+		return
+	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Service) activeSubtaskCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	count := 0
+	for _, job := range s.active {
+		if job != nil && job.isSubtask {
+			count++
+		}
+	}
+	return count
+}
+
+func (s *Service) canStartSubtask(cfg settings.Config) bool {
+	return s.activeSubtaskCount() < cfg.EffectiveSubtaskMaxConcurrent()
 }
 
 func (p *process) detach() {
@@ -195,6 +222,10 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 			case <-ctx.Done():
 				s.stopAndDrain()
 				return ctx.Err()
+			case <-s.wake:
+				if err := s.tick(ctx); err != nil {
+					return err
+				}
 			case <-time.After(50 * time.Millisecond):
 			}
 		}

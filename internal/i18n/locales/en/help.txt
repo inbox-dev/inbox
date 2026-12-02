@@ -10,6 +10,7 @@ inbox [--workspace PATH] COMMAND
   archive [--project NAME] [--json]       Review view: archived tasks by project/date
   search [--json] [--project NAME] WORDS  Search active and archived tasks
   submit [--id NAME] [--plugin dreaming] [TEXT]
+  subtask spawn|wait|list        Spawn, wait on, and auto-archive explicit Inbox subtasks
   reply ID [TEXT]                Continue a task or change its status
   close ID                       Queue a task for closing and archiving
   plugin list|enable|disable|maintenance|recall|update|<id> <tool>

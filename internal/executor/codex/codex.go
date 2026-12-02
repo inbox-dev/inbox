@@ -94,6 +94,19 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 	case "turn.completed":
 		state.Completed = true
 		state.Usage = event["usage"]
+		var u struct {
+			InputTokens       int64 `json:"input_tokens"`
+			CachedInputTokens int64 `json:"cached_input_tokens"`
+		}
+		if json.Unmarshal(event["usage"], &u) == nil {
+			ctxTokens := u.InputTokens
+			if u.CachedInputTokens > ctxTokens {
+				ctxTokens = u.CachedInputTokens
+			}
+			if ctxTokens > 0 {
+				state.ContextTokens = ctxTokens
+			}
+		}
 	case "turn.failed", "error":
 		if state.FailedReason == "" {
 			state.FailedReason = executor.EventError(event)

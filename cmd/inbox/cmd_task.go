@@ -183,7 +183,7 @@ func archiveCommand(p workspace.Paths, args []string, out io.Writer) error {
 	}
 	archived := make([]workspace.Task, 0)
 	for _, task := range tasks {
-		if task.Status != "closed" {
+		if task.Status != "closed" || task.Meta.IsSubtask() {
 			continue
 		}
 		if *project != "" && workspace.NormalizeProject(task.Meta.Project) != *project && task.Meta.Project != *project {
@@ -261,7 +261,10 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 	fs := flag.NewFlagSet("submit", flag.ContinueOnError)
 	id := fs.String("id", "", i18n.T(lang, "cli.task.flag.id"))
 	project := fs.String("project", "", i18n.T(lang, "cli.task.flag.submit_project"))
+	engine := fs.String("engine", "", "harness name")
 	model := fs.String("model", "", i18n.T(lang, "cli.task.flag.model"))
+	effort := fs.String("effort", "", "reasoning effort")
+	parent := fs.String("parent", "", "parent task ID")
 	plugin := fs.String("plugin", "", i18n.T(lang, "cli.task.flag.plugin"))
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -272,6 +275,9 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 	}
 	if strings.TrimSpace(text) == "" {
 		return errors.New(i18n.T(lang, "cli.task.submit.empty"))
+	}
+	if *parent != "" && !workspace.SafeID(*parent) {
+		return errors.New(i18n.T(lang, "cli.task.submit.invalid_name"))
 	}
 	if *plugin != "" {
 		cfg, err := settings.Load(p)
@@ -307,7 +313,16 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 		return err
 	}
 	defer f.Close()
-	fields := map[string]string{"project": *project, "model": *model}
+	fields := map[string]string{"id": *id, "project": *project, "model": *model}
+	if strings.TrimSpace(*engine) != "" {
+		fields["engine"] = strings.TrimSpace(*engine)
+	}
+	if strings.TrimSpace(*effort) != "" {
+		fields["effort"] = strings.TrimSpace(*effort)
+	}
+	if strings.TrimSpace(*parent) != "" {
+		fields["parent"] = strings.TrimSpace(*parent)
+	}
 	if *plugin != "" {
 		fields["plugin"] = *plugin
 	}

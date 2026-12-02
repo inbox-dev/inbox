@@ -55,6 +55,9 @@ func ListProjects(p Paths) ([]ProjectSummary, error) {
 		}
 	}
 	for _, t := range tasks {
+		if t.Meta.IsSubtask() && t.Status == "closed" {
+			continue
+		}
 		proj := NormalizeProject(t.Meta.Project)
 		entry, ok := byProject[proj]
 		if !ok {
@@ -116,6 +119,9 @@ func syncProjectViews(p Paths, style string, tasks []Task) error {
 	items := make([]projectTaskItem, 0, len(tasks))
 	closedKeys := map[string]int{}
 	for _, task := range tasks {
+		if task.Meta.IsSubtask() && task.Status == "closed" {
+			continue
+		}
 		proj := NormalizeProject(task.Meta.Project)
 		when := taskTimestamp(task)
 		if task.Status == "closed" {

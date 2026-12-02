@@ -329,6 +329,9 @@ func Collect(p workspace.Paths, cfg settings.Config, opts Options, bootstrapOnly
 			continue
 		}
 		taskDir := filepath.Join(tasksDir, tid)
+		if meta, err := workspace.ReadMeta(taskDir); err == nil && meta.IsSubtask() {
+			continue
+		}
 		bundle := computeTaskBundle(taskDir)
 		if bundle == nil {
 			continue

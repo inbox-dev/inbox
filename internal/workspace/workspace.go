@@ -2,6 +2,7 @@
 package workspace
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -389,6 +390,83 @@ type Meta struct {
 	Fault               string          `json:"fault,omitempty"`
 	Usage               json.RawMessage `json:"usage,omitempty"`
 	AgyStartRetry       *AgyStartRetry  `json:"agy_start_retry,omitempty"`
+	Parent              string          `json:"parent,omitempty"`
+	ContextTokens       int64           `json:"context_tokens,omitempty"`
+	Steps               int             `json:"steps,omitempty"`
+}
+
+// IsSubtask reports whether this task was spawned under a parent Inbox task.
+func (m Meta) IsSubtask() bool {
+	return strings.TrimSpace(m.Parent) != ""
+}
+
+// SubtaskRef records a child task spawned under a parent task without racing on session.json.
+type SubtaskRef struct {
+	ID        string `json:"id"`
+	CreatedAt string `json:"created_at,omitempty"`
+}
+
+func subtasksIndexPath(parentTaskDir string) string {
+	return filepath.Join(parentTaskDir, ".run", "subtasks.jsonl")
+}
+
+// RecordSubtask appends childID to parentTaskDir/.run/subtasks.jsonl if not already present.
+func RecordSubtask(parentTaskDir, childID string) error {
+	if !SafeID(childID) {
+		return fmt.Errorf("invalid subtask id %q", childID)
+	}
+	if _, err := os.Stat(parentTaskDir); err != nil {
+		return err
+	}
+	existing, err := ReadSubtasks(parentTaskDir)
+	if err != nil {
+		return err
+	}
+	for _, ref := range existing {
+		if ref.ID == childID {
+			return nil
+		}
+	}
+	existing = append(existing, SubtaskRef{ID: childID, CreatedAt: time.Now().Format(time.RFC3339)})
+	var buf bytes.Buffer
+	for _, ref := range existing {
+		line, err := json.Marshal(ref)
+		if err != nil {
+			return err
+		}
+		buf.Write(line)
+		buf.WriteByte('\n')
+	}
+	if err := os.MkdirAll(filepath.Join(parentTaskDir, ".run"), 0700); err != nil {
+		return err
+	}
+	return AtomicWrite(subtasksIndexPath(parentTaskDir), buf.Bytes(), 0600)
+}
+
+// ReadSubtasks returns the recorded child tasks of parentTaskDir in creation order.
+func ReadSubtasks(parentTaskDir string) ([]SubtaskRef, error) {
+	data, err := os.ReadFile(subtasksIndexPath(parentTaskDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var out []SubtaskRef
+	for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var ref SubtaskRef
+		if json.Unmarshal([]byte(line), &ref) != nil || !SafeID(ref.ID) || seen[ref.ID] {
+			continue
+		}
+		seen[ref.ID] = true
+		out = append(out, ref)
+	}
+	return out, nil
 }
 
 // AgyStartRetry schedules automatic re-dispatch after a zero-step transient startup failure.

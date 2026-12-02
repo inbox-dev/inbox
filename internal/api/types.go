@@ -51,21 +51,23 @@ type TaskPaths struct {
 }
 
 type TaskSummary struct {
-	ID      string          `json:"id"`
-	Title   string          `json:"title,omitempty"`
-	Status  string          `json:"status"`
-	Project string          `json:"project,omitempty"`
-	Goal    string          `json:"goal,omitempty"`
-	Engine  string          `json:"engine,omitempty"`
-	Model   string          `json:"model,omitempty"`
-	Effort  string          `json:"effort,omitempty"`
-	Round   int             `json:"round"`
-	Fault   string          `json:"fault,omitempty"`
-	Updated string          `json:"updated,omitempty"`
-	MtimeMs int64           `json:"mtime_ms"`
-	Usage   json.RawMessage `json:"usage,omitempty"`
-	Quota   json.RawMessage `json:"quota,omitempty"`
-	Paths   TaskPaths       `json:"paths"`
+	ID            string          `json:"id"`
+	Title         string          `json:"title,omitempty"`
+	Status        string          `json:"status"`
+	Project       string          `json:"project,omitempty"`
+	Goal          string          `json:"goal,omitempty"`
+	Parent        string          `json:"parent,omitempty"`
+	Engine        string          `json:"engine,omitempty"`
+	Model         string          `json:"model,omitempty"`
+	Effort        string          `json:"effort,omitempty"`
+	Round         int             `json:"round"`
+	ContextTokens int64           `json:"context_tokens,omitempty"`
+	Fault         string          `json:"fault,omitempty"`
+	Updated       string          `json:"updated,omitempty"`
+	MtimeMs       int64           `json:"mtime_ms"`
+	Usage         json.RawMessage `json:"usage,omitempty"`
+	Quota         json.RawMessage `json:"quota,omitempty"`
+	Paths         TaskPaths       `json:"paths"`
 }
 
 type TaskDetail struct {
@@ -104,8 +106,10 @@ type SubmitTaskRequest struct {
 	Text        string            `json:"text"`
 	Project     string            `json:"project,omitempty"`
 	Goal        string            `json:"goal,omitempty"`
+	Parent      string            `json:"parent,omitempty"`
 	Engine      string            `json:"engine,omitempty"`
 	Model       string            `json:"model,omitempty"`
+	Effort      string            `json:"effort,omitempty"`
 	Plugin      string            `json:"plugin,omitempty"`
 	Attachments []AttachmentInput `json:"attachments,omitempty"`
 }

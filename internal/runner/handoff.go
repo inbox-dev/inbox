@@ -81,6 +81,12 @@ func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) err
 		if len(job.state.usage) > 0 {
 			meta.Usage = job.state.usage
 		}
+		if job.state.contextTokens > 0 {
+			meta.ContextTokens = job.state.contextTokens
+		}
+		if job.state.steps > meta.Steps {
+			meta.Steps = job.state.steps
+		}
 		job.state.mu.RUnlock()
 	}
 	draft := filepath.Join(t.Path, ".run", "next-receipt.md")
@@ -148,10 +154,14 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	}()
 	s.mu.Lock()
 	interrupted := job.interrupted
+	wasSubtask := job.isSubtask
 	if s.active[filepath.Base(task)] == job {
 		delete(s.active, filepath.Base(task))
 	}
 	s.mu.Unlock()
+	if wasSubtask {
+		s.signalWake()
+	}
 	meta, err := workspace.ReadMeta(task)
 	if err != nil {
 		slog.Error("metadata lost", "task", filepath.Base(task), "error", err)
@@ -166,6 +176,12 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	}
 	if len(state.usage) > 0 {
 		meta.Usage = state.usage
+	}
+	if state.contextTokens > 0 {
+		meta.ContextTokens = state.contextTokens
+	}
+	if state.steps > meta.Steps {
+		meta.Steps = state.steps
 	}
 	if engine == "codex" && quotaMeta.Started == meta.Started && quotaMeta.SessionID == meta.SessionID {
 		meta.Quota, meta.QuotaAt = quotaMeta.Quota, quotaMeta.QuotaAt
@@ -185,7 +201,8 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		if engine == "agy" {
 			_ = os.Remove(draft)
 			slog.Info("agy exited after receipt", "task", filepath.Base(task), "failed_event", state.failed != "", "exit_error", waitErr != nil)
-		} else if !interrupted {
+		}
+		if !interrupted {
 			if err := refreshSessionReceipt(task, cfg, meta); err != nil {
 				slog.Warn("session usage refresh failed", "task", filepath.Base(task), "error", err)
 			}
@@ -395,7 +412,9 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	if err := workspace.SyncViews(s.paths, cfg.ViewStyle); err != nil {
 		slog.Warn("navigation sync failed", "error", err)
 	}
-	s.emit("receipt.published", filepath.Base(task), status, "", map[string]any{"engine": engine, "round": meta.Round})
-	notify(cfg, s.paths.Root, filepath.Base(task), status)
+	s.emit("receipt.published", filepath.Base(task), status, "", map[string]any{"engine": engine, "round": meta.Round, "parent": meta.Parent})
+	if shouldNotifyTask(meta, status) {
+		notify(cfg, s.paths.Root, filepath.Base(task), status)
+	}
 	return true
 }

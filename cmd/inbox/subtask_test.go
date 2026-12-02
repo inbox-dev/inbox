@@ -1,0 +1,114 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/inbox-dev/inbox/internal/settings"
+	"github.com/inbox-dev/inbox/internal/workspace"
+)
+
+func TestSubtaskCLISpawnWaitAndList(t *testing.T) {
+	root := t.TempDir()
+	projDir := filepath.Join(root, "proj")
+	if err := os.MkdirAll(projDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	p := workspace.New(root)
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Defaults()
+	cfg.Language = "zh"
+	cfg.DefaultExecutor = "agy"
+	cfg.DefaultProject = "demo"
+	cfg.Projects = map[string]string{"demo": projDir}
+	cfg.Engines["agy"] = settings.Engine{Command: "agy", Model: "gemini-4-neon", ReasoningEffort: "xhigh"}
+	if err := settings.Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	parentDir := p.Task("parent-cli")
+	if err := os.MkdirAll(filepath.Join(parentDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.WriteMeta(parentDir, workspace.Meta{Project: "demo"}); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("INBOX_TASK_ID", "parent-cli")
+	t.Setenv("INBOX_TASK_DIR", parentDir)
+
+	promptFile := filepath.Join(root, "shard.md")
+	if err := os.WriteFile(promptFile, []byte("Audit batch A carefully."), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	if err := run([]string{"--workspace", root, "subtask", "spawn", "--id", "shard-a", "--file", promptFile, "--json"}, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("subtask spawn failed: %v %s", err, errOut.String())
+	}
+	var spawned subtaskSpawnResult
+	if err := json.Unmarshal(out.Bytes(), &spawned); err != nil {
+		t.Fatalf("unmarshal spawn result: %v (%s)", err, out.String())
+	}
+	if spawned.ID != "shard-a" || spawned.Parent != "parent-cli" || spawned.Project != "demo" || spawned.Model != "gemini-4-hydrogen" || spawned.Effort != "medium" {
+		t.Fatalf("unexpected spawn result: %+v", spawned)
+	}
+	qRaw, err := os.ReadFile(spawned.QueuePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm, body := workspace.ReadDocument(string(qRaw))
+	if fm["parent"] != "parent-cli" || fm["project"] != "demo" || strings.TrimSpace(body) != "Audit batch A carefully." {
+		t.Fatalf("unexpected queue file: fm=%+v body=%q", fm, body)
+	}
+
+	// Simulate daemon completing shard-a shortly after wait begins.
+	childDir := p.Task("shard-a")
+	if err := os.MkdirAll(filepath.Join(childDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.WriteMeta(childDir, workspace.Meta{Parent: "parent-cli", Project: "demo", Engine: "agy", Model: "gemini-4-hydrogen", Effort: "medium", PID: 1234}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(childDir, "receipt.md"), []byte(workspace.Receipt("running", "zh", "运行中。")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(120 * time.Millisecond)
+		_ = workspace.WriteMeta(childDir, workspace.Meta{Parent: "parent-cli", Project: "demo", Engine: "agy", Model: "gemini-4-hydrogen", Effort: "medium", PID: 0, HandedBack: true})
+		_ = workspace.AtomicWrite(filepath.Join(childDir, "receipt.md"), []byte(workspace.Receipt("review", "zh", "批次 A 无异常。")), 0644)
+	}()
+
+	out.Reset()
+	errOut.Reset()
+	if err := run([]string{"--workspace", root, "subtask", "wait", "--archive", "--poll", "50ms", "--timeout", "5s", "--json", "shard-a"}, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("subtask wait failed: %v %s", err, errOut.String())
+	}
+	var waited []subtaskWaitResult
+	if err := json.Unmarshal(out.Bytes(), &waited); err != nil {
+		t.Fatalf("unmarshal wait result: %v (%s)", err, out.String())
+	}
+	if len(waited) != 1 || waited[0].ID != "shard-a" || waited[0].Status != "review" || !waited[0].Archived || !strings.Contains(waited[0].Conclusion, "批次 A 无异常") {
+		t.Fatalf("unexpected wait result: %+v", waited)
+	}
+	// Verify close reply was queued for auto-archive.
+	inboxEntries, err := os.ReadDir(filepath.Join(childDir, ".run", "reply-inbox"))
+	if err != nil || len(inboxEntries) != 1 {
+		t.Fatalf("expected 1 queued close reply, got %v err=%v", inboxEntries, err)
+	}
+
+	out.Reset()
+	if err := run([]string{"--workspace", root, "subtask", "list", "--json"}, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("subtask list failed: %v", err)
+	}
+	if !strings.Contains(out.String(), `"id": "shard-a"`) {
+		t.Fatalf("subtask list missing shard-a: %s", out.String())
+	}
+}

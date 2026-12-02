@@ -159,11 +159,20 @@ func (s *Service) SubmitTask(req SubmitTaskRequest) (SubmitTaskResponse, error) 
 	if v := strings.TrimSpace(req.Goal); v != "" {
 		fields["goal"] = v
 	}
+	if v := strings.TrimSpace(req.Parent); v != "" {
+		if !workspace.SafeID(v) {
+			return SubmitTaskResponse{}, fmt.Errorf("%w: invalid parent task id %q", ErrInvalidInput, v)
+		}
+		fields["parent"] = v
+	}
 	if v := strings.TrimSpace(req.Engine); v != "" {
 		fields["engine"] = v
 	}
 	if v := strings.TrimSpace(req.Model); v != "" {
 		fields["model"] = v
+	}
+	if v := strings.TrimSpace(req.Effort); v != "" {
+		fields["effort"] = v
 	}
 	if v := strings.TrimSpace(req.Plugin); v != "" {
 		fields["plugin"] = v

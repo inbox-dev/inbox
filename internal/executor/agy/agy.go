@@ -85,9 +85,60 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 	}
 	if kind == "step_update" {
 		phase, step := executor.JSONString(info["state"]), executor.JSONString(info["step_type"])
+		var stepIdx int
+		hasStepIdx := json.Unmarshal(info["step_index"], &stepIdx) == nil
+		if hasStepIdx && stepIdx+1 > state.Steps {
+			state.Steps = stepIdx + 1
+		}
 		if state.SessionID != "" && state.ExecutionStartedAt == "" && (phase == "ACTIVE" || phase == "DONE") && (step == "tool" || step == "agent_response") {
 			state.ExecutionStartedAt = time.Now().Format(time.RFC3339)
 			state.ExecutionStartEvent = kind
+		}
+		if phase == "DONE" && len(info["usage"]) > 0 && string(info["usage"]) != "null" {
+			var u struct {
+				InputTokens     int64 `json:"input_tokens"`
+				OutputTokens    int64 `json:"output_tokens"`
+				ThinkingTokens  int64 `json:"thinking_tokens"`
+				CacheReadTokens int64 `json:"cache_read_tokens"`
+				TotalTokens     int64 `json:"total_tokens"`
+			}
+			if json.Unmarshal(info["usage"], &u) == nil && (u.InputTokens > 0 || u.OutputTokens > 0 || u.CacheReadTokens > 0 || u.TotalTokens > 0) {
+				if ctxTokens := u.InputTokens + u.CacheReadTokens; ctxTokens > 0 {
+					state.ContextTokens = ctxTokens
+				}
+				alreadySeen := false
+				if hasStepIdx {
+					if state.StepUsage.SeenSteps == nil {
+						state.StepUsage.SeenSteps = map[int]bool{}
+					}
+					alreadySeen = state.StepUsage.SeenSteps[stepIdx]
+					state.StepUsage.SeenSteps[stepIdx] = true
+				}
+				if !alreadySeen {
+					state.StepUsage.InputTokens += u.InputTokens
+					state.StepUsage.OutputTokens += u.OutputTokens
+					state.StepUsage.ThinkingTokens += u.ThinkingTokens
+					state.StepUsage.CacheReadTokens += u.CacheReadTokens
+					if u.TotalTokens > 0 {
+						state.StepUsage.TotalTokens += u.TotalTokens
+					} else {
+						state.StepUsage.TotalTokens += u.InputTokens + u.OutputTokens
+					}
+					state.StepUsage.LLMCalls++
+					if !state.AgyResultUsage {
+						if raw, err := json.Marshal(map[string]any{
+							"input_tokens":      state.StepUsage.InputTokens,
+							"output_tokens":     state.StepUsage.OutputTokens,
+							"thinking_tokens":   state.StepUsage.ThinkingTokens,
+							"cache_read_tokens": state.StepUsage.CacheReadTokens,
+							"total_tokens":      state.StepUsage.TotalTokens,
+							"llm_calls":         state.StepUsage.LLMCalls,
+						}); err == nil {
+							state.Usage = raw
+						}
+					}
+				}
+			}
 		}
 		if step == "agent_response" && phase == "DONE" {
 			state.AgyTurnComplete = true
@@ -97,9 +148,24 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 		state.AgyRawStatus = executor.JSONString(info["status"])
 		state.Completed = state.AgyRawStatus == "SUCCESS"
 		state.FinalMessage = executor.JSONString(info["response"])
-		state.Usage = info["usage"]
-		if len(state.Usage) == 0 {
-			state.Usage = info["stats"]
+		resultUsage := info["usage"]
+		if len(resultUsage) == 0 || string(resultUsage) == "null" {
+			resultUsage = info["stats"]
+		}
+		if len(resultUsage) > 0 && string(resultUsage) != "null" {
+			state.Usage = resultUsage
+			state.AgyResultUsage = true
+			if state.ContextTokens == 0 && state.StepUsage.LLMCalls <= 1 {
+				var u struct {
+					InputTokens     int64 `json:"input_tokens"`
+					CacheReadTokens int64 `json:"cache_read_tokens"`
+				}
+				if json.Unmarshal(resultUsage, &u) == nil {
+					if ctxTokens := u.InputTokens + u.CacheReadTokens; ctxTokens > 0 {
+						state.ContextTokens = ctxTokens
+					}
+				}
+			}
 		}
 		var denied []struct {
 			DisplayName string `json:"display_name"`

@@ -147,6 +147,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 				meta.Pending = ""
 				_ = workspace.WriteMeta(taskPath, meta)
 				s.interrupt(t.ID)
+				s.stopSubtasks(taskPath, cfg, false)
 				return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.stopped"))
 			}
 			if isOne(command, "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档") {
@@ -155,6 +156,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 					return err
 				}
 				s.interrupt(t.ID)
+				s.stopSubtasks(taskPath, cfg, true)
 				return s.setStatus(taskPath, cfg, "closed", i18n.T(cfg.Language, "runner.status.closed"))
 			}
 			if isOne(command, "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说") {
@@ -175,6 +177,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 			if err := workspace.WriteMeta(taskPath, meta); err != nil {
 				return err
 			}
+			s.stopSubtasks(taskPath, cfg, true)
 			return s.setStatus(taskPath, cfg, "closed", i18n.T(cfg.Language, "runner.status.closed"))
 		}
 		if isOne(command, "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说") {
@@ -212,11 +215,15 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		if isOne(command, "stop", "停", "停止") {
 			meta.Pending = ""
 			_ = workspace.WriteMeta(taskPath, meta)
+			s.stopSubtasks(taskPath, cfg, false)
 			return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.stopped"))
 		}
 		return s.start(ctx, cfg, taskPath, meta.Pending, true)
 	}
 	if active == nil && t.Status == "running" && meta.PID == 0 && meta.Queued {
+		if meta.IsSubtask() && !s.canStartSubtask(cfg) {
+			return nil
+		}
 		return s.start(ctx, cfg, taskPath, "", false)
 	}
 	if active == nil && t.Status == "running" && meta.PID == 0 && meta.Pending != "" {
@@ -521,15 +528,75 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 			return err
 		}
 		slog.Info("status change", "task", filepath.Base(task), "status", status)
-		if workspace.Status(string(current)) != status && (len(silent) == 0 || !silent[0]) {
-			if err := workspace.SyncViews(s.paths, cfg.ViewStyle); err != nil {
-				slog.Warn("navigation sync failed", "error", err)
+		if workspace.Status(string(current)) != status {
+			if len(silent) == 0 || !silent[0] {
+				if err := workspace.SyncViews(s.paths, cfg.ViewStyle); err != nil {
+					slog.Warn("navigation sync failed", "error", err)
+				}
+				if shouldNotifyTask(meta, status) {
+					notify(cfg, s.paths.Root, filepath.Base(task), status)
+				}
 			}
-			notify(cfg, s.paths.Root, filepath.Base(task), status)
 		}
 		return nil
 	}
 	return fmt.Errorf("receipt changed while updating status; retry")
+}
+
+// shouldNotifyTask suppresses desktop notifications for routine subtask
+// lifecycle transitions while still alerting when a subtask fails or needs user input.
+func shouldNotifyTask(meta workspace.Meta, status string) bool {
+	if !meta.IsSubtask() {
+		return true
+	}
+	if meta.Fault != "" {
+		return true
+	}
+	return status == "needs-you" || status == "your-todo"
+}
+
+func (s *Service) stopSubtasks(parentPath string, cfg settings.Config, closeChildren bool) {
+	refs, err := workspace.ReadSubtasks(parentPath)
+	if err != nil || len(refs) == 0 {
+		return
+	}
+	stoppedCount := 0
+	for _, ref := range refs {
+		childPath := s.paths.Task(ref.ID)
+		receiptRaw, readErr := os.ReadFile(filepath.Join(childPath, "receipt.md"))
+		if readErr != nil {
+			continue
+		}
+		status := workspace.Status(string(receiptRaw))
+		if status == "closed" {
+			continue
+		}
+		s.mu.Lock()
+		childActive := s.active[ref.ID] != nil
+		s.mu.Unlock()
+		childMeta, _ := workspace.ReadMeta(childPath)
+		if !childActive && !childMeta.Queued && !closeChildren {
+			continue
+		}
+		if childActive {
+			s.interrupt(ref.ID)
+		}
+		childMeta.Queued = false
+		childMeta.Pending = ""
+		_ = workspace.WriteMeta(childPath, childMeta)
+		targetStatus := "needs-you"
+		note := i18n.T(cfg.Language, "runner.status.stopped")
+		if closeChildren {
+			targetStatus = "closed"
+			note = i18n.T(cfg.Language, "runner.status.closed")
+		}
+		_ = s.setStatus(childPath, cfg, targetStatus, note, true)
+		stoppedCount++
+	}
+	if stoppedCount > 0 {
+		slog.Info("subtasks halted with parent", "parent", filepath.Base(parentPath), "count", stoppedCount, "closed", closeChildren)
+		s.signalWake()
+	}
 }
 func (s *Service) fail(task string, cfg settings.Config, reason string) error {
 	meta, err := workspace.ReadMeta(task)

@@ -27,6 +27,8 @@ type eventState struct {
 	final               string
 	session             string
 	usage               json.RawMessage
+	contextTokens       int64
+	steps               int
 	roundID             string
 	expectedSession     string
 	executionSession    string
@@ -43,6 +45,12 @@ func (state *eventState) updateTurn(turn executor.TurnState) {
 	state.session = turn.SessionID
 	state.completed, state.failed, state.final = turn.Completed, turn.FailedReason, turn.FinalMessage
 	state.usage = turn.Usage
+	if turn.ContextTokens > 0 {
+		state.contextTokens = turn.ContextTokens
+	}
+	if turn.Steps > state.steps {
+		state.steps = turn.Steps
+	}
 	state.agyRawStatus, state.agyTurnComplete, state.agyDenied = turn.AgyRawStatus, turn.AgyTurnComplete, turn.AgyDenied
 }
 
@@ -87,6 +95,8 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	}
 	if resume && meta.Engine != "" && (meta.Engine != selection || selection == "agy" && meta.ActiveModel != "" && meta.ActiveModel != model) {
 		meta.SessionID = ""
+		meta.ContextTokens = 0
+		meta.Steps = 0
 		resume = false
 	}
 	if resume && meta.SessionID == "" {
@@ -132,12 +142,19 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	taskEnv := []string{
 		"INBOX_WORKSPACE=" + s.paths.Root,
 		"INBOX_TASK_DIR=" + task,
+		"INBOX_TASK_ID=" + id,
 		"INBOX_HANDOFF_PATH=" + filepath.Join(task, ".run", "next-receipt.md"),
 		"INBOX_LANGUAGE=" + cfg.Language,
 		"INBOX_PROJECT_NAMING=" + namingVal,
 	}
+	if bin := resolveHookBinary(s.paths.Root); bin != "" {
+		taskEnv = append(taskEnv, "INBOX_BIN="+bin)
+	}
 	if goal != "" {
 		taskEnv = append(taskEnv, "INBOX_GOAL="+goal)
+	}
+	if meta.IsSubtask() {
+		taskEnv = append(taskEnv, "INBOX_PARENT_TASK_ID="+meta.Parent)
 	}
 	nativeProtocol := false
 	var devInstructions string
@@ -226,7 +243,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	configureCommand(cmd)
 	cmd.Dir = project
 	if len(launch.Env) > 0 {
-		cmd.Env = append(os.Environ(), launch.Env...)
+		cmd.Env = append(cleanInboxEnv(os.Environ()), launch.Env...)
 	}
 	var stdinFile *os.File
 	if launch.Stdin != "" {
@@ -273,9 +290,10 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	}
 	quotaCtx, cancelQuota := context.WithCancel(context.Background())
 	job := &process{
-		cmd:      cmd,
-		detachCh: make(chan struct{}),
-		done:     make(chan struct{}),
+		cmd:       cmd,
+		isSubtask: meta.IsSubtask(),
+		detachCh:  make(chan struct{}),
+		done:      make(chan struct{}),
 		cancel: func() {
 			cancelQuota()
 			stopCommand(cmd)
@@ -357,8 +375,8 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		s.mu.Unlock()
 		return err
 	}
-	slog.Info("round dispatched", "task", id, "engine", selection, "model", model, "resume", resume, "pid", cmd.Process.Pid)
-	if retry == nil && meta.Schedule == "" {
+	slog.Info("round dispatched", "task", id, "engine", selection, "model", model, "effort", effort, "resume", resume, "pid", cmd.Process.Pid, "parent", meta.Parent)
+	if retry == nil && meta.Schedule == "" && !meta.IsSubtask() {
 		notify(cfg, s.paths.Root, id, "running")
 	}
 	roundLabel := fmt.Sprintf("round %d started · %s", meta.Round, selection)
@@ -366,7 +384,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		roundLabel += "/" + model
 	}
 	_ = writeProgressLog(task, []string{roundLabel})
-	if selection == "agy" {
+	if selection == "agy" && !meta.IsSubtask() {
 		go s.collectAgyQuota(task, meta.RoundID, cfg, startAgyQuotaProbe(quotaCtx, cfg, model))
 	} else {
 		cancelQuota()
@@ -415,4 +433,18 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		}
 	}()
 	return nil
+}
+
+func cleanInboxEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		key, _, _ := strings.Cut(kv, "=")
+		switch key {
+		case "INBOX_WORKSPACE", "INBOX_TASK_DIR", "INBOX_TASK_ID", "INBOX_HANDOFF_PATH",
+			"INBOX_LANGUAGE", "INBOX_PROJECT_NAMING", "INBOX_GOAL", "INBOX_PARENT_TASK_ID", "INBOX_BIN":
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
 }

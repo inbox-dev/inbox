@@ -28,7 +28,7 @@ func apiCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
   api get TASK_ID
   api receipt TASK_ID
   api progress TASK_ID [--tail N]
-  api submit [--id NAME] [--project NAME] [--goal NAME] [--engine NAME] [--model NAME] [--plugin NAME] [TEXT]
+  api submit [--id NAME] [--project NAME] [--goal NAME] [--parent ID] [--engine NAME] [--model NAME] [--effort LEVEL] [--plugin NAME] [TEXT]
   api reply TASK_ID [--expected-version SHA256] [TEXT]
   api action TASK_ID [--expected-version SHA256] stop|later|now|close|restore
   api attach [--task TASK_ID] [--name FILENAME] [--file PATH]
@@ -100,8 +100,10 @@ func apiCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 		id := fs.String("id", "", "optional task ID")
 		project := fs.String("project", "", "project name")
 		goal := fs.String("goal", "", "goal name")
+		parent := fs.String("parent", "", "parent task ID")
 		engine := fs.String("engine", "", "harness name")
 		model := fs.String("model", "", "model name")
+		effort := fs.String("effort", "", "reasoning effort")
 		pluginID := fs.String("plugin", "", "plugin id")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
@@ -119,8 +121,10 @@ func apiCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 			Text:    text,
 			Project: *project,
 			Goal:    *goal,
+			Parent:  *parent,
 			Engine:  *engine,
 			Model:   *model,
+			Effort:  *effort,
 			Plugin:  *pluginID,
 		})
 		if err != nil {

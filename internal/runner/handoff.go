@@ -52,6 +52,26 @@ func completeHandoff(raw string) bool {
 	return strings.TrimSpace(commentsRE.ReplaceAllString(conclusion, "")) != ""
 }
 
+func codexHomeDir() string {
+	if home := os.Getenv("CODEX_HOME"); home != "" {
+		return home
+	}
+	userHome, _ := os.UserHomeDir()
+	return filepath.Join(userHome, ".codex")
+}
+
+func applyCodexRoundMetrics(meta *workspace.Meta, m codexRoundMetrics) {
+	if len(m.Quota) > 0 {
+		meta.Quota, meta.QuotaAt = m.Quota, m.QuotaAt
+	}
+	if m.ContextWindow > 0 {
+		meta.ContextWindow = m.ContextWindow
+	}
+	if m.ContextTokens > 0 {
+		meta.ContextTokens = m.ContextTokens
+	}
+}
+
 // A finished handoff file is authoritative even while the CLI is shutting down.
 // The active process remains owned so a reply can interrupt it and resume the session.
 func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) error {
@@ -122,6 +142,14 @@ func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) err
 	} else if workspace.Status(string(current)) != "running" {
 		return nil
 	}
+	if meta.Engine == "codex" && meta.SessionID != "" {
+		metrics, err := readRoundCodexMetrics(codexHomeDir(), meta)
+		if err != nil {
+			slog.Warn("pre-handoff codex metrics snapshot failed", "task", t.ID, "error", err)
+		} else {
+			applyCodexRoundMetrics(&meta, metrics)
+		}
+	}
 	if !s.acceptReceipt(t.Path, cfg, meta, draft, raw, meta.Engine) {
 		return nil
 	}
@@ -137,17 +165,11 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	}
 	var codexMetrics codexRoundMetrics
 	if engine == "codex" {
-		home := os.Getenv("CODEX_HOME")
-		if home == "" {
-			userHome, _ := os.UserHomeDir()
-			home = filepath.Join(userHome, ".codex")
-		}
-		metrics, err := readRoundCodexMetrics(home, quotaMeta)
+		metrics, err := readRoundCodexMetrics(codexHomeDir(), quotaMeta)
 		if err != nil {
 			slog.Warn("quota snapshot failed", "task", filepath.Base(task), "error", err)
 		}
 		codexMetrics = metrics
-		quotaMeta.Quota, quotaMeta.QuotaAt = metrics.Quota, metrics.QuotaAt
 		slog.Info("quota snapshot", "task", filepath.Base(task), "available", len(metrics.Quota) > 0, "context_window", metrics.ContextWindow)
 	}
 	s.ioMu.Lock()
@@ -192,13 +214,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		meta.Steps = state.steps
 	}
 	if engine == "codex" && quotaMeta.Started == meta.Started && quotaMeta.SessionID == meta.SessionID {
-		meta.Quota, meta.QuotaAt = quotaMeta.Quota, quotaMeta.QuotaAt
-		if codexMetrics.ContextWindow > 0 {
-			meta.ContextWindow = codexMetrics.ContextWindow
-		}
-		if codexMetrics.ContextTokens > 0 {
-			meta.ContextTokens = codexMetrics.ContextTokens
-		}
+		applyCodexRoundMetrics(&meta, codexMetrics)
 	}
 	_ = workspace.WriteMeta(task, meta)
 	draft := filepath.Join(task, ".run", "next-receipt.md")

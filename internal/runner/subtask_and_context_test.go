@@ -325,6 +325,125 @@ func TestReadRoundCodexMetricsCapturesContextWindow(t *testing.T) {
 	}
 }
 
+func TestPublishReadyReceiptIncludesCodexMetricsOnSingleWrite(t *testing.T) {
+	codexHome := t.TempDir()
+	sessionsDir := filepath.Join(codexHome, "sessions")
+	if err := os.MkdirAll(sessionsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	rolloutPath := filepath.Join(sessionsDir, "rollout-sess-codex-early.jsonl")
+	initialLine := `{"timestamp":"2026-12-02T03:00:05Z","type":"event_msg","payload":{"type":"token_count","info":{"model_context_window":258400,"last_token_usage":{"input_tokens":114013,"cached_input_tokens":32256}},"rate_limits":{"primary":{"used_percent":25,"window_minutes":300}}}}` + "\n"
+	if err := os.WriteFile(rolloutPath, []byte(initialLine), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CODEX_HOME", codexHome)
+
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Defaults()
+	cfg.Language = "zh"
+	cfg.Notifications = false
+	if err := settings.Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	taskDir := p.Task("codex-early-handoff")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	meta := workspace.Meta{
+		Engine:      "codex",
+		Model:       "gpt-6.2-terra",
+		ActiveModel: "gpt-6.2-terra",
+		Effort:      "high",
+		Round:       2,
+		Started:     "2026-12-02T03:00:00Z",
+		SessionID:   "sess-codex-early",
+		PID:         99999,
+	}
+	if err := workspace.WriteMeta(taskDir, meta); err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(taskDir, "receipt.md")
+	if err := workspace.AtomicWrite(receiptPath, []byte(workspace.Receipt("running", "zh", "正在执行。")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	draftPath := filepath.Join(taskDir, ".run", "next-receipt.md")
+	draftDoc := "---\nstatus: review\n---\n## 结论\n\n已完成。\n\n## 你的答复\n"
+	if err := os.WriteFile(draftPath, []byte(draftDoc), 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldDraftTime := time.Now().Add(-2 * time.Second)
+	if err := os.Chtimes(draftPath, oldDraftTime, oldDraftTime); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := &Service{paths: p, active: map[string]*process{}}
+	state := &eventState{
+		session: "sess-codex-early",
+		usage:   json.RawMessage(`{"input_tokens":114013,"output_tokens":1200}`),
+	}
+	job := &process{state: state}
+	svc.active["codex-early-handoff"] = job
+
+	task := workspace.Task{ID: "codex-early-handoff", Path: taskDir, Status: "running", Meta: meta}
+	if err := svc.publishReadyReceipt(cfg, task); err != nil {
+		t.Fatalf("publishReadyReceipt: %v", err)
+	}
+
+	publishedRaw, err := os.ReadFile(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	published := string(publishedRaw)
+	if !strings.Contains(published, "- 额度：5h 剩 75%") {
+		t.Fatalf("early codex handoff receipt missing quota:\n%s", published)
+	}
+	if !strings.Contains(published, "- 上下文窗口：114K / 258K (44%) · 第 2 轮\n") {
+		t.Fatalf("early codex handoff receipt missing context window:\n%s", published)
+	}
+	if strings.Contains(published, "session.svg") {
+		t.Fatalf("plain-text receipt should not reference session.svg:\n%s", published)
+	}
+
+	// Freeze receipt mtime, append a later rollout token_count, and finish:
+	// receipt.md must stay untouched while session.json records final metrics.
+	stamp := time.Now().Add(-30 * time.Second).Truncate(time.Second)
+	if err := os.Chtimes(receiptPath, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	finalLine := `{"timestamp":"2026-12-02T03:00:09Z","type":"event_msg","payload":{"type":"token_count","info":{"model_context_window":258400,"last_token_usage":{"input_tokens":118000,"cached_input_tokens":34000}},"rate_limits":{"primary":{"used_percent":26,"window_minutes":300}}}}` + "\n"
+	if err := os.WriteFile(rolloutPath, []byte(initialLine+finalLine), 0600); err != nil {
+		t.Fatal(err)
+	}
+	state.completed = true
+	svc.finish(context.Background(), cfg, taskDir, "codex", state, nil, job)
+
+	afterRaw, err := os.ReadFile(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(afterRaw) != published {
+		t.Fatalf("receipt.md rewritten after codex early handoff:\n%s", afterRaw)
+	}
+	afterInfo, err := os.Stat(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !afterInfo.ModTime().Equal(stamp) {
+		t.Fatalf("receipt.md ModTime changed after finish: got %v, want %v", afterInfo.ModTime(), stamp)
+	}
+	saved, err := workspace.ReadMeta(taskDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.ContextWindow != 258400 || saved.ContextTokens != 118000 || !strings.Contains(quotaText(saved.Quota, "zh"), "5h 剩 74%") {
+		t.Fatalf("final codex metrics not persisted in session.json: ctx=%d/%d quota=%s", saved.ContextTokens, saved.ContextWindow, string(saved.Quota))
+	}
+}
+
 func TestPreToolUseHookBlocksNativeSubagentsOnlyInsideInbox(t *testing.T) {
 	p := workspace.New(t.TempDir())
 	if err := p.Ensure(); err != nil {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/inbox-dev/inbox/internal/capabilities"
 	"github.com/inbox-dev/inbox/internal/executor"
-	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 	"log/slog"
@@ -291,8 +290,14 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		_ = stdinFile.Close()
 	}
 	quotaCtx, cancelQuota := context.WithCancel(context.Background())
+	started := time.Now().Format(time.RFC3339Nano)
+	state := &eventState{session: meta.SessionID, roundID: started, answer: answer, resume: resume}
+	if resume {
+		state.expectedSession = meta.SessionID
+	}
 	job := &process{
 		cmd:       cmd,
+		state:     state,
 		isSubtask: meta.IsSubtask(),
 		detachCh:  make(chan struct{}),
 		done:      make(chan struct{}),
@@ -321,9 +326,9 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	} else {
 		meta.AgyStartRetry = &workspace.AgyStartRetry{Attempt: retry.Attempt, Reason: retry.Reason, Answer: answer, Resume: resume}
 	}
-	meta.Started = time.Now().Format(time.RFC3339Nano)
-	meta.RoundID = meta.Started
-	meta.RoundStarted = meta.Started
+	meta.Started = started
+	meta.RoundID = started
+	meta.RoundStarted = started
 	meta.ExecutionSessionID = ""
 	meta.ExecutionStartedAt = ""
 	meta.ExecutionStartEvent = ""
@@ -338,6 +343,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	meta.Quota, meta.QuotaAt = nil, ""
 	meta.Usage = nil
 	meta.Pending = ""
+	meta.RoundObjective = summarizeObjective(request, answer)
 	meta.Fault = ""
 	meta.HandedBack = false
 	meta.HandoffStatus = ""
@@ -355,14 +361,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		s.mu.Unlock()
 		return err
 	}
-	runningNotice := i18n.T(cfg.Language, "runner.status.running")
-	if retry != nil {
-		reason := retry.Reason
-		if reason == "" {
-			reason = "EOF"
-		}
-		runningNotice = i18n.Tf(cfg.Language, "runner.status.startup_retry", reason, retry.Attempt, len(agyStartRetryDelays))
-	}
+	runningNotice := buildInitialRunningConclusion(cfg.Language, meta.RoundObjective, meta.QueuedReplies, retry)
 	if err := s.setStatus(task, cfg, "running", runningNotice, true); err != nil {
 		job.cancel()
 		_ = read.Close()
@@ -391,12 +390,6 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	} else {
 		cancelQuota()
 	}
-	roundID := meta.RoundID
-	state := &eventState{session: meta.SessionID, roundID: roundID, answer: answer, resume: resume}
-	if resume {
-		state.expectedSession = meta.SessionID
-	}
-	job.state = state
 	drained := make(chan struct{})
 	go func() { defer close(drained); s.drain(task, selection, read, state, 0, cfg); _ = read.Close() }()
 	exited := make(chan struct{})

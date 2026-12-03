@@ -66,7 +66,7 @@ inbox run
 
 Then submit tasks either by editing files or from the terminal:
 
-**With any editor** — write a request in `~/inbox/new.md` and save. Finished tasks appear in `~/inbox/done/`. To follow up, write under `## Your reply` and save (even while a round is still running, to interrupt and continue). Write `close` to archive.
+**With any editor** — write a request in `~/inbox/new.md` and save. Finished tasks appear in `~/inbox/done/`. To follow up, write under `## Your reply` and save (while a round is running, a direct reply interrupts and continues; prefix with `next:` to queue a follow-up without interrupting). Write `close` to archive.
 
 **With the CLI** — in another terminal (or pass `--once` to `inbox run` instead of keeping it running):
 

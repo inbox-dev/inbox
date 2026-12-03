@@ -52,24 +52,31 @@ func completeHandoff(raw string) bool {
 	return strings.TrimSpace(commentsRE.ReplaceAllString(conclusion, "")) != ""
 }
 
-func codexHomeDir() string {
-	if home := os.Getenv("CODEX_HOME"); home != "" {
-		return home
+func applyLiveStateToMeta(meta *workspace.Meta, st *eventState) bool {
+	if st == nil {
+		return true
 	}
-	userHome, _ := os.UserHomeDir()
-	return filepath.Join(userHome, ".codex")
-}
-
-func applyCodexRoundMetrics(meta *workspace.Meta, m codexRoundMetrics) {
-	if len(m.Quota) > 0 {
-		meta.Quota, meta.QuotaAt = m.Quota, m.QuotaAt
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	if (st.failed != "" && meta.Engine != "agy") || (meta.Engine == "grok" && !st.completed) {
+		return false
 	}
-	if m.ContextWindow > 0 {
-		meta.ContextWindow = m.ContextWindow
+	if st.session != "" {
+		meta.SessionID = st.session
 	}
-	if m.ContextTokens > 0 {
-		meta.ContextTokens = m.ContextTokens
+	if len(st.usage) > 0 {
+		meta.Usage = st.usage
 	}
+	if st.contextTokens > 0 {
+		meta.ContextTokens = st.contextTokens
+	}
+	if st.contextWindow > 0 {
+		meta.ContextWindow = st.contextWindow
+	}
+	if st.steps > meta.Steps {
+		meta.Steps = st.steps
+	}
+	return true
 }
 
 // prefetchReadyCodexMetrics snapshots Codex rollout metrics outside s.ioMu for
@@ -147,28 +154,8 @@ func (s *Service) publishReadyReceiptWithMetrics(cfg settings.Config, t workspac
 	if err != nil || meta.HandedBack {
 		return err
 	}
-	if job.state != nil {
-		job.state.mu.RLock()
-		if (job.state.failed != "" && meta.Engine != "agy") || (meta.Engine == "grok" && !job.state.completed) {
-			job.state.mu.RUnlock()
-			return nil
-		}
-		if job.state.session != "" {
-			meta.SessionID = job.state.session
-		}
-		if len(job.state.usage) > 0 {
-			meta.Usage = job.state.usage
-		}
-		if job.state.contextTokens > 0 {
-			meta.ContextTokens = job.state.contextTokens
-		}
-		if job.state.contextWindow > 0 {
-			meta.ContextWindow = job.state.contextWindow
-		}
-		if job.state.steps > meta.Steps {
-			meta.Steps = job.state.steps
-		}
-		job.state.mu.RUnlock()
+	if !applyLiveStateToMeta(&meta, job.state) {
+		return nil
 	}
 	draft := filepath.Join(t.Path, ".run", "next-receipt.md")
 	info, err := os.Stat(draft)
@@ -212,6 +199,10 @@ func (s *Service) publishReadyReceiptWithMetrics(cfg settings.Config, t workspac
 				applyCodexRoundMetrics(&meta, metrics)
 			}
 		}
+	}
+	if len(meta.QueuedReplies) > 0 {
+		s.archiveRoundReceiptForQueue(t.Path, cfg, &meta, draft, raw, false)
+		return nil
 	}
 	if !s.acceptReceipt(t.Path, cfg, meta, draft, raw, meta.Engine) {
 		return nil
@@ -321,6 +312,10 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 			}
 			slog.Error("round failed after handoff", "task", filepath.Base(task), "engine", engine, "reason", reason)
 			_ = s.fail(task, cfg, i18n.Tf(cfg.Language, "runner.fault.exit_after_handoff", reason))
+			return
+		}
+		if len(meta.QueuedReplies) > 0 && cfgErr == nil {
+			s.dispatchQueuedContinuation(parent, cfg, task, meta)
 		}
 		return
 	}
@@ -392,20 +387,14 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		_ = s.fail(task, cfg, reason)
 		return
 	}
-	next, err := os.ReadFile(draft)
-	if errors.Is(err, os.ErrNotExist) {
-		final := state.final
-		if content, err := os.ReadFile(filepath.Join(task, ".run", "last-message.md")); err == nil {
-			final = string(content)
+	next, ok := s.loadCompletedReceiptDraft(task, cfg, state, draft)
+	if !ok {
+		return
+	}
+	if len(meta.QueuedReplies) > 0 {
+		if s.archiveRoundReceiptForQueue(task, cfg, &meta, draft, next, true) {
+			s.dispatchQueuedContinuation(parent, cfg, task, meta)
 		}
-		if strings.TrimSpace(final) == "" {
-			_ = s.fail(task, cfg, "no receipt or final message")
-			return
-		}
-		quoted := "> " + strings.ReplaceAll(strings.TrimSpace(final), "\n", "\n> ")
-		next = []byte(workspace.Receipt("needs-you", cfg.Language, i18n.Tf(cfg.Language, "runner.receipt.agent_replied", quoted)))
-	} else if err != nil {
-		_ = s.fail(task, cfg, err.Error())
 		return
 	}
 	if s.acceptReceipt(task, cfg, meta, draft, next, engine) {

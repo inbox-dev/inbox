@@ -18,38 +18,11 @@ import (
 	"time"
 )
 
-type replyCommand string
-
-const (
-	cmdNone    replyCommand = ""
-	cmdStop    replyCommand = "stop"
-	cmdClose   replyCommand = "close"
-	cmdLater   replyCommand = "later"
-	cmdNow     replyCommand = "now"
-	cmdRestore replyCommand = "restore"
-)
-
-func parseReplyCommand(raw string) replyCommand {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "stop", "停", "停止":
-		return cmdStop
-	case "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档":
-		return cmdClose
-	case "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说":
-		return cmdLater
-	case "now", "回来", "拿回来", "现在做":
-		return cmdNow
-	case "restore", "恢复":
-		return cmdRestore
-	default:
-		return cmdNone
-	}
-}
-
 func (s *Service) handleReply(ctx context.Context, cfg settings.Config, t workspace.Task, meta *workspace.Meta, active *process, cmd replyCommand, priorPending string) error {
 	switch cmd {
 	case cmdStop:
 		meta.Pending = ""
+		meta.QueuedReplies = nil
 		_ = workspace.WriteMeta(t.Path, *meta)
 		if active != nil {
 			s.interrupt(t.ID)
@@ -58,6 +31,7 @@ func (s *Service) handleReply(ctx context.Context, cfg settings.Config, t worksp
 		return s.setStatus(t.Path, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.stopped"))
 	case cmdClose:
 		meta.Pending = priorPending
+		meta.QueuedReplies = nil
 		if err := workspace.WriteMeta(t.Path, *meta); err != nil {
 			return err
 		}
@@ -212,45 +186,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		answer = directAnswer
 	}
 	if answer != "" && (fromMailbox || quiet(receiptPath, cfg.QuietSeconds)) {
-		cmd := parseReplyCommand(answer)
-		if !fromMailbox && answer == meta.LastAnswer {
-			return nil
-		}
-		rawAnswer := answer
-		var copiedSources []string
-		answer, copiedSources, err = copyAttachmentsWithCleanup(s.paths.Root, receiptPath, taskPath, answer)
-		if err != nil {
-			return err
-		}
-
-		priorPending := meta.Pending
-		if meta.Pending != "" {
-			meta.Pending = meta.Pending + "\n\n" + i18n.T(cfg.Language, "runner.reply.next_prefix") + answer
-		} else {
-			meta.Pending = answer
-		}
-		// Persist the outbox before acknowledging either direct editor text or
-		// the durable mailbox entry. A failed dispatch needs an explicit reply.
-		if err := workspace.WriteMeta(taskPath, meta); err != nil {
-			return err
-		}
-		cleanupAttachments(copiedSources)
-		if fromMailbox {
-			if err := archiveReply(taskPath, mailbox); err != nil {
-				return err
-			}
-		}
-		if err := appendReply(taskPath, answer); err != nil {
-			return err
-		}
-		if err := writeChatEntry(taskPath, "user", answer); err != nil {
-			return err
-		}
-		meta.LastAnswer = rawAnswer
-		if err := workspace.WriteMeta(taskPath, meta); err != nil {
-			return err
-		}
-		return s.handleReply(ctx, cfg, t, &meta, active, cmd, priorPending)
+		return s.processTaskReply(ctx, cfg, t, &meta, active, answer, fromMailbox, mailbox)
 	}
 	if active == nil && t.Status == "running" && meta.PID == 0 && meta.Queued {
 		if meta.IsSubtask() && !s.canStartSubtask(cfg) {
@@ -647,6 +583,10 @@ func (s *Service) fail(task string, cfg settings.Config, reason string) error {
 	meta, err := workspace.ReadMeta(task)
 	if err != nil {
 		return err
+	}
+	if len(meta.QueuedReplies) > 0 {
+		reason = appendPreservedQueuedNote(cfg.Language, reason, meta.QueuedReplies)
+		meta.QueuedReplies = nil
 	}
 	meta.Fault = reason
 	meta.PID = 0

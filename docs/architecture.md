@@ -22,7 +22,8 @@ internal/
   runner/                   Focused orchestration modules:
     daemon.go               Watcher main loop, single-instance lock, hot reload, graceful drain
     intake.go               new.md / .inbox/queue/ intake, compose template sync, task creation
-    lifecycle.go            Per-task state machine, reply command parser, subtask cascading stop/close
+    lifecycle.go            Per-task state machine, subtask cascading stop/close
+    reply_commands.go       Reply command parser, round-objective rendering, non-interrupting `next:` reply queue & continuation
     model_sync.go           Runtime engine/model/effort reconciliation
     dispatch.go             Harness spawning & session lifecycle
     prompt.go               Task prompt assembly & contract injection
@@ -30,7 +31,8 @@ internal/
     stream.go, stream_tail.go JSONL stream draining, tail offset persistence, secret redaction
     process_recovery.go     Hot-reload live executor adoption
     handoff.go              Atomic .run/next-receipt.md acceptance & single-write publication
-    receipt.go              Plain-text session block rendering & Codex rollout metrics reader
+    receipt.go              Canonical receipt writer, session block & queued-round archival
+    codex_metrics.go        Codex rollout quota & context-window metrics reader
     chat_log.go             Newest-first conversation log formatting
     stale_views.go          Orphaned view-file reply recovery
     progress_format.go      Structured progress formatting helpers

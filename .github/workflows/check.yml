@@ -20,15 +20,16 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false
+          cache: true
       - name: Go format check
         run: test -z "$(gofmt -l cmd internal)"
-      - name: Go vet, test, and build
+      - name: Go vet, test, race, and build
         run: |
           go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./...
           GOOS=darwin GOARCH=arm64 go vet ./...
-          go test ./...
+          go test -count=1 ./...
+          go test -race -count=1 ./internal/workspace/... ./internal/executor/... ./internal/settings/... ./internal/api/... ./internal/runner/...
           go build ./cmd/inbox
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
@@ -58,4 +59,4 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shell syntax check
-        run: sh -n scripts/build.sh scripts/deploy-local.sh scripts/package-homebrew-bottles.sh scripts/render-homebrew-formula.sh install.sh
+        run: sh -n scripts/build.sh scripts/deploy-local.sh scripts/package-homebrew-bottles.sh scripts/render-homebrew-formula.sh install.sh .githooks/pre-push

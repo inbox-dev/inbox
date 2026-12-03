@@ -18,7 +18,8 @@ Options:
   --no-restart            Do not restart the local.inbox LaunchAgent after replacing the binary
   --reload-plist          Update LaunchAgent plist (AbandonProcessGroup + ExitTimeOut) and reload via bootout + bootstrap
   --allow-dirty           Allow deploying from a non-main branch or dirty working tree (debugging only)
-  --skip-checks           Skip pre-deploy go vet and internal architecture tests (debugging only)
+  --allow-unpushed        Allow deploying commits not yet pushed to origin/main (emergency/debugging only)
+  --skip-checks           Skip pre-deploy go vet, architecture tests, and read-only workspace compat scan (debugging only)
   --help, -h              Show this help
 HELP
 }
@@ -57,6 +58,7 @@ do_sign=true
 do_restart=true
 do_reload_plist=false
 allow_dirty=false
+allow_unpushed=false
 skip_checks=false
 
 while [ "$#" -gt 0 ]; do
@@ -75,6 +77,7 @@ while [ "$#" -gt 0 ]; do
     --no-restart) do_restart=false; shift ;;
     --reload-plist) do_reload_plist=true; shift ;;
     --allow-dirty) allow_dirty=true; shift ;;
+    --allow-unpushed) allow_unpushed=true; shift ;;
     --skip-checks) skip_checks=true; shift ;;
     --help|-h) usage; exit 0 ;;
     *) fail "unknown option '$1' (see --help)" ;;
@@ -85,13 +88,23 @@ command -v go >/dev/null 2>&1 || fail 'Go is required.'
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 [ -f "$repo/go.mod" ] && [ -d "$repo/cmd/inbox" ] || fail 'must be run from an Inbox source checkout.'
 
-if ! "$allow_dirty" && command -v git >/dev/null 2>&1 && git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  branch=$(git -C "$repo" symbolic-ref --short HEAD 2>/dev/null || printf '%s' 'DETACHED')
-  if [ "$branch" != "main" ]; then
-    fail "refusing to deploy from branch '$branch' (merge to main first, or pass --allow-dirty for local debugging)"
+if command -v git >/dev/null 2>&1 && git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if ! "$allow_dirty"; then
+    branch=$(git -C "$repo" symbolic-ref --short HEAD 2>/dev/null || printf '%s' 'DETACHED')
+    if [ "$branch" != "main" ]; then
+      fail "refusing to deploy from branch '$branch' (merge to main first, or pass --allow-dirty for local debugging)"
+    fi
+    if [ -n "$(git -C "$repo" status --porcelain)" ]; then
+      fail 'refusing to deploy from a dirty working tree (commit cleanly first, or pass --allow-dirty for local debugging)'
+    fi
   fi
-  if [ -n "$(git -C "$repo" status --porcelain)" ]; then
-    fail 'refusing to deploy from a dirty working tree (commit cleanly first, or pass --allow-dirty for local debugging)'
+  if ! "$allow_dirty" && ! "$allow_unpushed" && git -C "$repo" rev-parse --verify origin/main >/dev/null 2>&1; then
+    counts=$(git -C "$repo" rev-list --left-right --count origin/main...HEAD 2>/dev/null || true)
+    behind=$(printf '%s\n' "$counts" | awk '{print $1}')
+    ahead=$(printf '%s\n' "$counts" | awk '{print $2}')
+    if [ "${ahead:-0}" -gt 0 ] || [ "${behind:-0}" -gt 0 ]; then
+      fail "refusing to deploy HEAD drifted from origin/main (ahead=${ahead:-0}, behind=${behind:-0}); push to origin/main and wait for CI green first, or pass --allow-unpushed for emergency debugging"
+    fi
   fi
 fi
 
@@ -129,6 +142,14 @@ if [ "$(uname -s)" = Darwin ] && "$do_sign"; then
 fi
 
 chmod 755 "$pending"
+if ! "$skip_checks" && [ -f "$workspace/settings/config.json" ]; then
+  echo "Running read-only workspace compatibility scan against $workspace..."
+  "$pending" --workspace "$workspace" doctor --compat
+fi
+
+if [ -f "$target" ]; then
+  cp -p "$target" "$bin_dir/inbox.prev"
+fi
 mv -f "$pending" "$target"
 pending=''
 
@@ -217,4 +238,8 @@ if command -v git >/dev/null 2>&1 && git -C "$repo" rev-parse --verify origin/ma
       echo "Git sync: deployed HEAD matches origin/main."
     fi
   fi
+fi
+
+if [ -f "$workspace/settings/config.json" ]; then
+  "$target" --workspace "$workspace" doctor --repo "$repo" | grep -E '^(alignment:|  \[(ok|warn)\])' || true
 fi

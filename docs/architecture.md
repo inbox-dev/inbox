@@ -9,7 +9,9 @@ cmd/inbox/                  Single-binary Go CLI entrypoint, split by subcommand
   main.go                   CLI router, run, status, service
   cmd_init.go               Workspace initialization
   cmd_config.go             Config get/set/show/check/edit
-  cmd_doctor.go             Environment & workspace health checks
+  cmd_doctor.go             Environment, workspace health, and version alignment checks
+  doctor_compat.go          Pure read-only full-workspace compatibility scan (`doctor --compat`)
+  e2e_test.go               Compiled-binary black-box end-to-end test suite
   cmd_task.go               submit / reply / close / show / list / projects / archive / search
   cmd_subtask.go            Explicit subtask orchestration (spawn / wait / list)
   cmd_plugin.go             Plugin lifecycle, actions, and deterministic tool dispatch

@@ -75,7 +75,7 @@ func run(args []string, in io.Reader, out, errOut io.Writer) error {
 	case "config":
 		return configuration(p, args[1:], in, out)
 	case "doctor":
-		return doctor(p, out)
+		return doctorCommand(p, args[1:], out)
 	case "run":
 		return runCommand(p, args[1:], errOut)
 	case "api":

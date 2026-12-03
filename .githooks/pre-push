@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+
+# Local pre-push quality gate matching .github/workflows/check.yml.
+# Enable once per clone with: git config core.hooksPath .githooks
+
+repo=$(git rev-parse --show-toplevel)
+cd "$repo"
+
+echo "pre-push: checking gofmt..."
+unformatted=$(gofmt -l cmd internal)
+if [ -n "$unformatted" ]; then
+  echo "pre-push: unformatted Go files:" >&2
+  printf '%s\n' "$unformatted" >&2
+  exit 1
+fi
+
+echo "pre-push: running cross-OS go vet and AST architecture tests..."
+go vet ./...
+GOOS=windows GOARCH=amd64 go vet ./...
+GOOS=darwin GOARCH=arm64 go vet ./...
+go test -count=1 ./internal
+
+lint_bin=$(command -v golangci-lint 2>/dev/null || true)
+if [ -z "$lint_bin" ] && command -v go >/dev/null 2>&1; then
+  cand="$(go env GOPATH)/bin/golangci-lint"
+  if [ -x "$cand" ]; then
+    lint_bin=$cand
+  fi
+fi
+if [ -n "$lint_bin" ]; then
+  echo "pre-push: running golangci-lint..."
+  "$lint_bin" run ./...
+else
+  echo "pre-push: golangci-lint not found; install v2.15 (go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0)" >&2
+  exit 1
+fi
+
+echo "pre-push: checking shell scripts..."
+sh -n scripts/build.sh scripts/deploy-local.sh scripts/package-homebrew-bottles.sh scripts/render-homebrew-formula.sh install.sh .githooks/pre-push
+
+if [ -d clients/node_modules ] && command -v pnpm >/dev/null 2>&1; then
+  echo "pre-push: running clients check..."
+  pnpm --dir clients check
+fi
+
+echo "pre-push: all checks passed."

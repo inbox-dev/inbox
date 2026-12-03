@@ -15,6 +15,10 @@ import (
 )
 
 func doctor(p workspace.Paths, out io.Writer) error {
+	return doctorWithRepo(p, "", out)
+}
+
+func doctorWithRepo(p workspace.Paths, repoHint string, out io.Writer) error {
 	cfg, err := settings.Load(p)
 	if err != nil {
 		return err
@@ -74,6 +78,7 @@ func doctor(p workspace.Paths, out io.Writer) error {
 		failures++
 	}
 	fmt.Fprintln(out, i18n.Tf(lang, "cli.doctor.platform", runtime.GOOS, runtime.GOARCH, p.Root))
+	doctorAlignment(p, cfg, repoHint, out)
 	if failures > 0 {
 		return errors.New(i18n.Tf(lang, "cli.doctor.summary.failures", failures))
 	}

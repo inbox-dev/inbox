@@ -42,22 +42,14 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if effort == "" {
 		effort = meta.Effort
 	}
-	clean := func(v string) string {
-		return strings.Map(func(r rune) rune {
-			if r < ' ' || r == '`' {
-				return -1
-			}
-			return r
-		}, v)
-	}
 	isRunning := fm["status"] == "running"
 	section := "<!-- inbox-session:start -->\n## " + i18n.T(cfg.Language, "receipt.heading.session") + "\n\n"
-	section += fmt.Sprintf("- %s: `%s` · `%s`", i18n.T(cfg.Language, "receipt.session.agent_model"), clean(meta.Engine), clean(model))
+	section += fmt.Sprintf("- %s: `%s` · `%s`", i18n.T(cfg.Language, "receipt.session.agent_model"), cleanInlineCode(meta.Engine), cleanInlineCode(model))
 	if effort != "" {
-		section += " · " + i18n.Tf(cfg.Language, "receipt.session.reasoning", clean(effort))
+		section += " · " + i18n.Tf(cfg.Language, "receipt.session.reasoning", cleanInlineCode(effort))
 	}
 	if meta.ServiceTier != "" {
-		section += " · " + i18n.Tf(cfg.Language, "receipt.session.service", clean(meta.ServiceTier))
+		section += " · " + i18n.Tf(cfg.Language, "receipt.session.service", cleanInlineCode(meta.ServiceTier))
 	}
 	section += "\n"
 	if quota := formatQuotaText(meta.Engine, meta.Quota, model, cfg.Language); quota != "" {
@@ -75,14 +67,14 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	section += "\n" + i18n.Tf(cfg.Language, "receipt.session.progress", workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task)) +
 		" · " + i18n.Tf(cfg.Language, "receipt.session.conversation", workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task)) + "\n"
 	if !isRunning && meta.SessionID != "" {
-		section += "\n" + i18n.Tf(cfg.Language, "receipt.session.id", "`"+clean(meta.SessionID)+"`") + "\n"
+		section += "\n" + i18n.Tf(cfg.Language, "receipt.session.id", "`"+cleanInlineCode(meta.SessionID)+"`") + "\n"
 		command := cfg.Engines[meta.Engine].Command
 		if command == "" {
 			command = meta.Engine
 		}
 		if project := cfg.Projects[meta.Project]; project != "" {
 			if adapter, ok := executors.Get(meta.Engine); ok {
-				if resumeCmd := strings.TrimSpace(adapter.ResumeHint(clean(command), clean(project), clean(meta.SessionID))); resumeCmd != "" {
+				if resumeCmd := strings.TrimSpace(adapter.ResumeHint(cleanInlineCode(command), cleanInlineCode(project), cleanInlineCode(meta.SessionID))); resumeCmd != "" {
 					section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\n" + resumeCmd + "\n```\n"
 				}
 			}
@@ -188,74 +180,13 @@ func formatContextWindowLine(meta workspace.Meta, lang string) string {
 	return strings.Join(parts, " · ")
 }
 
-func formatSubtasksSection(parentTaskDir, lang string) string {
-	refs, err := workspace.ReadSubtasks(parentTaskDir)
-	if err != nil || len(refs) == 0 {
-		return ""
-	}
-	tasksDir := filepath.Dir(parentTaskDir)
-	var links []string
-	var sumIn, sumCache, sumOut float64
-	hasUsage := false
-	for _, ref := range refs {
-		childDir := filepath.Join(tasksDir, ref.ID)
-		receiptPath := filepath.Join(childDir, "receipt.md")
-		status := "queued"
-		if raw, rerr := os.ReadFile(receiptPath); rerr == nil {
-			if st := workspace.Status(string(raw)); st != "" {
-				status = st
-			}
+func cleanInlineCode(v string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r == '`' {
+			return -1
 		}
-		meta, _ := workspace.ReadMeta(childDir)
-		if len(meta.Usage) > 0 {
-			var values map[string]json.RawMessage
-			if json.Unmarshal(meta.Usage, &values) == nil {
-				if v, ok := usageNumber(values, "input_tokens"); ok {
-					sumIn += v
-					hasUsage = true
-				}
-				if v, ok := usageNumber(values, "cache_read_tokens", "cached_input_tokens"); ok {
-					sumCache += v
-					hasUsage = true
-				}
-				if v, ok := usageNumber(values, "output_tokens"); ok {
-					sumOut += v
-					hasUsage = true
-				}
-			}
-		}
-		model := meta.ActiveModel
-		if model == "" {
-			model = meta.Model
-		}
-		effort := meta.ActiveEffort
-		if effort == "" {
-			effort = meta.Effort
-		}
-		detail := status
-		if model != "" && effort != "" {
-			detail += " · " + model + "/" + effort
-		} else if model != "" {
-			detail += " · " + model
-		}
-		link := workspace.ReceiptFileLink(receiptPath, parentTaskDir)
-		// Show the child task ID instead of generic "receipt.md" as link label.
-		if idx := strings.Index(link, "]("); idx > 0 {
-			link = "[" + ref.ID + link[idx:]
-		}
-		links = append(links, fmt.Sprintf("%s (`%s`)", link, detail))
-	}
-	var b strings.Builder
-	b.WriteString("- " + i18n.Tf(lang, "receipt.session.subtasks", len(refs), strings.Join(links, " · ")) + "\n")
-	if hasUsage {
-		parts := []string{"input " + formatTokenCount(sumIn)}
-		if sumCache > 0 {
-			parts = append(parts, "cache "+formatTokenCount(sumCache))
-		}
-		parts = append(parts, "output "+formatTokenCount(sumOut))
-		b.WriteString("- " + i18n.Tf(lang, "receipt.session.subtasks_usage", strings.Join(parts, " · ")) + "\n")
-	}
-	return b.String()
+		return r
+	}, v)
 }
 
 func formatQuotaText(engine string, raw json.RawMessage, model, lang string) string {

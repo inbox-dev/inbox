@@ -122,7 +122,7 @@
   "receipt.session.round": "第 %d 轮",
   "receipt.session.service": "服务 %s",
   "receipt.session.steps": "%d 步",
-  "receipt.session.subtasks": "子任务（%d）：%s",
+  "receipt.session.subtasks": "子任务（%d）：",
   "receipt.session.subtasks_usage": "子任务汇总：%s",
   "receipt.session.terminal_resume": "终端续聊：",
   "receipt.session.usage": "本轮消耗：%s",

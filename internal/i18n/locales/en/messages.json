@@ -122,7 +122,7 @@
   "receipt.session.round": "round %d",
   "receipt.session.service": "service %s",
   "receipt.session.steps": "%d steps",
-  "receipt.session.subtasks": "Subtasks (%d): %s",
+  "receipt.session.subtasks": "Subtasks (%d):",
   "receipt.session.subtasks_usage": "Subtasks total: %s",
   "receipt.session.terminal_resume": "Terminal resume:",
   "receipt.session.usage": "This round: %s",

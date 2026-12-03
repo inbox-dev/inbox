@@ -281,8 +281,9 @@ func TestSessionReceiptContextWindowAndSubtaskLinks(t *testing.T) {
 	if !strings.Contains(agyDoc, "- 上下文窗口：452K · 第 11 轮 · 271 步\n") {
 		t.Fatalf("missing dedicated context window metric line:\n%s", agyDoc)
 	}
-	if !strings.Contains(agyDoc, "[audit-batch-1](/.inbox/tasks/audit-batch-1/receipt.md)") || !strings.Contains(agyDoc, "子任务汇总") {
-		t.Fatalf("missing subtask links or rollup in receipt:\n%s", agyDoc)
+	wantZHSubtasks := "- 子任务（1）：\n  1. [audit-batch-1](/.inbox/tasks/audit-batch-1/receipt.md) (`closed` · `gemini-4-hydrogen/medium`)\n- 子任务汇总：input 120K · cache 2.5M · output 18K\n"
+	if !strings.Contains(agyDoc, wantZHSubtasks) {
+		t.Fatalf("unexpected zh subtask ordered list in receipt:\nwant substring:\n%s\ngot:\n%s", wantZHSubtasks, agyDoc)
 	}
 
 	// With known window capacity (e.g. codex): show used / window (pct%) cleanly in both zh and en.
@@ -303,6 +304,80 @@ func TestSessionReceiptContextWindowAndSubtaskLinks(t *testing.T) {
 	codexDocEN := sessionReceipt(workspace.Receipt("needs-you", "en", "Confirm."), parentDir, cfg, codexMeta)
 	if !strings.Contains(codexDocEN, "- Context window: 114K / 258K (44%) · round 3\n") {
 		t.Fatalf("unexpected codex en context window line:\n%s", codexDocEN)
+	}
+	wantENSubtasks := "- Subtasks (1):\n  1. [audit-batch-1](/.inbox/tasks/audit-batch-1/receipt.md) (`closed` · `gemini-4-hydrogen/medium`)\n- Subtasks total: input 120K · cache 2.5M · output 18K\n"
+	if !strings.Contains(codexDocEN, wantENSubtasks) {
+		t.Fatalf("unexpected en subtask ordered list in receipt:\nwant substring:\n%s\ngot:\n%s", wantENSubtasks, codexDocEN)
+	}
+}
+
+func TestFormatSubtasksSectionOrderedListMultipleItems(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	parentDir := p.Task("parent-multi")
+	if err := os.MkdirAll(filepath.Join(parentDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	child1 := p.Task("mr1-readonly-review")
+	child2 := p.Task("mr2-readonly-review")
+	for _, d := range []string{child1, child2} {
+		if err := os.MkdirAll(filepath.Join(d, ".run"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := workspace.WriteMeta(child1, workspace.Meta{
+		Parent:       "parent-multi",
+		ActiveModel:  "model-light",
+		ActiveEffort: "medium",
+		Usage:        json.RawMessage(`{"input_tokens":120000,"cache_read_tokens":1200000,"output_tokens":12000}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(child1, "receipt.md"), []byte(workspace.Receipt("closed", "zh", "ok")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.WriteMeta(child2, workspace.Meta{
+		Parent: "parent-multi",
+		Model:  "model-`alt`\n",
+		Usage:  json.RawMessage(`{"input_tokens":80000,"output_tokens":6000}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(child2, "receipt.md"), []byte(workspace.Receipt("running", "zh", "working")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	// Third subtask is still queued (no receipt.md or session.json yet).
+	for _, id := range []string{"mr1-readonly-review", "mr2-readonly-review", "mr3-readonly-review"} {
+		if err := workspace.RecordSubtask(parentDir, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	wantZH := strings.Join([]string{
+		"- 子任务（3）：",
+		"  1. [mr1-readonly-review](/.inbox/tasks/mr1-readonly-review/receipt.md) (`closed` · `model-light/medium`)",
+		"  2. [mr2-readonly-review](/.inbox/tasks/mr2-readonly-review/receipt.md) (`running` · `model-alt`)",
+		"  3. [mr3-readonly-review](/.inbox/tasks/mr3-readonly-review/receipt.md) (`queued`)",
+		"- 子任务汇总：input 200K · cache 1.2M · output 18K",
+		"",
+	}, "\n")
+	if got := formatSubtasksSection(parentDir, "zh"); got != wantZH {
+		t.Fatalf("formatSubtasksSection(zh) mismatch:\n--- want ---\n%s\n--- got ---\n%s", wantZH, got)
+	}
+
+	wantEN := strings.Join([]string{
+		"- Subtasks (3):",
+		"  1. [mr1-readonly-review](/.inbox/tasks/mr1-readonly-review/receipt.md) (`closed` · `model-light/medium`)",
+		"  2. [mr2-readonly-review](/.inbox/tasks/mr2-readonly-review/receipt.md) (`running` · `model-alt`)",
+		"  3. [mr3-readonly-review](/.inbox/tasks/mr3-readonly-review/receipt.md) (`queued`)",
+		"- Subtasks total: input 200K · cache 1.2M · output 18K",
+		"",
+	}, "\n")
+	if got := formatSubtasksSection(parentDir, "en"); got != wantEN {
+		t.Fatalf("formatSubtasksSection(en) mismatch:\n--- want ---\n%s\n--- got ---\n%s", wantEN, got)
 	}
 }
 

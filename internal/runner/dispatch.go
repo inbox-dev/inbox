@@ -290,8 +290,14 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		_ = stdinFile.Close()
 	}
 	quotaCtx, cancelQuota := context.WithCancel(context.Background())
+	started := time.Now().Format(time.RFC3339Nano)
+	state := &eventState{session: meta.SessionID, roundID: started, answer: answer, resume: resume}
+	if resume {
+		state.expectedSession = meta.SessionID
+	}
 	job := &process{
 		cmd:       cmd,
+		state:     state,
 		isSubtask: meta.IsSubtask(),
 		detachCh:  make(chan struct{}),
 		done:      make(chan struct{}),
@@ -320,9 +326,9 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	} else {
 		meta.AgyStartRetry = &workspace.AgyStartRetry{Attempt: retry.Attempt, Reason: retry.Reason, Answer: answer, Resume: resume}
 	}
-	meta.Started = time.Now().Format(time.RFC3339Nano)
-	meta.RoundID = meta.Started
-	meta.RoundStarted = meta.Started
+	meta.Started = started
+	meta.RoundID = started
+	meta.RoundStarted = started
 	meta.ExecutionSessionID = ""
 	meta.ExecutionStartedAt = ""
 	meta.ExecutionStartEvent = ""
@@ -384,12 +390,6 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	} else {
 		cancelQuota()
 	}
-	roundID := meta.RoundID
-	state := &eventState{session: meta.SessionID, roundID: roundID, answer: answer, resume: resume}
-	if resume {
-		state.expectedSession = meta.SessionID
-	}
-	job.state = state
 	drained := make(chan struct{})
 	go func() { defer close(drained); s.drain(task, selection, read, state, 0, cfg); _ = read.Close() }()
 	exited := make(chan struct{})

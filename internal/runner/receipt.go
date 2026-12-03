@@ -1,19 +1,16 @@
 package runner
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/inbox-dev/inbox/internal/i18n"
@@ -250,105 +247,82 @@ type quotaWindow struct {
 	Resets  int64    `json:"resets_at"`
 }
 
-type codexRoundMetrics struct {
-	Quota         json.RawMessage
-	QuotaAt       string
-	ContextTokens int64
-	ContextWindow int64
-}
-
-var codexRolloutPaths sync.Map // key: home + "\x00" + sessionID -> file path
-
-func readRoundCodexMetrics(home string, meta workspace.Meta) (codexRoundMetrics, error) {
-	start, err := time.Parse(time.RFC3339, meta.Started)
-	if err != nil || meta.SessionID == "" {
-		return codexRoundMetrics{}, nil
-	}
-	cacheKey := home + "\x00" + meta.SessionID
-	if cached, ok := codexRolloutPaths.Load(cacheKey); ok {
-		path := cached.(string)
-		if info, statErr := os.Lstat(path); statErr == nil && info.Mode().IsRegular() {
-			return scanCodexRolloutFile(path, start)
+// writeRunningReceiptConclusion updates a running task's receipt on explicit
+// user-queued replies or queued-round archival while preserving any concurrent
+// unconsumed user draft and never rewriting a receipt outside the running state.
+func (s *Service) writeRunningReceiptConclusion(task string, cfg settings.Config, meta workspace.Meta, conclusion string) error {
+	path := filepath.Join(task, "receipt.md")
+	for attempt := 0; attempt < 4; attempt++ {
+		current, err := os.ReadFile(path)
+		if err != nil {
+			return err
 		}
-		codexRolloutPaths.Delete(cacheKey)
-	}
-	var matched string
-	err = filepath.WalkDir(filepath.Join(home, "sessions"), func(path string, d fs.DirEntry, walkErr error) error {
-		if errors.Is(walkErr, os.ErrNotExist) {
+		if workspace.Status(string(current)) != "running" {
 			return nil
 		}
-		if walkErr != nil {
-			return walkErr
+		_, pending := workspace.SplitAnswer(string(current))
+		if cleanAnswer(pending) == meta.LastAnswer {
+			pending = ""
 		}
-		if d.IsDir() || d.Type()&os.ModeSymlink != 0 || !strings.HasSuffix(d.Name(), meta.SessionID+".jsonl") {
+		next := workspace.Receipt("running", cfg.Language, conclusion)
+		next = sessionReceipt(next, task, cfg, meta)
+		if strings.TrimSpace(pending) != "" {
+			next = strings.TrimRight(next, "\n") + "\n" + pending + "\n"
+		}
+		if next == string(current) {
 			return nil
 		}
-		matched = path
-		return fs.SkipAll
-	})
-	if err != nil || matched == "" {
-		return codexRoundMetrics{}, err
+		latest, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(current, latest) {
+			continue
+		}
+		return workspace.AtomicWrite(path, []byte(next), 0644)
 	}
-	codexRolloutPaths.Store(cacheKey, matched)
-	return scanCodexRolloutFile(matched, start)
+	return fmt.Errorf("receipt changed while updating running state; retry")
 }
 
-func scanCodexRolloutFile(path string, start time.Time) (codexRoundMetrics, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return codexRoundMetrics{}, err
+// archiveRoundReceiptForQueue preserves a completed round's receipt in rounds/,
+// prev-receipt.md, and chat.md while keeping the task in running state for queued replies.
+func (s *Service) archiveRoundReceiptForQueue(task string, cfg settings.Config, meta *workspace.Meta, draft string, next []byte, removeDraft bool) bool {
+	next = []byte(rewriteReceiptSelfLinks(string(next), task))
+	status := workspace.Status(string(next))
+	if !workspace.IsAcceptedReceiptStatus(status) {
+		_ = s.fail(task, cfg, "invalid receipt status")
+		return false
 	}
-	defer f.Close()
-	var out codexRoundMetrics
-	latestQuota := start.Add(-time.Nanosecond)
-	latestCtx := start.Add(-time.Nanosecond)
-	scan := bufio.NewScanner(f)
-	scan.Buffer(make([]byte, 4096), 8*1024*1024)
-	for scan.Scan() {
-		if !bytes.Contains(scan.Bytes(), []byte(`"token_count"`)) {
-			continue
-		}
-		var event struct {
-			Timestamp string `json:"timestamp"`
-			Payload   struct {
-				Type   string          `json:"type"`
-				Limits json.RawMessage `json:"rate_limits"`
-				Info   *struct {
-					ModelContextWindow int64 `json:"model_context_window"`
-					LastTokenUsage     *struct {
-						InputTokens       int64 `json:"input_tokens"`
-						CachedInputTokens int64 `json:"cached_input_tokens"`
-					} `json:"last_token_usage"`
-				} `json:"info"`
-			} `json:"payload"`
-		}
-		if json.Unmarshal(scan.Bytes(), &event) != nil || event.Payload.Type != "token_count" {
-			continue
-		}
-		t, err := time.Parse(time.RFC3339Nano, event.Timestamp)
-		if err != nil || t.Before(start) {
-			continue
-		}
-		if len(event.Payload.Limits) > 0 && string(event.Payload.Limits) != "null" && !t.Before(latestQuota) {
-			out.Quota = append(json.RawMessage(nil), event.Payload.Limits...)
-			out.QuotaAt = event.Timestamp
-			latestQuota = t
-		}
-		if event.Payload.Info != nil && !t.Before(latestCtx) {
-			if event.Payload.Info.ModelContextWindow > 0 {
-				out.ContextWindow = event.Payload.Info.ModelContextWindow
-			}
-			if u := event.Payload.Info.LastTokenUsage; u != nil {
-				ctxTokens := u.InputTokens
-				if u.CachedInputTokens > ctxTokens {
-					ctxTokens = u.CachedInputTokens
-				}
-				if ctxTokens > 0 {
-					out.ContextTokens = ctxTokens
-				}
-			}
-			latestCtx = t
-		}
+	head, agentAnswer := workspace.SplitAnswer(string(next))
+	fm, body := workspace.ReadDocument(head)
+	if fm == nil {
+		fm = map[string]string{}
 	}
-	return out, scan.Err()
+	if agentAnswer != "" {
+		evidence := filepath.Join(task, ".run", "agent-filled-reply.md")
+		if err := workspace.AtomicWrite(evidence, next, 0600); err != nil {
+			_ = s.fail(task, cfg, err.Error())
+			return false
+		}
+		fm["status"], status = "needs-you", "needs-you"
+		body += "\n" + i18n.Tf(cfg.Language, "runner.receipt.agent_reply_withheld", workspace.FileLink(evidence)) + "\n"
+	}
+	now := time.Now()
+	fm["updated"] = workspace.FormatTimestamp(now)
+	replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
+	archived := []byte(sessionReceipt(strings.TrimRight(workspace.Document(fm, body), "\n")+"\n\n"+replyHeading+"\n", task, cfg, *meta))
+	prev := filepath.Join(task, ".run", "rounds", strconv.Itoa(meta.Round)+"-receipt.md")
+	_ = os.MkdirAll(filepath.Dir(prev), 0755)
+	_ = workspace.AtomicWrite(prev, archived, 0600)
+	_ = workspace.AtomicWrite(filepath.Join(task, ".run", "prev-receipt.md"), archived, 0600)
+	_ = writeChatEntry(task, "agent", string(archived))
+	if removeDraft {
+		_ = os.Remove(draft)
+	}
+	meta.Updated, meta.HandedBack, meta.HandoffStatus, meta.AgyStartRetry = now.Format(time.RFC3339), true, status, nil
+	_ = workspace.WriteMeta(task, *meta)
+	conclusion := renderRunningConclusion(cfg.Language, i18n.T(cfg.Language, "runner.status.queued_continuing"), meta.RoundObjective, meta.QueuedReplies)
+	_ = s.writeRunningReceiptConclusion(task, cfg, *meta, conclusion)
+	slog.Info("round archived for queued continuation", "task", filepath.Base(task), "round", meta.Round, "queued_count", len(meta.QueuedReplies))
+	return true
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/inbox-dev/inbox/internal/capabilities"
 	"github.com/inbox-dev/inbox/internal/executor"
-	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 	"log/slog"
@@ -338,6 +337,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	meta.Quota, meta.QuotaAt = nil, ""
 	meta.Usage = nil
 	meta.Pending = ""
+	meta.RoundObjective = summarizeObjective(request, answer)
 	meta.Fault = ""
 	meta.HandedBack = false
 	meta.HandoffStatus = ""
@@ -355,14 +355,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		s.mu.Unlock()
 		return err
 	}
-	runningNotice := i18n.T(cfg.Language, "runner.status.running")
-	if retry != nil {
-		reason := retry.Reason
-		if reason == "" {
-			reason = "EOF"
-		}
-		runningNotice = i18n.Tf(cfg.Language, "runner.status.startup_retry", reason, retry.Attempt, len(agyStartRetryDelays))
-	}
+	runningNotice := buildInitialRunningConclusion(cfg.Language, meta.RoundObjective, meta.QueuedReplies, retry)
 	if err := s.setStatus(task, cfg, "running", runningNotice, true); err != nil {
 		job.cancel()
 		_ = read.Close()

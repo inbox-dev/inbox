@@ -73,7 +73,7 @@ func QuotaLeft(raw json.RawMessage, model string) map[string]int {
 	}
 	model = strings.ToLower(model)
 	wantThirdParty := strings.Contains(model, "claude") || strings.Contains(model, "sonnet") || strings.Contains(model, "opus") || strings.Contains(model, "gpt")
-	wantGemini := !wantThirdParty && strings.Contains(model, "gemini")
+	wantGemini := !wantThirdParty && (strings.Contains(model, "gemini") || strings.Contains(model, "orchestrator"))
 	if !wantThirdParty && !wantGemini {
 		return nil
 	}
@@ -154,7 +154,7 @@ func FormatQuota(raw json.RawMessage, model, lang string) string {
 			continue
 		}
 		part := i18n.Tf(lang, "quota.remaining", label, fmt.Sprintf("%d%%", percent))
-		if at, err := time.Parse(time.RFC3339, reset[label]); err == nil {
+		if at, err := time.Parse(time.RFC3339, reset[label]); err == nil && at.Unix() > 0 {
 			at = at.Local()
 			format := "01-02 15:04"
 			if at.Format("2006-01-02") == time.Now().Format("2006-01-02") {

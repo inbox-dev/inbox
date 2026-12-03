@@ -215,7 +215,7 @@ var transient = regexp.MustCompile(`(?i)\bEOF\b|TLS|\b429\b|\b503\b|timeout|time
 func (Executor) IsTransient(err error) bool { return err != nil && transient.MatchString(err.Error()) }
 
 // UsageCommand identifies the local CLI probe that returns quota data.
-func UsageCommand() []string { return []string{"-p", "/usage", "--output-format", "json"} }
+func UsageCommand() []string { return []string{"usage", "--json"} }
 
 func ParseQuota(raw []byte) (json.RawMessage, error) {
 	var envelope struct {

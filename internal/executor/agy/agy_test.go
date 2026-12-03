@@ -136,7 +136,7 @@ func TestParseStreamLineQuotaTransientAndResumeHint(t *testing.T) {
 		t.Fatal("IsTransient classification wrong")
 	}
 
-	if !slices.Equal(UsageCommand(), []string{"-p", "/usage", "--output-format", "json"}) {
+	if !slices.Equal(UsageCommand(), []string{"usage", "--json"}) {
 		t.Fatalf("unexpected UsageCommand: %v", UsageCommand())
 	}
 	quota, err := ParseQuota([]byte(`{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[]}}}`))
@@ -145,6 +145,14 @@ func TestParseStreamLineQuotaTransientAndResumeHint(t *testing.T) {
 	}
 	if _, err := ParseQuota([]byte(`{"status":"ERROR"}`)); err == nil {
 		t.Fatal("invalid quota accepted")
+	}
+
+	orchestratorQuota := []byte(`{"groups":[{"name":"Gemini Models","buckets":[{"window":"5h","remaining_fraction":0.54,"reset_time":"2026-12-03T05:39:36Z"}]},{"name":"Claude and GPT models","buckets":[{"window":"weekly","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]}]}`)
+	if left := QuotaLeft(orchestratorQuota, "orchestrator-neon"); left["5h"] != 54 {
+		t.Fatalf("expected orchestrator model to match Gemini group, got %+v", left)
+	}
+	if got := FormatQuota(orchestratorQuota, "claude-sonnet-5-5", "zh"); got != "7d 剩 100%" {
+		t.Fatalf("expected epoch zero reset_time to be omitted, got %q", got)
 	}
 
 	if hint := e.ResumeHint("", "/work/dir", "conv-1"); hint != "cd '/work/dir' && 'agy' --conversation 'conv-1'" {

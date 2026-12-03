@@ -138,7 +138,7 @@ type agyQuotaResult struct {
 	Err   error
 }
 
-// startAgyQuotaProbe never waits for /usage on the receipt handoff path. The
+// startAgyQuotaProbe never waits for agy usage on the receipt handoff path. The
 // caller owns the returned channel and ties parent to the current round.
 func startAgyQuotaProbe(parent context.Context, cfg settings.Config, model string) <-chan agyQuotaResult {
 	result := make(chan agyQuotaResult, 1)

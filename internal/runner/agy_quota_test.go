@@ -17,7 +17,7 @@ import (
 func TestAgyQuotaProbeUsesConfiguredCommandWithoutAPIKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fake-agy")
 	script := `#!/bin/sh
-if [ "$1" != "-p" ] || [ "$2" != "/usage" ] || [ "$3" != "--output-format" ] || [ "$4" != "json" ]; then exit 3; fi
+if [ "$1" != "usage" ] || [ "$2" != "--json" ]; then exit 3; fi
 if [ -n "$GOOGLE_API_KEY" ] || [ -n "$GEMINI_API_KEY" ]; then exit 4; fi
 sleep 0.2
 printf '%s' '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini","buckets":[{"window":"5h","remaining_fraction":0.48}]},{"name":"Claude third party","buckets":[{"window":"weekly","remaining_fraction":0.29}]}]}}}'

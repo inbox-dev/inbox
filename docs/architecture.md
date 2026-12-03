@@ -11,19 +11,26 @@ cmd/inbox/                  Single-binary Go CLI entrypoint, split by subcommand
   cmd_config.go             Config get/set/show/check/edit
   cmd_doctor.go             Environment & workspace health checks
   cmd_task.go               submit / reply / close / show / list / projects / archive / search
+  cmd_subtask.go            Explicit subtask orchestration (spawn / wait / list)
   cmd_plugin.go             Plugin lifecycle, actions, and deterministic tool dispatch
   api.go                    Offline `inbox api` Client Interface v1 subcommands
 internal/
-  workspace/                Portable on-disk Markdown format, frontmatter, reply queue, search, views
+  arch_test.go              AST architecture & ratchet guardrails (zero external deps)
+  workspace/                Portable on-disk Markdown format, frontmatter, status model, reply queue, subtasks index, search, views
   runner/                   Focused orchestration modules:
     daemon.go               Watcher main loop, single-instance lock, hot reload, graceful drain
     intake.go               new.md / .inbox/queue/ intake, compose template sync, task creation
-    lifecycle.go            Per-task state machine, reply queue consumption, status transitions
+    lifecycle.go            Per-task state machine, reply command parser, subtask cascading stop/close
     model_sync.go           Runtime engine/model/effort reconciliation
     dispatch.go             Harness spawning & session lifecycle
     prompt.go               Task prompt assembly & contract injection
-    stream.go               JSONL stream draining & secret redaction
-    handoff.go              Atomic .run/next-receipt.md acceptance & publication
+    harness_protocol.go     Static AGENTS.md sync and SessionStart / Stop / PreToolUse hooks
+    stream.go, stream_tail.go JSONL stream draining, tail offset persistence, secret redaction
+    process_recovery.go     Hot-reload live executor adoption
+    handoff.go              Atomic .run/next-receipt.md acceptance & single-write publication
+    receipt.go              Plain-text session block rendering & Codex rollout metrics reader
+    chat_log.go             Newest-first conversation log formatting
+    stale_views.go          Orphaned view-file reply recovery
     progress_format.go      Structured progress formatting helpers
     progress_log.go         Engine stream-to-progress event extraction
     attachments.go          Safe relative attachment copying & cleanup

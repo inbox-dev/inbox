@@ -3,6 +3,7 @@ package phone
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"time"
@@ -66,8 +67,9 @@ func (c appleClient) call(ctx context.Context, request map[string]any, target an
 	cmd := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", notesJS, string(data))
 	out, err := cmd.Output()
 	if err != nil {
-		if e, ok := err.(*exec.ExitError); ok {
-			return fmt.Errorf("apple notes %v failed: %s", request["op"], string(e.Stderr))
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return fmt.Errorf("apple notes %v failed: %s", request["op"], string(exitErr.Stderr))
 		}
 		return fmt.Errorf("apple notes %v: %w", request["op"], err)
 	}

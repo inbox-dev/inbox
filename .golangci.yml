@@ -6,11 +6,16 @@ run:
 linters:
   default: none
   enable:
+    - bodyclose
+    - copyloopvar
+    - durationcheck
     - errcheck
+    - errorlint
     - govet
     - ineffassign
     - misspell
     - staticcheck
+    - unparam
     - unused
   settings:
     errcheck:
@@ -27,6 +32,8 @@ linters:
       - path: _test\.go
         linters:
           - errcheck
+          - unparam
+          - errorlint
 
 formatters:
   enable:

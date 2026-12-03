@@ -85,7 +85,7 @@ draft text that should not stay in agent entry
 	if idxEnAgent < 0 || idxAssistant < 0 || idxZhAgent < 0 || idxUser < 0 {
 		t.Fatalf("missing expected headers in chat.md:\n%s", text)
 	}
-	if !(idxEnAgent < idxAssistant && idxAssistant < idxZhAgent && idxZhAgent < idxUser) {
+	if idxEnAgent >= idxAssistant || idxAssistant >= idxZhAgent || idxZhAgent >= idxUser {
 		t.Fatalf("expected newest-first order (enAgent < assistant < zhAgent < user):\n%s", text)
 	}
 
@@ -284,7 +284,7 @@ func TestWriteChatEntryLegacyEdgeCases(t *testing.T) {
 		idxNewest := strings.Index(text, "newest")
 		idxNewer := strings.Index(text, "newer")
 		idxOlder := strings.Index(text, "older")
-		if !(idxNewest < idxNewer && idxNewer < idxOlder) {
+		if idxNewest >= idxNewer || idxNewer >= idxOlder {
 			t.Fatalf("already-descending legacy file was unexpectedly reversed:\n%s", text)
 		}
 	})
@@ -307,7 +307,7 @@ func TestWriteChatEntryLegacyEdgeCases(t *testing.T) {
 		idxThird := strings.Index(text, "third")
 		idxSecond := strings.Index(text, "second")
 		idxFirst := strings.Index(text, "first")
-		if !(idxThird < idxSecond && idxSecond < idxFirst) {
+		if idxThird >= idxSecond || idxSecond >= idxFirst {
 			t.Fatalf("unclosed tilde line trapped legacy split:\n%s", text)
 		}
 	})

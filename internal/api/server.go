@@ -364,7 +364,7 @@ func decodeJSON(r *http.Request, dst any, maxBytes int64) error {
 	defer r.Body.Close()
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBytes))
 	if err := dec.Decode(dst); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidInput, err)
+		return fmt.Errorf("%w: %w", ErrInvalidInput, err)
 	}
 	return nil
 }

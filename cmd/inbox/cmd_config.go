@@ -190,7 +190,7 @@ func setConfig(p workspace.Paths, old settings.Config, values map[string]any, ke
 	if old.Language != cfg.Language {
 		if err = templates.Language(p, cfg.Language); err != nil {
 			if restoreErr := settings.Save(p, old); restoreErr != nil {
-				return fmt.Errorf("language template: %v; restore settings: %w", err, restoreErr)
+				return fmt.Errorf("language template: %w; restore settings: %w", err, restoreErr)
 			}
 			return err
 		}

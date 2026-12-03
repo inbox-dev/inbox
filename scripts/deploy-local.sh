@@ -17,6 +17,8 @@ Options:
   --no-sign               Skip macOS codesigning
   --no-restart            Do not restart the local.inbox LaunchAgent after replacing the binary
   --reload-plist          Update LaunchAgent plist (AbandonProcessGroup + ExitTimeOut) and reload via bootout + bootstrap
+  --allow-dirty           Allow deploying from a non-main branch or dirty working tree (debugging only)
+  --skip-checks           Skip pre-deploy go vet and internal architecture tests (debugging only)
   --help, -h              Show this help
 HELP
 }
@@ -54,6 +56,8 @@ sign_identifier=${INBOX_CODESIGN_IDENTIFIER:-}
 do_sign=true
 do_restart=true
 do_reload_plist=false
+allow_dirty=false
+skip_checks=false
 
 while [ "$#" -gt 0 ]; do
   case $1 in
@@ -70,6 +74,8 @@ while [ "$#" -gt 0 ]; do
     --no-sign) do_sign=false; shift ;;
     --no-restart) do_restart=false; shift ;;
     --reload-plist) do_reload_plist=true; shift ;;
+    --allow-dirty) allow_dirty=true; shift ;;
+    --skip-checks) skip_checks=true; shift ;;
     --help|-h) usage; exit 0 ;;
     *) fail "unknown option '$1' (see --help)" ;;
   esac
@@ -78,6 +84,21 @@ done
 command -v go >/dev/null 2>&1 || fail 'Go is required.'
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 [ -f "$repo/go.mod" ] && [ -d "$repo/cmd/inbox" ] || fail 'must be run from an Inbox source checkout.'
+
+if ! "$allow_dirty" && command -v git >/dev/null 2>&1 && git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  branch=$(git -C "$repo" symbolic-ref --short HEAD 2>/dev/null || printf '%s' 'DETACHED')
+  if [ "$branch" != "main" ]; then
+    fail "refusing to deploy from branch '$branch' (merge to main first, or pass --allow-dirty for local debugging)"
+  fi
+  if [ -n "$(git -C "$repo" status --porcelain)" ]; then
+    fail 'refusing to deploy from a dirty working tree (commit cleanly first, or pass --allow-dirty for local debugging)'
+  fi
+fi
+
+if ! "$skip_checks"; then
+  echo "Running pre-deploy checks (go vet + architecture tests)..."
+  (cd "$repo" && go vet ./... && go test -count=1 ./internal)
+fi
 
 state_dir="$workspace/.inbox/state"
 bin_dir="$state_dir/bin"
@@ -182,5 +203,18 @@ if [ "$(uname -s)" = Darwin ] && { "$do_restart" || "$do_reload_plist"; }; then
     fi
   else
     echo "LaunchAgent gui/$uid/local.inbox is not loaded; skipping restart."
+  fi
+fi
+
+if command -v git >/dev/null 2>&1 && git -C "$repo" rev-parse --verify origin/main >/dev/null 2>&1; then
+  counts=$(git -C "$repo" rev-list --left-right --count origin/main...HEAD 2>/dev/null || true)
+  if [ -n "$counts" ]; then
+    behind=$(printf '%s\n' "$counts" | awk '{print $1}')
+    ahead=$(printf '%s\n' "$counts" | awk '{print $2}')
+    if [ "${ahead:-0}" -gt 0 ] || [ "${behind:-0}" -gt 0 ]; then
+      echo "Note: deployed HEAD vs origin/main: ahead=${ahead:-0}, behind=${behind:-0} (remember to sync origin/main when ready)."
+    else
+      echo "Git sync: deployed HEAD matches origin/main."
+    fi
   fi
 fi

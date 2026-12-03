@@ -56,7 +56,7 @@ func rewriteReceiptSelfLinks(markdown, task string) string {
 	})
 }
 
-func isCleanupEligibleAttachment(root, source, original string) bool {
+func isCleanupEligibleAttachment(root, original string) bool {
 	if root == "" {
 		return false
 	}
@@ -191,7 +191,7 @@ func copyAttachmentsWithCleanup(root, source, task, text string) (string, []stri
 			srcHash, _ := fileHash(original)
 			dstHash, _ := fileHash(dest)
 			if srcHash == dstHash {
-				if isCleanupEligibleAttachment(root, source, original) {
+				if isCleanupEligibleAttachment(root, original) {
 					cleanup = append(cleanup, original)
 				}
 				return parts[1] + filepath.ToSlash(filepath.Join("attachments", baseName)) + parts[3]
@@ -226,7 +226,7 @@ func copyAttachmentsWithCleanup(root, source, task, text string) (string, []stri
 			_ = os.Remove(dest)
 			return mark
 		}
-		if isCleanupEligibleAttachment(root, source, original) {
+		if isCleanupEligibleAttachment(root, original) {
 			cleanup = append(cleanup, original)
 		}
 		return parts[1] + filepath.ToSlash(filepath.Join("attachments", baseName)) + parts[3]

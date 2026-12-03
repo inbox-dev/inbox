@@ -57,13 +57,13 @@ func TestQuotaOnlyCurrentSessionAndRound(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(dir, "rollout-current.jsonl"), []byte(makeEvent(start.Add(-time.Hour), 8)+makeEvent(start.Add(time.Second), 2)), 0600)
 	os.WriteFile(filepath.Join(dir, "rollout-other.jsonl"), []byte(makeEvent(start.Add(time.Second), 9)), 0600)
-	raw, _, err := readRoundQuota(home, workspace.Meta{SessionID: "current", Started: start.Format(time.RFC3339)})
-	if err != nil || !strings.Contains(string(raw), `"used_percent":2`) {
-		t.Fatalf("%s %v", raw, err)
+	metrics, err := readRoundCodexMetrics(home, workspace.Meta{SessionID: "current", Started: start.Format(time.RFC3339)})
+	if err != nil || !strings.Contains(string(metrics.Quota), `"used_percent":2`) {
+		t.Fatalf("%s %v", metrics.Quota, err)
 	}
-	raw, _, err = readRoundQuota(home, workspace.Meta{SessionID: "missing", Started: start.Format(time.RFC3339)})
-	if err != nil || len(raw) > 0 {
-		t.Fatalf("%s %v", raw, err)
+	metrics, err = readRoundCodexMetrics(home, workspace.Meta{SessionID: "missing", Started: start.Format(time.RFC3339)})
+	if err != nil || len(metrics.Quota) > 0 {
+		t.Fatalf("%s %v", metrics.Quota, err)
 	}
 }
 

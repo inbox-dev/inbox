@@ -20,6 +20,7 @@ import (
 const hotReloadFakeSource = `package main
 import("fmt";"io";"os";"path/filepath";"time")
 func main(){
+	time.AfterFunc(30*time.Second, func() { os.Exit(2) })
 	_, _ = io.ReadAll(os.Stdin)
 	task := os.Getenv("INBOX_TASK_DIR")
 	gate := filepath.Join(task, ".run", "release-gate")
@@ -258,25 +259,4 @@ func TestAcquireWatcherLockRetriesUntilReleased(t *testing.T) {
 		t.Fatalf("acquireWatcherLock did not recover after release: %v", err)
 	}
 	_ = second.Close()
-}
-
-func TestPersistedEventStateRecoversAgyTurnFields(t *testing.T) {
-	task := t.TempDir()
-	runDir := filepath.Join(task, ".run")
-	if err := os.MkdirAll(runDir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	stream := strings.Join([]string{
-		`{"event":"init","conversation_id":"agy-conv-99"}`,
-		`{"event":"step_update","step_update":{"step_index":1,"step_type":"agent_response","state":"DONE","text_delta":"done"}}`,
-		`{"event":"result","conversation_id":"agy-conv-99","result":{"status":"ERROR","response":"final answer","usage":{"total_tokens":42}}}`,
-		"",
-	}, "\n")
-	if err := os.WriteFile(filepath.Join(runDir, "stream.jsonl"), []byte(stream), 0600); err != nil {
-		t.Fatal(err)
-	}
-	state := persistedEventState(task, workspace.Meta{Engine: "agy", RoundID: "r1"})
-	if state.session != "agy-conv-99" || state.agyRawStatus != "ERROR" || !state.agyTurnComplete || state.final != "final answer" {
-		t.Fatalf("unexpected persisted agy state: %+v", state)
-	}
 }

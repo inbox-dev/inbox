@@ -157,6 +157,9 @@ func subtaskSpawnCommand(p workspace.Paths, args []string, in io.Reader, out io.
 	if err != nil {
 		return err
 	}
+	if id == parent {
+		return fmt.Errorf("subtask id %q cannot match parent task id", id)
+	}
 	target := filepath.Join(p.Queue(), id+".md")
 	f, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -189,17 +192,11 @@ func subtaskSpawnCommand(p workspace.Paths, args []string, in io.Reader, out io.
 	// Record early on parent so `subtask list/wait --parent` can track it even before intake ticks.
 	_ = workspace.RecordSubtask(p.Task(parent), id)
 
-	cfg, _ := settings.Load(p)
-	effEngine, effModel, effEffort := cfg.ResolveSubtaskDefaults()
-	if v := strings.TrimSpace(*engineFlag); v != "" {
-		effEngine = v
+	cfg, err := settings.Load(p)
+	if err != nil {
+		cfg = settings.Defaults()
 	}
-	if v := strings.TrimSpace(*modelFlag); v != "" {
-		effModel = v
-	}
-	if v := strings.TrimSpace(*effortFlag); v != "" {
-		effEffort = v
-	}
+	effEngine, effModel, effEffort := cfg.ResolveTaskModel(*engineFlag, *modelFlag, *effortFlag, true)
 	if *jsonOut {
 		return printJSON(out, subtaskSpawnResult{
 			ID:          id,
@@ -294,9 +291,9 @@ func subtaskWaitCommand(p workspace.Paths, args []string, out io.Writer) error {
 			if meta.PID != 0 && !meta.HandedBack {
 				continue
 			}
-			res := buildSubtaskResult(id, taskDir, receiptPath, status, string(raw), meta)
+			res := buildSubtaskResult(id, receiptPath, status, string(raw), meta)
 			if *archive && status == "review" && meta.Fault == "" {
-				if queueSubtaskClose(taskDir) == nil {
+				if queued, qerr := queueSubtaskClose(taskDir); qerr == nil && queued {
 					res.Archived = true
 				}
 			} else if status == "closed" {
@@ -347,18 +344,21 @@ func subtaskWaitCommand(p workspace.Paths, args []string, out io.Writer) error {
 	return nil
 }
 
-func queueSubtaskClose(taskDir string) error {
+func queueSubtaskClose(taskDir string) (bool, error) {
 	entries, err := os.ReadDir(filepath.Join(taskDir, ".run", "reply-inbox"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
 	if len(entries) > 0 {
-		return nil
+		return false, nil
 	}
-	return workspace.QueueReply(taskDir, "close")
+	if err := workspace.QueueReply(taskDir, "close"); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
-func buildSubtaskResult(id, taskDir, receiptPath, status, raw string, meta workspace.Meta) subtaskWaitResult {
+func buildSubtaskResult(id, receiptPath, status, raw string, meta workspace.Meta) subtaskWaitResult {
 	_, body := workspace.ReadDocument(raw)
 	head, _ := workspace.SplitAnswer(body)
 	head = subtaskSessionBlockRE.ReplaceAllString(head, "")

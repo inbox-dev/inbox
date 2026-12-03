@@ -28,7 +28,9 @@ func TestSubtaskCLISpawnWaitAndList(t *testing.T) {
 	cfg.DefaultExecutor = "agy"
 	cfg.DefaultProject = "demo"
 	cfg.Projects = map[string]string{"demo": projDir}
-	cfg.Engines["agy"] = settings.Engine{Command: "agy", Model: "gemini-4-neon", ReasoningEffort: "xhigh"}
+	cfg.Engines["agy"] = settings.Engine{Command: "agy", Model: "model-pro", ReasoningEffort: "xhigh"}
+	cfg.Engines["codex"] = settings.Engine{Command: "codex", Model: "codex-default", ReasoningEffort: "high"}
+	cfg.Subtask = settings.SubtaskConfig{Model: "model-light", Effort: "medium"}
 	if err := settings.Save(p, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -57,8 +59,20 @@ func TestSubtaskCLISpawnWaitAndList(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &spawned); err != nil {
 		t.Fatalf("unmarshal spawn result: %v (%s)", err, out.String())
 	}
-	if spawned.ID != "shard-a" || spawned.Parent != "parent-cli" || spawned.Project != "demo" || spawned.Model != "gemini-4-hydrogen" || spawned.Effort != "medium" {
+	if spawned.ID != "shard-a" || spawned.Parent != "parent-cli" || spawned.Project != "demo" || spawned.Model != "model-light" || spawned.Effort != "medium" {
 		t.Fatalf("unexpected spawn result: %+v", spawned)
+	}
+	// Overriding only --engine must report the overridden engine's own model and effort.
+	out.Reset()
+	if err := run([]string{"--workspace", root, "subtask", "spawn", "--id", "shard-codex", "--engine", "codex", "--json", "Audit with codex"}, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("cross-engine subtask spawn failed: %v %s", err, errOut.String())
+	}
+	var spawnedCodex subtaskSpawnResult
+	if err := json.Unmarshal(out.Bytes(), &spawnedCodex); err != nil {
+		t.Fatalf("unmarshal cross-engine spawn result: %v (%s)", err, out.String())
+	}
+	if spawnedCodex.Engine != "codex" || spawnedCodex.Model != "codex-default" || spawnedCodex.Effort != "high" {
+		t.Fatalf("unexpected cross-engine spawn result: %+v", spawnedCodex)
 	}
 	qRaw, err := os.ReadFile(spawned.QueuePath)
 	if err != nil {
@@ -74,7 +88,7 @@ func TestSubtaskCLISpawnWaitAndList(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(childDir, ".run"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := workspace.WriteMeta(childDir, workspace.Meta{Parent: "parent-cli", Project: "demo", Engine: "agy", Model: "gemini-4-hydrogen", Effort: "medium", PID: 1234}); err != nil {
+	if err := workspace.WriteMeta(childDir, workspace.Meta{Parent: "parent-cli", Project: "demo", Engine: "agy", Model: "model-light", Effort: "medium", PID: 1234}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(childDir, "receipt.md"), []byte(workspace.Receipt("running", "zh", "运行中。")), 0644); err != nil {
@@ -82,7 +96,7 @@ func TestSubtaskCLISpawnWaitAndList(t *testing.T) {
 	}
 	go func() {
 		time.Sleep(120 * time.Millisecond)
-		_ = workspace.WriteMeta(childDir, workspace.Meta{Parent: "parent-cli", Project: "demo", Engine: "agy", Model: "gemini-4-hydrogen", Effort: "medium", PID: 0, HandedBack: true})
+		_ = workspace.WriteMeta(childDir, workspace.Meta{Parent: "parent-cli", Project: "demo", Engine: "agy", Model: "model-light", Effort: "medium", PID: 0, HandedBack: true})
 		_ = workspace.AtomicWrite(filepath.Join(childDir, "receipt.md"), []byte(workspace.Receipt("review", "zh", "批次 A 无异常。")), 0644)
 	}()
 

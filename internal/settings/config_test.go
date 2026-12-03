@@ -123,11 +123,22 @@ func TestValidateAllowsSubsetOfEngines(t *testing.T) {
 func TestValidateSubtaskConfig(t *testing.T) {
 	c := Defaults()
 	c.DefaultExecutor = "agy"
-	c.Engines["agy"] = Engine{Command: "agy", Model: "gemini-4-neon", ReasoningEffort: "xhigh"}
+	c.Engines["agy"] = Engine{Command: "agy", Model: "model-pro", ReasoningEffort: "xhigh"}
+	c.Engines["codex"] = Engine{Command: "codex", Model: "codex-default", ReasoningEffort: "high"}
 
 	eng, model, effort := c.ResolveSubtaskDefaults()
-	if eng != "agy" || model != DefaultSubtaskAgyModel || effort != DefaultSubtaskEffort {
+	if eng != "agy" || model != "model-pro" || effort != DefaultSubtaskEffort {
 		t.Fatalf("unexpected subtask defaults: %s/%s/%s", eng, model, effort)
+	}
+	c.Subtask.Model = "model-light"
+	eng, model, effort = c.ResolveSubtaskDefaults()
+	if eng != "agy" || model != "model-light" || effort != DefaultSubtaskEffort {
+		t.Fatalf("unexpected explicit subtask model default: %s/%s/%s", eng, model, effort)
+	}
+	// Overriding only engine must switch to that engine's own model and effort.
+	eng, model, effort = c.ResolveTaskModel("codex", "", "", true)
+	if eng != "codex" || model != "codex-default" || effort != "high" {
+		t.Fatalf("unexpected cross-engine subtask resolution: %s/%s/%s", eng, model, effort)
 	}
 	if c.EffectiveSubtaskMaxConcurrent() != DefaultSubtaskMaxConcurrent || !c.EffectiveSubtaskBlockNative() {
 		t.Fatalf("unexpected effective subtask flags")

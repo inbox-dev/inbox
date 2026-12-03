@@ -161,10 +161,13 @@ export interface ApiTaskSummary {
   status: TaskStatus;
   project?: string;
   goal?: string;
+  parent?: string;
   engine?: string;
   model?: string;
   effort?: string;
   round?: number;
+  context_tokens?: number;
+  context_window?: number;
   fault?: string;
   updated?: string;
   mtime_ms?: number;
@@ -176,7 +179,7 @@ export interface ApiTaskSummary {
 export interface ApiTaskDetail extends ApiTaskSummary {
   session_id?: string;
   queued?: boolean;
-  pending?: boolean;
+  pending?: string;
 }
 
 export interface ApiReceiptView {
@@ -202,8 +205,10 @@ export interface ApiSubmitTaskPayload {
   text: string;
   project?: string;
   goal?: string;
+  parent?: string;
   engine?: string;
   model?: string;
+  effort?: string;
   plugin?: string;
   attachments?: Array<{
     name?: string;

@@ -62,7 +62,7 @@ func (Executor) BuildCommand(ctx context.Context, c executor.Config, s executor.
 		args = append(args, "--always-approve", "--sandbox", profile)
 	}
 	args = append(args, s.ExtraOptions...)
-	return executor.Command{Args: args, SessionID: id}, nil
+	return executor.Command{Args: args, SessionID: id, Env: s.Env}, nil
 }
 func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 	var event map[string]json.RawMessage

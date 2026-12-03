@@ -2,7 +2,6 @@ package runner
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,44 +64,26 @@ func TestClassificationEmptyProjectUsesDefault(t *testing.T) {
 		t.Fatal("unknown project accepted")
 	}
 }
-func TestProgressSummaryShowsUpdatesWithoutCommandArguments(t *testing.T) {
-	var event map[string]json.RawMessage
-	_ = json.Unmarshal([]byte(`{"item":{"type":"agent_message","text":"正在核验模板恢复"}}`), &event)
-	if got := progressSummary("item.completed", event); got != "" {
-		t.Fatalf("ordinary answer copied into progress: %s", got)
+func TestRedactSecretsMasksCredentialsWhileKeepingIdentifiers(t *testing.T) {
+	cases := []struct {
+		input string
+		hide  string
+	}{
+		{"AWS_ACCESS_KEY_ID=AKIA1234567890123456", "AKIA1234567890123456"},
+		{"token glpat-exampletoken123456", "glpat-exampletoken123456"},
+		{"jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl", "eyJhbGciOiJIUzI1NiJ9"},
+		{"api_key=supersecretvalue", "supersecretvalue"},
+		{"Authorization: Bearer bearer_secret_token_99", "bearer_secret_token_99"},
 	}
-	_ = json.Unmarshal([]byte(`{"item":{"type":"agent_message","text":"[progress] 正在核验模板恢复"}}`), &event)
-	if got := progressSummary("item.completed", event); !strings.Contains(got, "正在核验模板恢复") || strings.Contains(got, "[progress]") {
-		t.Fatalf("stage update absent or still tagged: %s", got)
+	for _, tc := range cases {
+		got := redactSecrets(tc.input)
+		if strings.Contains(got, tc.hide) {
+			t.Fatalf("credential leaked from redactSecrets(%q): %q", tc.input, got)
+		}
 	}
-	_ = json.Unmarshal([]byte(`{"item":{"type":"agent_message","text":"[progress] AWS_ACCESS_KEY_ID=AKIA1234567890123456"}}`), &event)
-	if got := progressSummary("item.completed", event); strings.Contains(got, "AKIA") {
-		t.Fatalf("AWS credential included in progress: %s", got)
-	}
-	_ = json.Unmarshal([]byte(`{"item":{"type":"agent_message","text":"[progress] glpat-exampletoken123456"}}`), &event)
-	if got := progressSummary("item.completed", event); strings.Contains(got, "glpat-") {
-		t.Fatalf("GitLab token included in progress: %s", got)
-	}
-	_ = json.Unmarshal([]byte(`{"item":{"type":"agent_message","text":"[progress] eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl"}}`), &event)
-	if got := progressSummary("item.completed", event); strings.Contains(got, "eyJ") {
-		t.Fatalf("JWT included in progress: %s", got)
-	}
-	_ = json.Unmarshal([]byte(`{"item":{"type":"agent_message","text":"[progress] 12345678901234567890123456789012"}}`), &event)
-	if got := progressSummary("item.completed", event); strings.Contains(got, "12345678901234567890123456789012") {
-		t.Fatalf("long token included in progress: %s", got)
-	}
-	_ = json.Unmarshal([]byte(`{"item":{"type":"agent_message","text":"[progress] api_key=hidden"}}`), &event)
-	if got := progressSummary("item.completed", event); strings.Contains(got, "hidden") {
-		t.Fatalf("sensitive update included in progress: %s", got)
-	}
-	_ = json.Unmarshal([]byte(`{"item":{"type":"command_execution","command":"secret-token-should-not-appear","status":"completed"}}`), &event)
-	got := progressSummary("item.completed", event)
-	if !strings.Contains(got, "Check · 完成 / completed") || strings.Contains(got, "secret-token") {
-		t.Fatalf("unsafe or absent tool state: %s", got)
-	}
-	_ = json.Unmarshal([]byte(`{"item":{"type":"reasoning","text":"private reasoning"}}`), &event)
-	if got := progressSummary("item.completed", event); got != "" {
-		t.Fatalf("reasoning exposed: %s", got)
+	plain := "commit 1234567890abcdef1234567890abcdef12345678 uuid 550e8400-e29b-41d4-a716-446655440000"
+	if got := redactSecrets(plain); got != plain {
+		t.Fatalf("non-secret identifiers altered: %q", got)
 	}
 }
 

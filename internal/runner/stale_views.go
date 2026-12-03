@@ -120,7 +120,7 @@ func (s *Service) recoverStaleViewReply(path, text string, task workspace.Task) 
 
 func looksLikeReceiptDocument(text string) bool {
 	fields, _ := workspace.ReadDocument(text)
-	if !isOne(fields["status"], "running", "needs-you", "your-todo", "review", "later", "closed") {
+	if !workspace.IsValidStatus(fields["status"]) {
 		return false
 	}
 	head, _ := workspace.SplitAnswer(text)

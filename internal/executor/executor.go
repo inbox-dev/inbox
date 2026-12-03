@@ -91,12 +91,6 @@ type Executor interface {
 	ResumeHint(command, projectDir, sessionID string) string
 }
 
-type QuotaReader interface {
-	ReadQuota(context.Context, string, string) (json.RawMessage, error)
-}
-type CapabilityPublisher interface {
-	PublishCapabilities(context.Context, string) error
-}
 type RetryClassifier interface{ IsTransient(error) bool }
 
 type Registry struct{ executors map[string]Executor }

@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/inbox-dev/inbox/internal/i18n"
@@ -79,10 +80,12 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		if command == "" {
 			command = meta.Engine
 		}
-		flag := map[string]string{"codex": "resume", "agy": "--conversation", "grok": "--session-id", "pi": "--session-id"}[meta.Engine]
-		if project := cfg.Projects[meta.Project]; flag != "" && project != "" {
-			quote := func(value string) string { return "'" + strings.ReplaceAll(clean(value), "'", "'\"'\"'") + "'" }
-			section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\ncd " + quote(project) + " && " + quote(command) + " " + flag + " " + quote(meta.SessionID) + "\n```\n"
+		if project := cfg.Projects[meta.Project]; project != "" {
+			if adapter, ok := executors.Get(meta.Engine); ok {
+				if resumeCmd := strings.TrimSpace(adapter.ResumeHint(clean(command), clean(project), clean(meta.SessionID))); resumeCmd != "" {
+					section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\n" + resumeCmd + "\n```\n"
+				}
+			}
 		}
 	}
 	section += "<!-- inbox-session:end -->\n"
@@ -323,20 +326,22 @@ type codexRoundMetrics struct {
 	ContextWindow int64
 }
 
-// Native snapshots are accepted only from this session and this round.
-func readRoundQuota(home string, meta workspace.Meta) (json.RawMessage, string, error) {
-	m, err := readRoundCodexMetrics(home, meta)
-	return m.Quota, m.QuotaAt, err
-}
+var codexRolloutPaths sync.Map // key: home + "\x00" + sessionID -> file path
 
 func readRoundCodexMetrics(home string, meta workspace.Meta) (codexRoundMetrics, error) {
 	start, err := time.Parse(time.RFC3339, meta.Started)
 	if err != nil || meta.SessionID == "" {
 		return codexRoundMetrics{}, nil
 	}
-	var out codexRoundMetrics
-	latestQuota := start.Add(-time.Nanosecond)
-	latestCtx := start.Add(-time.Nanosecond)
+	cacheKey := home + "\x00" + meta.SessionID
+	if cached, ok := codexRolloutPaths.Load(cacheKey); ok {
+		path := cached.(string)
+		if info, statErr := os.Lstat(path); statErr == nil && info.Mode().IsRegular() {
+			return scanCodexRolloutFile(path, start)
+		}
+		codexRolloutPaths.Delete(cacheKey)
+	}
+	var matched string
 	err = filepath.WalkDir(filepath.Join(home, "sessions"), func(path string, d fs.DirEntry, walkErr error) error {
 		if errors.Is(walkErr, os.ErrNotExist) {
 			return nil
@@ -347,60 +352,72 @@ func readRoundCodexMetrics(home string, meta workspace.Meta) (codexRoundMetrics,
 		if d.IsDir() || d.Type()&os.ModeSymlink != 0 || !strings.HasSuffix(d.Name(), meta.SessionID+".jsonl") {
 			return nil
 		}
-		f, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		scan := bufio.NewScanner(f)
-		scan.Buffer(make([]byte, 4096), 8*1024*1024)
-		for scan.Scan() {
-			if !bytes.Contains(scan.Bytes(), []byte(`"token_count"`)) {
-				continue
-			}
-			var event struct {
-				Timestamp string `json:"timestamp"`
-				Payload   struct {
-					Type   string          `json:"type"`
-					Limits json.RawMessage `json:"rate_limits"`
-					Info   *struct {
-						ModelContextWindow int64 `json:"model_context_window"`
-						LastTokenUsage     *struct {
-							InputTokens       int64 `json:"input_tokens"`
-							CachedInputTokens int64 `json:"cached_input_tokens"`
-						} `json:"last_token_usage"`
-					} `json:"info"`
-				} `json:"payload"`
-			}
-			if json.Unmarshal(scan.Bytes(), &event) != nil || event.Payload.Type != "token_count" {
-				continue
-			}
-			t, err := time.Parse(time.RFC3339Nano, event.Timestamp)
-			if err != nil || t.Before(start) {
-				continue
-			}
-			if len(event.Payload.Limits) > 0 && string(event.Payload.Limits) != "null" && !t.Before(latestQuota) {
-				out.Quota = append(json.RawMessage(nil), event.Payload.Limits...)
-				out.QuotaAt = event.Timestamp
-				latestQuota = t
-			}
-			if event.Payload.Info != nil && !t.Before(latestCtx) {
-				if event.Payload.Info.ModelContextWindow > 0 {
-					out.ContextWindow = event.Payload.Info.ModelContextWindow
-				}
-				if u := event.Payload.Info.LastTokenUsage; u != nil {
-					ctxTokens := u.InputTokens
-					if u.CachedInputTokens > ctxTokens {
-						ctxTokens = u.CachedInputTokens
-					}
-					if ctxTokens > 0 {
-						out.ContextTokens = ctxTokens
-					}
-				}
-				latestCtx = t
-			}
-		}
-		return scan.Err()
+		matched = path
+		return fs.SkipAll
 	})
-	return out, err
+	if err != nil || matched == "" {
+		return codexRoundMetrics{}, err
+	}
+	codexRolloutPaths.Store(cacheKey, matched)
+	return scanCodexRolloutFile(matched, start)
+}
+
+func scanCodexRolloutFile(path string, start time.Time) (codexRoundMetrics, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return codexRoundMetrics{}, err
+	}
+	defer f.Close()
+	var out codexRoundMetrics
+	latestQuota := start.Add(-time.Nanosecond)
+	latestCtx := start.Add(-time.Nanosecond)
+	scan := bufio.NewScanner(f)
+	scan.Buffer(make([]byte, 4096), 8*1024*1024)
+	for scan.Scan() {
+		if !bytes.Contains(scan.Bytes(), []byte(`"token_count"`)) {
+			continue
+		}
+		var event struct {
+			Timestamp string `json:"timestamp"`
+			Payload   struct {
+				Type   string          `json:"type"`
+				Limits json.RawMessage `json:"rate_limits"`
+				Info   *struct {
+					ModelContextWindow int64 `json:"model_context_window"`
+					LastTokenUsage     *struct {
+						InputTokens       int64 `json:"input_tokens"`
+						CachedInputTokens int64 `json:"cached_input_tokens"`
+					} `json:"last_token_usage"`
+				} `json:"info"`
+			} `json:"payload"`
+		}
+		if json.Unmarshal(scan.Bytes(), &event) != nil || event.Payload.Type != "token_count" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339Nano, event.Timestamp)
+		if err != nil || t.Before(start) {
+			continue
+		}
+		if len(event.Payload.Limits) > 0 && string(event.Payload.Limits) != "null" && !t.Before(latestQuota) {
+			out.Quota = append(json.RawMessage(nil), event.Payload.Limits...)
+			out.QuotaAt = event.Timestamp
+			latestQuota = t
+		}
+		if event.Payload.Info != nil && !t.Before(latestCtx) {
+			if event.Payload.Info.ModelContextWindow > 0 {
+				out.ContextWindow = event.Payload.Info.ModelContextWindow
+			}
+			if u := event.Payload.Info.LastTokenUsage; u != nil {
+				ctxTokens := u.InputTokens
+				if u.CachedInputTokens > ctxTokens {
+					ctxTokens = u.CachedInputTokens
+				}
+				if ctxTokens > 0 {
+					out.ContextTokens = ctxTokens
+				}
+			}
+			latestCtx = t
+		}
+	}
+	return out, scan.Err()
 }

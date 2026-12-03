@@ -18,6 +18,108 @@ import (
 	"time"
 )
 
+type replyCommand string
+
+const (
+	cmdNone    replyCommand = ""
+	cmdStop    replyCommand = "stop"
+	cmdClose   replyCommand = "close"
+	cmdLater   replyCommand = "later"
+	cmdNow     replyCommand = "now"
+	cmdRestore replyCommand = "restore"
+)
+
+func parseReplyCommand(raw string) replyCommand {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "stop", "停", "停止":
+		return cmdStop
+	case "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档":
+		return cmdClose
+	case "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说":
+		return cmdLater
+	case "now", "回来", "拿回来", "现在做":
+		return cmdNow
+	case "restore", "恢复":
+		return cmdRestore
+	default:
+		return cmdNone
+	}
+}
+
+func (s *Service) handleReply(ctx context.Context, cfg settings.Config, t workspace.Task, meta *workspace.Meta, active *process, cmd replyCommand, priorPending string) error {
+	switch cmd {
+	case cmdStop:
+		meta.Pending = ""
+		_ = workspace.WriteMeta(t.Path, *meta)
+		if active != nil {
+			s.interrupt(t.ID)
+		}
+		s.stopSubtasks(t.Path, cfg, false)
+		return s.setStatus(t.Path, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.stopped"))
+	case cmdClose:
+		meta.Pending = priorPending
+		if err := workspace.WriteMeta(t.Path, *meta); err != nil {
+			return err
+		}
+		if active != nil {
+			s.interrupt(t.ID)
+		}
+		s.stopSubtasks(t.Path, cfg, true)
+		return s.setStatus(t.Path, cfg, "closed", i18n.T(cfg.Language, "runner.status.closed"))
+	case cmdLater:
+		if active != nil {
+			s.interrupt(t.ID)
+		}
+		meta.Pending = priorPending
+		if active != nil {
+			meta.PreviousStatus = "needs-you"
+		} else if t.Status != "later" {
+			meta.PreviousStatus = t.Status
+		}
+		if err := workspace.WriteMeta(t.Path, *meta); err != nil {
+			return err
+		}
+		return s.setStatus(t.Path, cfg, "later", i18n.T(cfg.Language, "runner.status.paused"))
+	case cmdNow:
+		if active == nil && t.Status == "later" {
+			meta.Pending = priorPending
+			if err := workspace.WriteMeta(t.Path, *meta); err != nil {
+				return err
+			}
+			nextStatus := meta.PreviousStatus
+			if !workspace.IsStopHookStatus(nextStatus) {
+				nextStatus = "needs-you"
+			}
+			return s.setStatus(t.Path, cfg, nextStatus, i18n.T(cfg.Language, "runner.status.resumed"))
+		}
+	case cmdRestore:
+		if active == nil && t.Status == "closed" {
+			meta.Pending = priorPending
+			if err := workspace.WriteMeta(t.Path, *meta); err != nil {
+				return err
+			}
+			note := i18n.T(cfg.Language, "runner.status.restored")
+			if _, err := os.Stat(filepath.Join(t.Path, "scratch")); errors.Is(err, os.ErrNotExist) {
+				note = i18n.T(cfg.Language, "runner.status.restored_scratch_cleaned")
+			}
+			return s.setStatus(t.Path, cfg, "needs-you", note)
+		}
+	}
+	if active != nil {
+		s.interrupt(t.ID)
+		// The canceled process's completion handler starts the pending continuation.
+		return s.setStatus(t.Path, cfg, "running", i18n.T(cfg.Language, "runner.status.interrupting"))
+	}
+	if meta.IsSubtask() && !s.canStartSubtask(cfg) {
+		meta.Queued = true
+		if err := workspace.WriteMeta(t.Path, *meta); err != nil {
+			return err
+		}
+		return s.setStatus(t.Path, cfg, "running", i18n.T(cfg.Language, "runner.status.queued"), true)
+	}
+	return s.start(ctx, cfg, t.Path, meta.Pending, true)
+}
+
 func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Task) error {
 	taskPath := t.Path
 	meta, err := workspace.ReadMeta(taskPath)
@@ -59,7 +161,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		}
 		return s.holdDisabledPlugin(taskPath, cfg, string(data), t.Status)
 	}
-	if !isOne(t.Status, "running", "needs-you", "your-todo", "review", "later", "closed") {
+	if !workspace.IsValidStatus(t.Status) {
 		if active != nil {
 			s.interrupt(t.ID)
 		}
@@ -70,6 +172,9 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 	}
 	if active != nil && t.Status != "running" && (!meta.HandedBack || t.Status != meta.HandoffStatus) {
 		s.interrupt(t.ID)
+		if t.Status == "closed" || t.Status == "needs-you" || t.Status == "your-todo" {
+			s.stopSubtasks(taskPath, cfg, t.Status == "closed")
+		}
 		if err := saveDirectDraft(taskPath, cfg, &meta, string(data)); err != nil {
 			return err
 		}
@@ -81,6 +186,9 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		}
 		slog.Info("direct status stopped round", "task", t.ID, "status", t.Status)
 		return nil
+	}
+	if active == nil && t.Status == "closed" {
+		s.stopSubtasks(taskPath, cfg, true)
 	}
 	if active == nil && t.Status == "running" && !meta.Queued && meta.AgyStartRetry == nil {
 		return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.no_running_round"))
@@ -104,7 +212,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		answer = directAnswer
 	}
 	if answer != "" && (fromMailbox || quiet(receiptPath, cfg.QuietSeconds)) {
-		command := strings.ToLower(strings.TrimSpace(answer))
+		cmd := parseReplyCommand(answer)
 		if !fromMailbox && answer == meta.LastAnswer {
 			return nil
 		}
@@ -142,87 +250,14 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		if err := workspace.WriteMeta(taskPath, meta); err != nil {
 			return err
 		}
-		if active != nil {
-			if isOne(command, "stop", "停", "停止") {
-				meta.Pending = ""
-				_ = workspace.WriteMeta(taskPath, meta)
-				s.interrupt(t.ID)
-				s.stopSubtasks(taskPath, cfg, false)
-				return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.stopped"))
-			}
-			if isOne(command, "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档") {
-				meta.Pending = priorPending
-				if err := workspace.WriteMeta(taskPath, meta); err != nil {
-					return err
-				}
-				s.interrupt(t.ID)
-				s.stopSubtasks(taskPath, cfg, true)
-				return s.setStatus(taskPath, cfg, "closed", i18n.T(cfg.Language, "runner.status.closed"))
-			}
-			if isOne(command, "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说") {
-				s.interrupt(t.ID)
-				meta.Pending = priorPending
-				meta.PreviousStatus = "needs-you"
-				if err := workspace.WriteMeta(taskPath, meta); err != nil {
-					return err
-				}
-				return s.setStatus(taskPath, cfg, "later", i18n.T(cfg.Language, "runner.status.paused"))
-			}
-			s.interrupt(t.ID)
-			// The canceled process's completion handler starts the pending continuation.
-			return s.setStatus(taskPath, cfg, "running", i18n.T(cfg.Language, "runner.status.interrupting"))
-		}
-		if isOne(command, "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档") {
-			meta.Pending = priorPending
-			if err := workspace.WriteMeta(taskPath, meta); err != nil {
-				return err
-			}
-			s.stopSubtasks(taskPath, cfg, true)
-			return s.setStatus(taskPath, cfg, "closed", i18n.T(cfg.Language, "runner.status.closed"))
-		}
-		if isOne(command, "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说") {
-			meta.Pending = priorPending
-			if t.Status != "later" {
-				meta.PreviousStatus = t.Status
-			}
-			if err := workspace.WriteMeta(taskPath, meta); err != nil {
-				return err
-			}
-			return s.setStatus(taskPath, cfg, "later", i18n.T(cfg.Language, "runner.status.paused"))
-		}
-		if t.Status == "later" && isOne(command, "now", "回来", "拿回来", "现在做") {
-			meta.Pending = priorPending
-			if err := workspace.WriteMeta(taskPath, meta); err != nil {
-				return err
-			}
-			nextStatus := meta.PreviousStatus
-			if !isOne(nextStatus, "needs-you", "your-todo", "review", "closed") {
-				nextStatus = "needs-you"
-			}
-			return s.setStatus(taskPath, cfg, nextStatus, i18n.T(cfg.Language, "runner.status.resumed"))
-		}
-		if t.Status == "closed" && isOne(command, "restore", "恢复") {
-			meta.Pending = priorPending
-			if err := workspace.WriteMeta(taskPath, meta); err != nil {
-				return err
-			}
-			note := i18n.T(cfg.Language, "runner.status.restored")
-			if _, err := os.Stat(filepath.Join(taskPath, "scratch")); errors.Is(err, os.ErrNotExist) {
-				note = i18n.T(cfg.Language, "runner.status.restored_scratch_cleaned")
-			}
-			return s.setStatus(taskPath, cfg, "needs-you", note)
-		}
-		if isOne(command, "stop", "停", "停止") {
-			meta.Pending = ""
-			_ = workspace.WriteMeta(taskPath, meta)
-			s.stopSubtasks(taskPath, cfg, false)
-			return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.stopped"))
-		}
-		return s.start(ctx, cfg, taskPath, meta.Pending, true)
+		return s.handleReply(ctx, cfg, t, &meta, active, cmd, priorPending)
 	}
 	if active == nil && t.Status == "running" && meta.PID == 0 && meta.Queued {
 		if meta.IsSubtask() && !s.canStartSubtask(cfg) {
 			return nil
+		}
+		if meta.Pending != "" {
+			return s.start(ctx, cfg, taskPath, meta.Pending, meta.SessionID != "")
 		}
 		return s.start(ctx, cfg, taskPath, "", false)
 	}
@@ -248,8 +283,8 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 func saveDirectDraft(task string, cfg settings.Config, meta *workspace.Meta, receipt string) error {
 	_, draft := workspace.SplitAnswer(receipt)
 	draft = cleanAnswer(draft)
-	command := strings.ToLower(draft)
-	if draft == "" || draft == meta.LastAnswer || isOne(command, "later", "稍后", "晚点", "搁着", "先不做", "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档", "stop", "停", "停止") {
+	cmd := parseReplyCommand(draft)
+	if draft == "" || draft == meta.LastAnswer || cmd == cmdLater || cmd == cmdClose || cmd == cmdStop {
 		return nil
 	}
 	saved, copiedSources, err := copyAttachmentsWithCleanup(filepath.Dir(filepath.Dir(task)), filepath.Join(task, "receipt.md"), task, draft)
@@ -556,13 +591,26 @@ func shouldNotifyTask(meta workspace.Meta, status string) bool {
 }
 
 func (s *Service) stopSubtasks(parentPath string, cfg settings.Config, closeChildren bool) {
+	stoppedCount := s.stopSubtasksRecursive(parentPath, cfg, closeChildren, map[string]bool{filepath.Base(parentPath): true})
+	if stoppedCount > 0 {
+		slog.Info("subtasks halted with parent", "parent", filepath.Base(parentPath), "count", stoppedCount, "closed", closeChildren)
+		s.signalWake()
+	}
+}
+
+func (s *Service) stopSubtasksRecursive(parentPath string, cfg settings.Config, closeChildren bool, visited map[string]bool) int {
 	refs, err := workspace.ReadSubtasks(parentPath)
 	if err != nil || len(refs) == 0 {
-		return
+		return 0
 	}
 	stoppedCount := 0
 	for _, ref := range refs {
+		if visited[ref.ID] {
+			continue
+		}
+		visited[ref.ID] = true
 		childPath := s.paths.Task(ref.ID)
+		stoppedCount += s.stopSubtasksRecursive(childPath, cfg, closeChildren, visited)
 		receiptRaw, readErr := os.ReadFile(filepath.Join(childPath, "receipt.md"))
 		if readErr != nil {
 			continue
@@ -593,10 +641,7 @@ func (s *Service) stopSubtasks(parentPath string, cfg settings.Config, closeChil
 		_ = s.setStatus(childPath, cfg, targetStatus, note, true)
 		stoppedCount++
 	}
-	if stoppedCount > 0 {
-		slog.Info("subtasks halted with parent", "parent", filepath.Base(parentPath), "count", stoppedCount, "closed", closeChildren)
-		s.signalWake()
-	}
+	return stoppedCount
 }
 func (s *Service) fail(task string, cfg settings.Config, reason string) error {
 	meta, err := workspace.ReadMeta(task)

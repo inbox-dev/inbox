@@ -1,16 +1,13 @@
 package runner
 
 import (
-	"bufio"
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
-	"github.com/inbox-dev/inbox/internal/executor"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
@@ -137,50 +134,4 @@ func (s *Service) adoptProcess(ctx context.Context, cfg settings.Config, task wo
 		s.finish(ctx, cfg, task.Path, meta.Engine, state, outcome, job)
 	}()
 	return nil
-}
-
-// persistedEventState replays complete JSON lines already written to
-// stream.jsonl using the engine's native executor adapter so every supported
-// engine recovers full turn and execution state.
-func persistedEventState(task string, meta workspace.Meta) *eventState {
-	engine := meta.Engine
-	state := &eventState{session: meta.SessionID, roundID: meta.RoundID}
-	if meta.RoundStarted == meta.RoundID && meta.RoundID != "" {
-		state.executionSession = meta.ExecutionSessionID
-		state.executionStartedAt = meta.ExecutionStartedAt
-		state.executionStartEvent = meta.ExecutionStartEvent
-	}
-	if n := len(meta.Runs); n > 0 && meta.Runs[n-1].RoundID == meta.RoundID && !meta.Runs[n-1].SessionConfirmed {
-		state.expectedSession = meta.Runs[n-1].SessionID
-	}
-	f, err := os.Open(filepath.Join(task, ".run", "stream.jsonl"))
-	if err != nil {
-		return state
-	}
-	defer f.Close()
-	adapter, ok := executors.Get(engine)
-	if !ok {
-		return state
-	}
-	turn := executor.TurnState{SessionID: state.session}
-	reader := bufio.NewReaderSize(f, 64*1024)
-	for {
-		line, readErr := reader.ReadBytes('\n')
-		if len(line) > 0 {
-			if readErr == nil || line[len(line)-1] == '\n' {
-				turn.ProgressLines = turn.ProgressLines[:0]
-				if adapter.ParseStreamLine(line, &turn) == nil {
-					state.updateTurn(turn)
-				}
-			}
-		}
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			slog.Warn("recovered stream unreadable", "task", filepath.Base(task), "error", readErr)
-			break
-		}
-	}
-	return state
 }

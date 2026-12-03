@@ -140,7 +140,7 @@ func TestIntakeDispatchesBeforeIndependentNaming(t *testing.T) {
 	}
 	const program = `package main
 import("fmt";"os";"path/filepath";"time")
-func main(){for {if _,e:=os.Stat(filepath.Join(os.Getenv("INBOX_NAMING_ROOT"),"release"));e==nil{break};time.Sleep(10*time.Millisecond)};fmt.Print("{\"response\":\"{\\\"slug\\\":\\\"review-design-request\\\",\\\"project\\\":\\\"design\\\"}\"}")}`
+func main(){time.AfterFunc(30*time.Second, func(){ os.Exit(2) }); for {if _,e:=os.Stat(filepath.Join(os.Getenv("INBOX_NAMING_ROOT"),"release"));e==nil{break};time.Sleep(10*time.Millisecond)};fmt.Print("{\"response\":\"{\\\"slug\\\":\\\"review-design-request\\\",\\\"project\\\":\\\"design\\\"}\"}")}`
 	if err := os.WriteFile(source, []byte(program), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +148,7 @@ func main(){for {if _,e:=os.Stat(filepath.Join(os.Getenv("INBOX_NAMING_ROOT"),"r
 		t.Fatalf("build namer: %v %s", err, output)
 	}
 	t.Setenv("INBOX_NAMING_ROOT", p.Root)
+	cfg.DefaultExecutor = "agy"
 	engine := cfg.Engines["agy"]
 	engine.Command = binary
 	cfg.Engines["agy"] = engine
@@ -169,7 +170,7 @@ func main(){for {if _,e:=os.Stat(filepath.Join(os.Getenv("INBOX_NAMING_ROOT"),"r
 	s := instance(p)
 	defer func() { cancel(); s.stopAndDrain() }()
 	request := "请审查我们的新设计\n"
-	put(request)
+	put("---\nengine: codex\n---\n" + request)
 	if err := s.tick(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +201,7 @@ func main(){for {if _,e:=os.Stat(filepath.Join(os.Getenv("INBOX_NAMING_ROOT"),"r
 		t.Fatalf("intake was not reset before naming: %q %v", data, err)
 	}
 	// A second request can be accepted while the first naming call is blocked.
-	put("用户补充的新委托\n")
+	put("---\nengine: codex\n---\n用户补充的新委托\n")
 	if err := s.tick(ctx); err != nil {
 		t.Fatal(err)
 	}

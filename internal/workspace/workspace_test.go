@@ -3,7 +3,9 @@ package workspace
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -190,5 +192,45 @@ func TestReceiptTimestampFormatAndParsing(t *testing.T) {
 	}
 	if cmp := CompareTimestamps(plainNewer, ""); cmp <= 0 {
 		t.Fatalf("expected valid timestamp > empty string, got cmp=%d", cmp)
+	}
+}
+
+func TestRecordSubtaskConcurrentAppendAndSelfParentGuard(t *testing.T) {
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	parentDir := p.Task("parent-concurrent")
+	if err := os.MkdirAll(filepath.Join(parentDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordSubtask(parentDir, "parent-concurrent"); err == nil {
+		t.Fatal("expected self-parent RecordSubtask to fail")
+	}
+
+	const workers = 20
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		childID := "child-" + strconv.Itoa(i)
+		go func() {
+			defer wg.Done()
+			if err := RecordSubtask(parentDir, childID); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent RecordSubtask error: %v", err)
+	}
+	refs, err := ReadSubtasks(parentDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(refs) != workers {
+		t.Fatalf("expected %d recorded subtasks after concurrent appends, got %d", workers, len(refs))
 	}
 }

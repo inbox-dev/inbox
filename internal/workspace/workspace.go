@@ -2,7 +2,6 @@
 package workspace
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -289,6 +288,46 @@ func CompareTimestamps(a, b string) int {
 	return strings.Compare(a, b)
 }
 
+// IsValidStatus reports whether s is a supported canonical task status.
+func IsValidStatus(s string) bool {
+	switch s {
+	case "running", "needs-you", "your-todo", "review", "later", "closed":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsHandoffStatus reports whether s can trigger automatic early receipt handoff.
+func IsHandoffStatus(s string) bool {
+	switch s {
+	case "needs-you", "your-todo", "review":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsStopHookStatus reports whether s is accepted by the agent stop hook.
+func IsStopHookStatus(s string) bool {
+	switch s {
+	case "needs-you", "your-todo", "review", "closed":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsAcceptedReceiptStatus reports whether s is accepted when publishing a round receipt.
+func IsAcceptedReceiptStatus(s string) bool {
+	switch s {
+	case "needs-you", "your-todo", "review", "closed", "later":
+		return true
+	default:
+		return false
+	}
+}
+
 func Status(text string) string { f, _ := ReadDocument(text); return f["status"] }
 func Receipt(status, language, conclusion string) string {
 	first := i18n.T(language, "receipt.heading.conclusion")
@@ -363,7 +402,6 @@ type Meta struct {
 	ExecutionStartedAt  string          `json:"execution_started_at,omitempty"`
 	ExecutionStartEvent string          `json:"execution_start_event,omitempty"`
 	ProcessIdentity     string          `json:"process_identity,omitempty"`
-	ReceiptMode         string          `json:"receipt_mode,omitempty"`
 	ReceiptEngine       string          `json:"receipt_engine,omitempty"`
 	ReceiptModel        string          `json:"receipt_model,omitempty"`
 	ReceiptEffort       string          `json:"receipt_effort,omitempty"`
@@ -401,6 +439,21 @@ func (m Meta) IsSubtask() bool {
 	return strings.TrimSpace(m.Parent) != ""
 }
 
+// ResetSession clears session-bound identity and telemetry when starting a
+// fresh underlying conversation (for example after switching engine or model).
+func (m *Meta) ResetSession() {
+	m.SessionID = ""
+	m.ExecutionSessionID = ""
+	m.ExecutionStartedAt = ""
+	m.ExecutionStartEvent = ""
+	m.ContextTokens = 0
+	m.ContextWindow = 0
+	m.Steps = 0
+	m.Quota = nil
+	m.QuotaAt = ""
+	m.Usage = nil
+}
+
 // SubtaskRef records a child task spawned under a parent task without racing on session.json.
 type SubtaskRef struct {
 	ID        string `json:"id"`
@@ -411,10 +464,15 @@ func subtasksIndexPath(parentTaskDir string) string {
 	return filepath.Join(parentTaskDir, ".run", "subtasks.jsonl")
 }
 
-// RecordSubtask appends childID to parentTaskDir/.run/subtasks.jsonl if not already present.
+// RecordSubtask appends childID to parentTaskDir/.run/subtasks.jsonl using an
+// atomic O_APPEND write so concurrent subtask spawns and daemon intake never
+// overwrite each other's entries. ReadSubtasks deduplicates on read.
 func RecordSubtask(parentTaskDir, childID string) error {
 	if !SafeID(childID) {
 		return fmt.Errorf("invalid subtask id %q", childID)
+	}
+	if filepath.Base(filepath.Clean(parentTaskDir)) == childID {
+		return fmt.Errorf("subtask %q cannot be its own parent", childID)
 	}
 	if _, err := os.Stat(parentTaskDir); err != nil {
 		return err
@@ -428,20 +486,23 @@ func RecordSubtask(parentTaskDir, childID string) error {
 			return nil
 		}
 	}
-	existing = append(existing, SubtaskRef{ID: childID, CreatedAt: time.Now().Format(time.RFC3339)})
-	var buf bytes.Buffer
-	for _, ref := range existing {
-		line, err := json.Marshal(ref)
-		if err != nil {
-			return err
-		}
-		buf.Write(line)
-		buf.WriteByte('\n')
+	line, err := json.Marshal(SubtaskRef{ID: childID, CreatedAt: time.Now().Format(time.RFC3339)})
+	if err != nil {
+		return err
 	}
+	line = append(line, '\n')
 	if err := os.MkdirAll(filepath.Join(parentTaskDir, ".run"), 0700); err != nil {
 		return err
 	}
-	return AtomicWrite(subtasksIndexPath(parentTaskDir), buf.Bytes(), 0600)
+	f, err := os.OpenFile(subtasksIndexPath(parentTaskDir), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Write(line); err != nil {
+		return err
+	}
+	return f.Sync()
 }
 
 // ReadSubtasks returns the recorded child tasks of parentTaskDir in creation order.

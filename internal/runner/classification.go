@@ -61,10 +61,9 @@ func (s *Service) nameTask(ctx context.Context, cfg settings.Config, task worksp
 	fields, body := workspace.ReadDocument(string(data))
 	body = commentsRE.ReplaceAllString(body, "")
 	raw := workspace.Document(fields, strings.TrimSpace(body)+"\n")
-	// Naming is independent of the executor selected for the actual work.
-	namingConfig := cfg
-	namingConfig.DefaultExecutor = "agy"
-	chosen, ready, err := s.classifyIntake(ctx, namingConfig, source, raw, meta.Naming.Slug, meta.Naming.Project)
+	// Naming uses the workspace's configured default executor independently of
+	// any per-task engine override.
+	chosen, ready, err := s.classifyIntake(ctx, cfg, source, raw, meta.Naming.Slug, meta.Naming.Project)
 	if err != nil || !ready {
 		return err
 	}

@@ -319,6 +319,7 @@ func (s *Service) currentViewStyle() string {
 }
 
 func (s *Service) tick(ctx context.Context) error {
+	preloaded := s.prefetchReadyCodexMetrics()
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
 	defer func() {
@@ -326,9 +327,9 @@ func (s *Service) tick(ctx context.Context) error {
 			slog.Warn("navigation sync failed", "error", err)
 		}
 	}()
-	return s.tickLocked(ctx)
+	return s.tickLocked(ctx, preloaded)
 }
-func (s *Service) tickLocked(ctx context.Context) error {
+func (s *Service) tickLocked(ctx context.Context, preloaded map[string]codexRoundMetrics) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -362,7 +363,7 @@ func (s *Service) tickLocked(ctx context.Context) error {
 		if err := s.nameTask(ctx, cfg, task); err != nil {
 			slog.Warn("background naming deferred", "task", task.ID, "error", err)
 		}
-		if err := s.publishReadyReceipt(cfg, task); err != nil {
+		if err := s.publishReadyReceiptWithMetrics(cfg, task, preloaded); err != nil {
 			slog.Warn("receipt handoff deferred", "task", task.ID, "error", err)
 		}
 		if err := s.task(ctx, cfg, task); err != nil {
@@ -379,7 +380,7 @@ func (s *Service) tickLocked(ctx context.Context) error {
 }
 
 func notify(cfg settings.Config, root, id, status string) {
-	if !isOne(status, "running", "needs-you", "your-todo", "review", "closed", "later") {
+	if !workspace.IsValidStatus(status) {
 		return
 	}
 	desktop, ok := channels.Notifier("desktop")

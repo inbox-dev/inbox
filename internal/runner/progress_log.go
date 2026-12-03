@@ -205,7 +205,10 @@ func extractProgressEvents(engine string, rawLine []byte, turn executor.TurnStat
 			if d := formatLogDuration(jsonFloatVal(step["duration_seconds"])); d != "" {
 				meta = append(meta, d)
 			}
-			usage := step["usage"]
+			usage := turn.Usage
+			if len(usage) == 0 {
+				usage = step["usage"]
+			}
 			if len(usage) == 0 {
 				usage = step["stats"]
 			}

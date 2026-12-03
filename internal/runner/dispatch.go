@@ -98,10 +98,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		return fmt.Errorf("project is not a directory")
 	}
 	if resume && meta.Engine != "" && (meta.Engine != selection || selection == "agy" && meta.ActiveModel != "" && meta.ActiveModel != model) {
-		meta.SessionID = ""
-		meta.ContextTokens = 0
-		meta.ContextWindow = 0
-		meta.Steps = 0
+		meta.ResetSession()
 		resume = false
 	}
 	if resume && meta.SessionID == "" {
@@ -173,7 +170,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	case "codex":
 		nativeProtocol = true
 		if !resume {
-			devInstructions = staticInboxProtocol(s.paths, cfg) + "\n" + taskBindingBlock(s.paths.Root, task, goal, namingProject, cfg.Language)
+			devInstructions = staticInboxProtocol(s.paths, cfg) + "\n" + taskBindingBlock(s.paths.Root, task, goal, meta.Parent, namingProject, cfg.Language)
 		}
 	}
 	if err := os.MkdirAll(filepath.Join(task, "scratch"), 0755); err != nil {

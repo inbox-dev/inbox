@@ -56,7 +56,7 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 	return strings.TrimSpace(b.String()) + "\n"
 }
 
-func taskBindingBlock(root, task, goal string, namingProject bool, lang string) string {
+func taskBindingBlock(root, task, goal, parent string, namingProject bool, lang string) string {
 	var b strings.Builder
 	b.WriteString("[INBOX_TASK]\n")
 	b.WriteString("WORKSPACE=" + root + "\n")
@@ -66,7 +66,7 @@ func taskBindingBlock(root, task, goal string, namingProject bool, lang string) 
 	if bin := resolveHookBinary(root); bin != "" {
 		b.WriteString("INBOX_BIN=" + bin + "\n")
 	}
-	if parent := strings.TrimSpace(os.Getenv("INBOX_PARENT_TASK_ID")); parent != "" {
+	if parent = strings.TrimSpace(parent); parent != "" {
 		b.WriteString("PARENT=" + parent + "\n")
 	}
 	if goal = strings.TrimSpace(goal); goal != "" {
@@ -248,7 +248,8 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 	case "session-start":
 		namingProject := os.Getenv("INBOX_PROJECT_NAMING") == "1"
 		goal := strings.TrimSpace(os.Getenv("INBOX_GOAL"))
-		msg := taskBindingBlock(wsRoot, taskDir, goal, namingProject, lang)
+		parent := strings.TrimSpace(os.Getenv("INBOX_PARENT_TASK_ID"))
+		msg := taskBindingBlock(wsRoot, taskDir, goal, parent, namingProject, lang)
 		// Safety net: if AGENTS.md is missing, include the static protocol inline.
 		if _, err := os.Stat(filepath.Join(wsRoot, "AGENTS.md")); errors.Is(err, os.ErrNotExist) {
 			cfg, err := settings.Load(workspace.New(wsRoot))
@@ -315,7 +316,7 @@ func validateHandoffDraft(draft, lang string) string {
 	}
 	text := string(raw)
 	status := workspace.Status(text)
-	if !isOne(status, "needs-you", "your-todo", "review", "closed") {
+	if !workspace.IsStopHookStatus(status) {
 		return i18n.Tf(lang, "runner.hook.stop.invalid_status", draft, status)
 	}
 	head, answer := workspace.SplitAnswer(text)

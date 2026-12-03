@@ -690,3 +690,113 @@ func main() {
 		}
 	}
 }
+
+func TestSyncTaskModelResetClearsStaleSessionMetrics(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Defaults()
+	cfg.QuietSeconds = 0
+	cfg.Engines["codex"] = settings.Engine{Command: "codex", Model: "codex-default", ReasoningEffort: "high"}
+	cfg.Engines["agy"] = settings.Engine{Command: "agy", Model: "agy-default", ReasoningEffort: "medium"}
+	taskDir := p.Task("switch-reset")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	meta := workspace.Meta{
+		Engine:        "codex",
+		Model:         "codex-default",
+		ActiveModel:   "codex-default",
+		Effort:        "high",
+		ActiveEffort:  "high",
+		ReceiptEngine: "codex",
+		ReceiptModel:  "codex-default",
+		ReceiptEffort: "high",
+		SessionID:     "codex-sess-1",
+		ContextTokens: 114000,
+		ContextWindow: 258400,
+		Steps:         12,
+		Quota:         json.RawMessage(`{"primary":{"used_percent":20,"window_minutes":300}}`),
+	}
+	if err := workspace.WriteMeta(taskDir, meta); err != nil {
+		t.Fatal(err)
+	}
+	receipt := "---\nstatus: needs-you\nengine: agy\nmodel: agy-default\neffort: medium\n---\n## Conclusion\n\nDone.\n\n## Your reply\n"
+	if err := os.WriteFile(filepath.Join(taskDir, "receipt.md"), []byte(receipt), 0644); err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{paths: p, active: map[string]*process{}}
+	task := workspace.Task{ID: "switch-reset", Path: taskDir, Status: "needs-you", Meta: meta}
+	if _, err := svc.syncTaskModel(cfg, task, taskDir, &meta, receipt, nil); err != nil {
+		t.Fatalf("syncTaskModel: %v", err)
+	}
+	if meta.SessionID != "" || meta.ContextTokens != 0 || meta.ContextWindow != 0 || meta.Steps != 0 || len(meta.Quota) != 0 {
+		t.Fatalf("stale session metrics survived engine switch: %+v", meta)
+	}
+}
+
+func TestTaskBindingBlockIncludesParentWithoutProcessEnv(t *testing.T) {
+	t.Setenv("INBOX_PARENT_TASK_ID", "")
+	block := taskBindingBlock("/tmp/ws", "/tmp/ws/.inbox/tasks/child-1", "goal-a", "parent-9", false, "en")
+	if !strings.Contains(block, "PARENT=parent-9\n") || !strings.Contains(block, "GOAL=goal-a") {
+		t.Fatalf("taskBindingBlock missing explicit PARENT or GOAL:\n%s", block)
+	}
+}
+
+func TestDirectFrontmatterCloseHaltsNestedSubtasks(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Defaults()
+	cfg.Language = "en"
+	cfg.Notifications = false
+	cfg.Projects = map[string]string{"demo": t.TempDir()}
+	cfg.DefaultProject = "demo"
+	if err := settings.Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	makeTask := func(id, status, parent string) string {
+		dir := p.Task(id)
+		if err := os.MkdirAll(filepath.Join(dir, ".run"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "request.md"), []byte("task "+id+"\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := workspace.WriteMeta(dir, workspace.Meta{Project: "demo", Parent: parent, Queued: status == "running"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "receipt.md"), []byte(workspace.Receipt(status, "en", "body")), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
+	parentDir := makeTask("parent-fm", "closed", "")
+	childDir := makeTask("child-fm", "running", "parent-fm")
+	grandDir := makeTask("grand-fm", "running", "child-fm")
+	if err := workspace.RecordSubtask(parentDir, "child-fm"); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.RecordSubtask(childDir, "grand-fm"); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := &Service{paths: p, active: map[string]*process{}}
+	parentMeta, _ := workspace.ReadMeta(parentDir)
+	if err := svc.task(context.Background(), cfg, workspace.Task{ID: "parent-fm", Path: parentDir, Status: "closed", Meta: parentMeta}); err != nil {
+		t.Fatalf("parent task tick: %v", err)
+	}
+	for _, dir := range []string{childDir, grandDir} {
+		raw, err := os.ReadFile(filepath.Join(dir, "receipt.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := workspace.Status(string(raw)); got != "closed" {
+			t.Fatalf("expected nested subtask %s closed after direct parent close, got %q", filepath.Base(dir), got)
+		}
+	}
+}

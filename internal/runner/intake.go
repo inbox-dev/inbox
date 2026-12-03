@@ -158,62 +158,11 @@ func isAutoProject(cfg settings.Config, project string) bool {
 }
 
 func resolveIntakeModel(cfg settings.Config, fm map[string]string) (engine, model, effort string) {
-	return resolveIntakeModelForTask(cfg, fm, strings.TrimSpace(fm["parent"]) != "")
-}
-
-func resolveIntakeModelForTask(cfg settings.Config, fm map[string]string, isSubtask bool) (engine, model, effort string) {
-	rawEngine := strings.TrimSpace(fm["engine"])
-	rawModel := strings.TrimSpace(fm["model"])
-	rawEffort := strings.ToLower(strings.TrimSpace(fm["effort"]))
-	if rawEffort == "" {
-		rawEffort = strings.ToLower(strings.TrimSpace(fm["reasoning_effort"]))
+	rawEffort := fm["effort"]
+	if strings.TrimSpace(rawEffort) == "" {
+		rawEffort = fm["reasoning_effort"]
 	}
-	defaultEngine := strings.TrimSpace(cfg.DefaultExecutor)
-	defaultModel := strings.TrimSpace(cfg.Engines[defaultEngine].Model)
-	defaultEffort := strings.ToLower(strings.TrimSpace(cfg.Engines[defaultEngine].ReasoningEffort))
-	if isSubtask {
-		defaultEngine, defaultModel, defaultEffort = cfg.ResolveSubtaskDefaults()
-	}
-
-	targetEngine := rawEngine
-	targetModel := rawModel
-	targetEffort := rawEffort
-
-	if isSubtask {
-		if targetEngine == "" && !strings.Contains(targetModel, "/") {
-			targetEngine = defaultEngine
-		}
-		if targetModel == "" && (rawEngine == "" || rawEngine == defaultEngine) {
-			targetModel = defaultModel
-		}
-		if targetEffort == "" && (rawEngine == "" || rawEngine == defaultEngine) {
-			targetEffort = defaultEffort
-		}
-	}
-
-	if rawEngine != "" && rawEngine != defaultEngine {
-		if targetModel == defaultModel {
-			targetModel = ""
-		}
-		if targetEffort == defaultEffort {
-			targetEffort = ""
-		}
-	}
-	resolvedEngine, resolvedModel, err := resolveExecutorModel(cfg, targetEngine, targetModel)
-	if err != nil {
-		return targetEngine, targetModel, targetEffort
-	}
-	if rawEngine != "" && resolvedEngine != rawEngine && targetEffort == defaultEffort {
-		targetEffort = ""
-	}
-	if targetEffort == "" {
-		if isSubtask && resolvedEngine == defaultEngine {
-			targetEffort = defaultEffort
-		} else {
-			targetEffort = strings.ToLower(strings.TrimSpace(cfg.Engines[resolvedEngine].ReasoningEffort))
-		}
-	}
-	return resolvedEngine, resolvedModel, targetEffort
+	return cfg.ResolveTaskModel(fm["engine"], fm["model"], rawEffort, strings.TrimSpace(fm["parent"]) != "")
 }
 
 func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source string, compose bool) error {
@@ -439,7 +388,7 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 			project = cfg.DefaultProject
 		}
 	}
-	engine, model, effort := resolveIntakeModelForTask(cfg, fm, parent != "")
+	engine, model, effort := resolveIntakeModel(cfg, fm)
 	meta := workspace.Meta{Project: project, Goal: fm["goal"], Engine: engine, Model: model, Effort: effort, Schedule: schedule, Parent: parent, Queued: true, Naming: naming}
 	if err := workspace.WriteMeta(stage, meta); err != nil {
 		return err

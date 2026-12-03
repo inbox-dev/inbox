@@ -33,7 +33,7 @@ var handoffConclusion = regexp.MustCompile(`(?m)^## (?:` + joinRegexAlts(i18n.Al
 
 func completeHandoff(raw string) bool {
 	status := workspace.Status(raw)
-	if !isOne(status, "needs-you", "your-todo", "review") {
+	if !workspace.IsHandoffStatus(status) {
 		return false
 	}
 	head, answer := workspace.SplitAnswer(raw)
@@ -72,9 +72,67 @@ func applyCodexRoundMetrics(meta *workspace.Meta, m codexRoundMetrics) {
 	}
 }
 
+// prefetchReadyCodexMetrics snapshots Codex rollout metrics outside s.ioMu for
+// active Codex tasks whose next-receipt.md draft is already quiet on disk.
+func (s *Service) prefetchReadyCodexMetrics() map[string]codexRoundMetrics {
+	type candidate struct {
+		id      string
+		session string
+	}
+	s.mu.Lock()
+	var candidates []candidate
+	for id, job := range s.active {
+		if job == nil || job.interrupted {
+			continue
+		}
+		session := ""
+		if job.state != nil {
+			job.state.mu.RLock()
+			session = job.state.session
+			job.state.mu.RUnlock()
+		}
+		candidates = append(candidates, candidate{id: id, session: session})
+	}
+	s.mu.Unlock()
+	if len(candidates) == 0 {
+		return nil
+	}
+	var out map[string]codexRoundMetrics
+	for _, c := range candidates {
+		taskDir := s.paths.Task(c.id)
+		info, err := os.Stat(filepath.Join(taskDir, ".run", "next-receipt.md"))
+		if err != nil || !info.Mode().IsRegular() || time.Since(info.ModTime()) < 250*time.Millisecond {
+			continue
+		}
+		meta, err := workspace.ReadMeta(taskDir)
+		if err != nil || meta.HandedBack || meta.Engine != "codex" {
+			continue
+		}
+		if c.session != "" {
+			meta.SessionID = c.session
+		}
+		if meta.SessionID == "" {
+			continue
+		}
+		metrics, err := readRoundCodexMetrics(codexHomeDir(), meta)
+		if err != nil {
+			slog.Warn("pre-handoff codex metrics snapshot failed", "task", c.id, "error", err)
+		}
+		if out == nil {
+			out = make(map[string]codexRoundMetrics)
+		}
+		out[c.id] = metrics
+	}
+	return out
+}
+
 // A finished handoff file is authoritative even while the CLI is shutting down.
 // The active process remains owned so a reply can interrupt it and resume the session.
 func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) error {
+	return s.publishReadyReceiptWithMetrics(cfg, t, nil)
+}
+
+func (s *Service) publishReadyReceiptWithMetrics(cfg settings.Config, t workspace.Task, preloaded map[string]codexRoundMetrics) error {
 	if t.Status != "running" {
 		return nil
 	}
@@ -134,7 +192,7 @@ func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) err
 	if !completeHandoff(string(raw)) {
 		return nil
 	}
-	if !isOne(workspace.Status(string(raw)), "needs-you", "your-todo", "review") {
+	if !workspace.IsHandoffStatus(workspace.Status(string(raw))) {
 		return nil
 	}
 	if current, err := os.ReadFile(filepath.Join(t.Path, "receipt.md")); err != nil {
@@ -143,11 +201,16 @@ func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) err
 		return nil
 	}
 	if meta.Engine == "codex" && meta.SessionID != "" {
-		metrics, err := readRoundCodexMetrics(codexHomeDir(), meta)
-		if err != nil {
-			slog.Warn("pre-handoff codex metrics snapshot failed", "task", t.ID, "error", err)
-		} else {
+		if metrics, ok := preloaded[t.ID]; ok {
 			applyCodexRoundMetrics(&meta, metrics)
+		} else if preloaded == nil {
+			// Direct callers (e.g. unit tests) without a tick prefetch still populate metrics.
+			metrics, err := readRoundCodexMetrics(codexHomeDir(), meta)
+			if err != nil {
+				slog.Warn("pre-handoff codex metrics snapshot failed", "task", t.ID, "error", err)
+			} else {
+				applyCodexRoundMetrics(&meta, metrics)
+			}
 		}
 	}
 	if !s.acceptReceipt(t.Path, cfg, meta, draft, raw, meta.Engine) {
@@ -354,7 +417,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace.Meta, draft string, next []byte, engine string) bool {
 	next = []byte(rewriteReceiptSelfLinks(string(next), task))
 	status := workspace.Status(string(next))
-	if !isOne(status, "needs-you", "your-todo", "review", "closed", "later") {
+	if !workspace.IsAcceptedReceiptStatus(status) {
 		_ = s.fail(task, cfg, "invalid receipt status")
 		return false
 	}

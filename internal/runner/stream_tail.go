@@ -18,8 +18,6 @@ import (
 type tailState struct {
 	RoundID      string `json:"round_id"`
 	StreamOffset int64  `json:"stream_offset"`
-	AgyCLIOffset int64  `json:"agy_cli_offset,omitempty"`
-	StderrOffset int64  `json:"stderr_offset,omitempty"`
 }
 
 var tailStateMu sync.Mutex

@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"fmt"
 	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -11,28 +10,7 @@ import (
 )
 
 func resolveExecutorModel(cfg settings.Config, rawEngine, rawModel string) (string, string, error) {
-	selection := strings.TrimSpace(rawEngine)
-	if selection == "" {
-		selection = cfg.DefaultExecutor
-	}
-	model := strings.TrimSpace(rawModel)
-	if strings.Contains(model, "/") {
-		parts := strings.SplitN(model, "/", 2)
-		selection, model = strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
-	}
-	if _, isExecutor := executors.Get(model); isExecutor {
-		selection = model
-		model = ""
-	}
-	engine, ok := cfg.Engines[selection]
-	_, supported := executors.Get(selection)
-	if !ok || !supported {
-		return "", "", fmt.Errorf("unknown engine %q", selection)
-	}
-	if model == "" {
-		model = engine.Model
-	}
-	return selection, model, nil
+	return cfg.ResolveExecutorModel(rawEngine, rawModel)
 }
 
 func receiptModelFields(cfg settings.Config, meta workspace.Meta) (string, string, string) {
@@ -146,7 +124,7 @@ func (s *Service) syncTaskModel(cfg settings.Config, t workspace.Task, taskPath 
 		return false, nil
 	}
 	if oldEngine != newEngine || (newEngine == "agy" && oldModel != newModel) {
-		meta.SessionID = ""
+		meta.ResetSession()
 	}
 	if active != nil {
 		if active.state != nil && active.state.answer != "" {

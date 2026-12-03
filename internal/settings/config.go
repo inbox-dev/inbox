@@ -56,7 +56,6 @@ type SubtaskConfig struct {
 
 const (
 	DefaultSubtaskMaxConcurrent = 4
-	DefaultSubtaskAgyModel      = "gemini-4-hydrogen"
 	DefaultSubtaskEffort        = "medium"
 )
 
@@ -83,9 +82,7 @@ func (c Config) ResolveSubtaskDefaults() (engine, model, effort string) {
 	}
 	model = strings.TrimSpace(c.Subtask.Model)
 	if model == "" {
-		if engine == "agy" {
-			model = DefaultSubtaskAgyModel
-		} else if eng, ok := c.Engines[engine]; ok {
+		if eng, ok := c.Engines[engine]; ok {
 			model = strings.TrimSpace(eng.Model)
 		}
 	}
@@ -98,6 +95,88 @@ func (c Config) ResolveSubtaskDefaults() (engine, model, effort string) {
 		}
 	}
 	return engine, model, effort
+}
+
+// ResolveExecutorModel resolves raw engine/model values (including "engine/model"
+// shorthand and executor-ID-as-model notation) against configured engines.
+func (c Config) ResolveExecutorModel(rawEngine, rawModel string) (string, string, error) {
+	selection := strings.TrimSpace(rawEngine)
+	if selection == "" {
+		selection = c.DefaultExecutor
+	}
+	model := strings.TrimSpace(rawModel)
+	if strings.Contains(model, "/") {
+		parts := strings.SplitN(model, "/", 2)
+		selection, model = strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
+	}
+	if _, isExecutor := executors.Get(model); isExecutor {
+		selection = model
+		model = ""
+	}
+	engine, ok := c.Engines[selection]
+	_, supported := executors.Get(selection)
+	if !ok || !supported {
+		return "", "", fmt.Errorf("unknown engine %q", selection)
+	}
+	if model == "" {
+		model = engine.Model
+	}
+	return selection, model, nil
+}
+
+// ResolveTaskModel is the single source of truth for resolving effective engine,
+// model, and reasoning effort for normal tasks and subtasks across intake and CLI.
+func (c Config) ResolveTaskModel(rawEngine, rawModel, rawEffort string, isSubtask bool) (engine, model, effort string) {
+	rawEngine = strings.TrimSpace(rawEngine)
+	rawModel = strings.TrimSpace(rawModel)
+	rawEffort = strings.ToLower(strings.TrimSpace(rawEffort))
+
+	defaultEngine := strings.TrimSpace(c.DefaultExecutor)
+	defaultModel := strings.TrimSpace(c.Engines[defaultEngine].Model)
+	defaultEffort := strings.ToLower(strings.TrimSpace(c.Engines[defaultEngine].ReasoningEffort))
+	if isSubtask {
+		defaultEngine, defaultModel, defaultEffort = c.ResolveSubtaskDefaults()
+	}
+
+	targetEngine := rawEngine
+	targetModel := rawModel
+	targetEffort := rawEffort
+
+	if isSubtask {
+		if targetEngine == "" && !strings.Contains(targetModel, "/") {
+			targetEngine = defaultEngine
+		}
+		if targetModel == "" && (rawEngine == "" || rawEngine == defaultEngine) {
+			targetModel = defaultModel
+		}
+		if targetEffort == "" && (rawEngine == "" || rawEngine == defaultEngine) {
+			targetEffort = defaultEffort
+		}
+	}
+
+	if rawEngine != "" && rawEngine != defaultEngine {
+		if targetModel == defaultModel {
+			targetModel = ""
+		}
+		if targetEffort == defaultEffort {
+			targetEffort = ""
+		}
+	}
+	resolvedEngine, resolvedModel, err := c.ResolveExecutorModel(targetEngine, targetModel)
+	if err != nil {
+		return targetEngine, targetModel, targetEffort
+	}
+	if rawEngine != "" && resolvedEngine != rawEngine && targetEffort == defaultEffort {
+		targetEffort = ""
+	}
+	if targetEffort == "" {
+		if isSubtask && resolvedEngine == defaultEngine {
+			targetEffort = defaultEffort
+		} else {
+			targetEffort = strings.ToLower(strings.TrimSpace(c.Engines[resolvedEngine].ReasoningEffort))
+		}
+	}
+	return resolvedEngine, resolvedModel, targetEffort
 }
 
 // PluginConfig is workspace-owned; disabling a plugin never removes its data.

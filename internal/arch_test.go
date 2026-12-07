@@ -678,3 +678,40 @@ func TestArchBranchNestingRatchet(t *testing.T) {
 		}
 	}
 }
+
+func TestArchNoDuplicateClaudeMDAndRunbooksIsolated(t *testing.T) {
+	root := repoRoot(t)
+	claudePath := filepath.Join(root, "CLAUDE.md")
+	if info, err := os.Lstat(claudePath); err == nil {
+		if info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("CLAUDE.md must be a symlink to AGENTS.md, not a duplicated regular file")
+		} else if target, err := os.Readlink(claudePath); err != nil || target != "AGENTS.md" {
+			t.Errorf("CLAUDE.md symlink target = %q (err=%v), want AGENTS.md", target, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "runbooks", "homebrew-tap.md")); err != nil {
+		t.Errorf("human ops runbook runbooks/homebrew-tap.md must remain isolated under runbooks/: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "docs", "homebrew-tap.md")); err == nil {
+		t.Errorf("docs/homebrew-tap.md must be isolated under runbooks/, not duplicated in docs/")
+	}
+	info, err := os.Stat(filepath.Join(root, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("stat AGENTS.md: %v", err)
+	}
+	const maxAgentsBytes = 1500
+	if info.Size() > maxAgentsBytes {
+		t.Errorf("AGENTS.md size = %d B (limit %d B); enforce rules in arch_test.go instead of adding prose", info.Size(), maxAgentsBytes)
+	}
+	for _, retired := range []string{
+		"docs/architecture.md",
+		"docs/client-protocol.md",
+		"docs/plugins.md",
+		"clients/README.md",
+		"assets/README.md",
+	} {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(retired))); err == nil {
+			t.Errorf("retired internal doc %s must not be re-added (pruned via blinded ablation)", retired)
+		}
+	}
+}

@@ -4,11 +4,11 @@ Thanks for your interest in contributing to Inbox! Whether you are reporting a b
 
 ## Design Boundaries
 
-Before opening a large PR, please read [`docs/architecture.md`](docs/architecture.md) and keep these core invariants in mind:
+Before opening a large PR, please review [`internal/arch_test.go`](internal/arch_test.go) and keep these core invariants in mind:
 
 1. **Zero external Go dependencies**: `cmd/inbox/` and `internal/` use the Go standard library only (`go.mod` stays dependency-free).
 2. **Plain-text first**: Every core workflow must work via pure CLI or any text editor without requiring plugins. Core never emits editor-specific URI schemes (such as `vscode://`) or modifies editor app bundles.
-3. **Thin clients over Client Interface v1**: Visual adapters under `clients/` (`sdk`, `vscode`, `obsidian`) talk to the watcher via [`docs/client-protocol.md`](docs/client-protocol.md) and stay strictly decoupled from core Go packages.
+3. **Thin clients over Client Interface v1**: Visual adapters under `clients/` (`sdk`, `vscode`, `obsidian`) talk to the watcher via `internal/api/types.go` / `clients/sdk/src/types.ts` and stay strictly decoupled from core Go packages.
 
 ## Local Development
 

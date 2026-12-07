@@ -120,23 +120,20 @@ Windows 下默认不创建软链接（无需管理员权限或开发者模式）
 | `inbox close ID` | 关闭并归档任务 |
 | `inbox projects` / `archive` / `search` | 浏览项目列表、按月归档和全文历史搜索 |
 | `inbox service plan\|install\|uninstall` | 注册系统后台服务（`launchd` / `systemd` / Task Scheduler） |
-| `inbox api <subcommand>` | [Client Interface v1](docs/client-protocol.md) JSON 命令 |
+| `inbox api <subcommand>` | Client Interface v1（`internal/api/types.go`）JSON 命令 |
 
 ## 编辑器插件（可选）
 
-不装插件也能正常使用。需要侧边栏或快捷粘贴附件时，[`clients/`](clients/README.md) 提供了可选插件，每次 [GitHub Release](https://github.com/inbox-dev/inbox/releases) 也会附带打包好的 `inbox-vscode.vsix` 和 `inbox-obsidian.zip`：
+不装插件也能正常使用。需要侧边栏或快捷粘贴附件时，[`clients/`](clients/) 提供了可选插件，每次 [GitHub Release](https://github.com/inbox-dev/inbox/releases) 也会附带打包好的 `inbox-vscode.vsix` 和 `inbox-obsidian.zip`：
 
 - **VS Code / Cursor 扩展**（`inbox-dev.inbox`）— 任务与项目侧边栏、粘贴截图/文件自动存附件、实时进度视图。从 Release 下载后执行 `code --install-extension inbox-vscode.vsix`（Cursor 用 `cursor`）即可安装。
 - **Obsidian 插件**（`inbox-agents`，独立发布仓 [`inbox-dev/inbox-obsidian`](https://github.com/inbox-dev/inbox-obsidian)）— 在 Obsidian 中直接浏览和回复本地 Inbox 工作区，支持 BRAT（填 `inbox-dev/inbox-obsidian`）或解压 `inbox-obsidian.zip` 到 `<Vault>/.obsidian/plugins/inbox-agents/`。
-- **TypeScript SDK** — 基于 [Client Interface v1](docs/client-protocol.md) 自建客户端
+- **TypeScript SDK** — 基于 [`clients/sdk/`](clients/sdk/) 自建客户端
 
 ## 文档
 
 - [设计笔记](docs/design/README.md) — 先看 [Why Files?](docs/design/why-files.md)
-- [架构说明](docs/architecture.md) — 磁盘布局与核心约定
-- [客户端协议](docs/client-protocol.md) — 本地 IPC（HTTP/SSE）与 `inbox api`
-- [插件机制](docs/plugins.md) — Plugin Contract v1 与内置 Dreaming 插件
-- [Homebrew Tap](docs/homebrew-tap.md) — Tap 配置与发版自动更新
+- [Homebrew Tap](runbooks/homebrew-tap.md) — Tap 配置与发版自动更新
 
 ## 开发
 

@@ -240,7 +240,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/dispatch.go:startWithOptions":                 81,
 		"internal/runner/handoff.go:acceptReceipt":                     95,
 		"internal/runner/handoff.go:finish":                            85,
-		"internal/runner/harness_protocol.go:HandleHook":               115,
+		"internal/runner/harness_protocol.go:HandleHook":               100,
 		"internal/runner/intake.go:createNamed":                        113,
 		"internal/runner/intake.go:intakeSource":                       102,
 		"internal/runner/lifecycle.go:setStatus":                       107,

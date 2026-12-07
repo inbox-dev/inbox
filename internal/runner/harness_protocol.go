@@ -162,16 +162,25 @@ func ensureAgyHarnessFiles(p workspace.Paths, cfg settings.Config) (bool, error)
 			{"type": "command", "command": baseCmd + "stop", "timeout": 5},
 		},
 	}
+	preToolEntries := []map[string]any{
+		{
+			"matcher": "write_file|edit_file|run_command",
+			"hooks": []map[string]any{
+				{"type": "command", "command": baseCmd + "pre-tool-use", "timeout": 5},
+			},
+		},
+	}
 	if cfg.EffectiveSubtaskBlockNative() {
-		protocolHooks["PreToolUse"] = []map[string]any{
+		preToolEntries = append([]map[string]any{
 			{
 				"matcher": "invoke_subagent|define_subagent|run_workflow",
 				"hooks": []map[string]any{
 					{"type": "command", "command": baseCmd + "pre-tool-use", "timeout": 5},
 				},
 			},
-		}
+		}, preToolEntries...)
 	}
+	protocolHooks["PreToolUse"] = preToolEntries
 	hooksMap["inbox-protocol"] = protocolHooks
 	encoded, err := json.MarshalIndent(hooksMap, "", "  ")
 	if err != nil {
@@ -206,6 +215,9 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 
 	switch event {
 	case "pre-tool-use":
+		if reason := checkPreToolGuardrails(rawIn, wsRoot, taskDir, lang); reason != "" {
+			return writePreToolDeny(out, reason)
+		}
 		cfg, err := settings.Load(workspace.New(wsRoot))
 		if err == nil && !cfg.EffectiveSubtaskBlockNative() {
 			_, err := io.WriteString(out, "{\"decision\":\"allow\"}\n")
@@ -221,25 +233,7 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 		}
 		toolName := strings.ToLower(strings.TrimSpace(hookIn.ToolCall.Name))
 		if toolName == "invoke_subagent" || toolName == "define_subagent" || toolName == "run_workflow" {
-			bin := strings.TrimSpace(os.Getenv("INBOX_BIN"))
-			if bin == "" {
-				bin = resolveHookBinary(wsRoot)
-			}
-			if bin == "" {
-				bin = "inbox"
-			}
-			subtaskCmd := quoteHookArg(bin, runtime.GOOS) + " --workspace " + quoteHookArg(wsRoot, runtime.GOOS) + " subtask"
-			reason := i18n.Tf(lang, "runner.hook.pre_tool_use.block_native_subagent", toolName, subtaskCmd, subtaskCmd)
-			resp := map[string]any{
-				"decision": "deny",
-				"reason":   reason,
-			}
-			data, err := json.Marshal(resp)
-			if err != nil {
-				return err
-			}
-			_, err = out.Write(append(data, '\n'))
-			return err
+			return writePreToolDeny(out, nativeSubagentBlockReason(wsRoot, lang, toolName))
 		}
 		_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")
 		return err
@@ -284,7 +278,7 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 			return err
 		}
 		draft := filepath.Join(taskDir, ".run", "next-receipt.md")
-		reason := validateHandoffDraft(draft, lang)
+		reason := validateHandoffDraft(draft, wsRoot, lang)
 		if reason == "" {
 			_, err := io.WriteString(out, "{}\n")
 			return err
@@ -305,7 +299,7 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 	}
 }
 
-func validateHandoffDraft(draft, lang string) string {
+func validateHandoffDraft(draft, wsRoot, lang string) string {
 	raw, err := os.ReadFile(draft)
 	if errors.Is(err, os.ErrNotExist) {
 		return i18n.Tf(lang, "runner.hook.stop.missing_handoff", draft)
@@ -327,6 +321,9 @@ func validateHandoffDraft(draft, lang string) string {
 	}
 	if !completeHandoff(text) && status != "closed" {
 		return i18n.Tf(lang, "runner.hook.stop.missing_conclusion", draft)
+	}
+	if linkErr := validateHandoffLinks(text, wsRoot, draft, lang); linkErr != "" {
+		return linkErr
 	}
 	return ""
 }

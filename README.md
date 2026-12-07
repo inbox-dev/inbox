@@ -136,7 +136,7 @@ Inbox works out of the box with any editor, and ships optional adapters in [`cli
 - [Architecture](docs/architecture.md) — disk layout and core invariants
 - [Client Protocol](docs/client-protocol.md) — local IPC HTTP/SSE & `inbox api`
 - [Plugins](docs/plugins.md) — Plugin Contract v1 and built-in Dreaming plugin
-- [Homebrew Tap](docs/homebrew-tap.md) — tap setup and release automation
+- [Homebrew Tap](runbooks/homebrew-tap.md) — tap setup and release automation
 
 ## Development
 

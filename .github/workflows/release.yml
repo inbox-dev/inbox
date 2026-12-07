@@ -144,7 +144,7 @@ jobs:
         run: |
           if [ -z "$TAP_TOKEN" ]; then
             echo "HOMEBREW_TAP_TOKEN is not configured; skipping automatic Homebrew tap update."
-            echo "Formula rendered at dist/inbox.rb (attached as workflow artifact). See docs/homebrew-tap.md."
+            echo "Formula rendered at dist/inbox.rb (attached as workflow artifact). See runbooks/homebrew-tap.md."
             exit 0
           fi
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" tap-repo

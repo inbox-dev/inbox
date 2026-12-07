@@ -678,3 +678,21 @@ func TestArchBranchNestingRatchet(t *testing.T) {
 		}
 	}
 }
+
+func TestArchNoDuplicateClaudeMDAndRunbooksIsolated(t *testing.T) {
+	root := repoRoot(t)
+	claudePath := filepath.Join(root, "CLAUDE.md")
+	if info, err := os.Lstat(claudePath); err == nil {
+		if info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("CLAUDE.md must be a symlink to AGENTS.md, not a duplicated regular file")
+		} else if target, err := os.Readlink(claudePath); err != nil || target != "AGENTS.md" {
+			t.Errorf("CLAUDE.md symlink target = %q (err=%v), want AGENTS.md", target, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "runbooks", "homebrew-tap.md")); err != nil {
+		t.Errorf("human ops runbook runbooks/homebrew-tap.md must remain isolated under runbooks/: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "docs", "homebrew-tap.md")); err == nil {
+		t.Errorf("docs/homebrew-tap.md must be isolated under runbooks/, not duplicated in docs/")
+	}
+}

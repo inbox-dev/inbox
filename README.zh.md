@@ -136,7 +136,7 @@ Windows 下默认不创建软链接（无需管理员权限或开发者模式）
 - [架构说明](docs/architecture.md) — 磁盘布局与核心约定
 - [客户端协议](docs/client-protocol.md) — 本地 IPC（HTTP/SSE）与 `inbox api`
 - [插件机制](docs/plugins.md) — Plugin Contract v1 与内置 Dreaming 插件
-- [Homebrew Tap](docs/homebrew-tap.md) — Tap 配置与发版自动更新
+- [Homebrew Tap](runbooks/homebrew-tap.md) — Tap 配置与发版自动更新
 
 ## 开发
 

@@ -8,7 +8,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,13 +18,11 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-var generatedSession = regexp.MustCompile(`(?s)<!-- inbox-session:start -->.*?<!-- inbox-session:end -->\n?`)
-
 func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta) string {
 	fm, body := workspace.ReadDocument(text)
 	head, reply := workspace.SplitAnswer(body)
 	// Replace only our own block; same-named user sections are ordinary content.
-	head = generatedSession.ReplaceAllString(head, "")
+	head = workspace.StripSessionSection(head)
 	if fmEngine, fmModel, fmEffort := receiptModelFields(cfg, meta); fmEngine != "" {
 		fm["engine"] = fmEngine
 		if fmModel != "" {
@@ -41,7 +38,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		effort = meta.Effort
 	}
 	isRunning := fm["status"] == "running"
-	section := "<!-- inbox-session:start -->\n## " + i18n.T(cfg.Language, "receipt.heading.session") + "\n\n"
+	section := "## " + i18n.T(cfg.Language, "receipt.heading.session") + "\n\n"
 	section += fmt.Sprintf("- %s: `%s` · `%s`", i18n.T(cfg.Language, "receipt.session.agent_model"), cleanInlineCode(meta.Engine), cleanInlineCode(model))
 	if effort != "" {
 		section += " · " + i18n.Tf(cfg.Language, "receipt.session.reasoning", cleanInlineCode(effort))
@@ -78,7 +75,6 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 			}
 		}
 	}
-	section += "<!-- inbox-session:end -->\n"
 	body = strings.TrimRight(head, "\n") + "\n\n" + section + "\n## " + i18n.T(cfg.Language, "receipt.heading.reply") + "\n"
 	if reply != "" {
 		body += reply + "\n"

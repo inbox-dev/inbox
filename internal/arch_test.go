@@ -200,7 +200,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 	// standard limits (350 lines/file, 80 lines/func). New files/functions must
 	// stay within the defaults; legacy entries may only shrink.
 	maxFileLines := map[string]int{
-		"cmd/inbox/cmd_subtask.go":               397,
+		"cmd/inbox/cmd_subtask.go":               394,
 		"cmd/inbox/cmd_task.go":                  444,
 		"internal/api/server.go":                 397,
 		"internal/phone/phone.go":                512,

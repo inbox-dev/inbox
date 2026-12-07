@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,8 +16,6 @@ import (
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
-
-var subtaskSessionBlockRE = regexp.MustCompile(`(?s)<!-- inbox-session:start -->.*?<!-- inbox-session:end -->\n?`)
 
 type subtaskSpawnResult struct {
 	ID          string `json:"id"`
@@ -304,7 +301,7 @@ func queueSubtaskClose(taskDir string) (bool, error) {
 func buildSubtaskResult(id, receiptPath, status, raw string, meta workspace.Meta) subtaskWaitResult {
 	_, body := workspace.ReadDocument(raw)
 	head, _ := workspace.SplitAnswer(body)
-	head = subtaskSessionBlockRE.ReplaceAllString(head, "")
+	head = workspace.StripSessionSection(head)
 	model := meta.ActiveModel
 	if model == "" {
 		model = meta.Model

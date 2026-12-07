@@ -112,7 +112,7 @@ func cleanChatBody(role, text string) (body, status string) {
 		fm, stripped := workspace.ReadDocument(docInput)
 		status = sanitizeChatMeta(fm["status"])
 		head, _ := workspace.SplitAnswer(stripped)
-		head = stripGeneratedSessionBlocks(head)
+		head = workspace.StripSessionSection(head)
 		if body = strings.TrimSpace(head); body != "" {
 			return body, status
 		}
@@ -120,71 +120,6 @@ func cleanChatBody(role, text string) (body, status string) {
 	default:
 		return trimmedRaw, ""
 	}
-}
-
-// stripGeneratedSessionBlocks removes Inbox's generated session metadata block
-// outside fenced code blocks so chat.md does not repeat session/quota/resume
-// boilerplate on every round while keeping verbatim code examples intact.
-func stripGeneratedSessionBlocks(text string) string {
-	const (
-		startMarker = "<!-- inbox-session:start -->"
-		endMarker   = "<!-- inbox-session:end -->"
-	)
-	lines := strings.Split(text, "\n")
-	out := make([]string, 0, len(lines))
-	var fenceChar byte
-	var fenceLen int
-	inSession := false
-
-	for i, line := range lines {
-		if inSession {
-			if endIdx := strings.Index(line, endMarker); endIdx >= 0 {
-				inSession = false
-				after := strings.TrimSpace(line[endIdx+len(endMarker):])
-				if after != "" {
-					out = append(out, after)
-				}
-			}
-			continue
-		}
-
-		if fenceLen > 0 {
-			if isClosingFence(line, fenceChar, fenceLen) {
-				fenceChar = 0
-				fenceLen = 0
-			}
-			out = append(out, line)
-			continue
-		}
-
-		if ch, n, ok := openingFence(line); ok && hasClosingFence(lines[i+1:], ch, n) {
-			fenceChar = ch
-			fenceLen = n
-			out = append(out, line)
-			continue
-		}
-
-		if startIdx := strings.Index(line, startMarker); startIdx >= 0 {
-			rest := line[startIdx+len(startMarker):]
-			if endRel := strings.Index(rest, endMarker); endRel >= 0 {
-				combined := strings.TrimSpace(line[:startIdx] + rest[endRel+len(endMarker):])
-				if combined != "" {
-					out = append(out, combined)
-				}
-				continue
-			}
-			if hasLineContaining(lines[i+1:], endMarker) {
-				if before := strings.TrimSpace(line[:startIdx]); before != "" {
-					out = append(out, before)
-				}
-				inSession = true
-				continue
-			}
-		}
-
-		out = append(out, line)
-	}
-	return strings.Join(out, "\n")
 }
 
 type legacyChatEntry struct {
@@ -299,15 +234,6 @@ func isClosingFence(line string, ch byte, minLen int) bool {
 func hasClosingFence(lines []string, ch byte, minLen int) bool {
 	for _, line := range lines {
 		if isClosingFence(line, ch, minLen) {
-			return true
-		}
-	}
-	return false
-}
-
-func hasLineContaining(lines []string, sub string) bool {
-	for _, line := range lines {
-		if strings.Contains(line, sub) {
 			return true
 		}
 	}

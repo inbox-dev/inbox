@@ -20,8 +20,14 @@ func TestSessionReceiptReplacesStaleInfoAndPreservesReply(t *testing.T) {
 	input := workspace.Receipt("review", "en", "Done\n\n## Session\n\nUser authored context") + "unsent reply\n"
 	got := sessionReceipt(input, t.TempDir(), cfg, meta)
 	got = sessionReceipt(got, t.TempDir(), cfg, meta)
-	if strings.Count(got, "<!-- inbox-session:start -->") != 1 || !strings.Contains(got, "User authored context") || !strings.Contains(got, "active-model") || !strings.Contains(got, "75%") || !strings.Contains(got, "input_tokens 3") || !strings.Contains(got, "Progress: [progress.log]") || strings.Index(got, "[progress.log]") > strings.Index(got, "[chat.md]") {
+	if strings.Contains(got, "<!-- inbox-session:") || strings.Count(got, "\n## Session\n") != 2 || !strings.Contains(got, "User authored context") || !strings.Contains(got, "active-model") || !strings.Contains(got, "75%") || !strings.Contains(got, "input_tokens 3") || !strings.Contains(got, "Progress: [progress.log]") || strings.Index(got, "[progress.log]") > strings.Index(got, "[chat.md]") {
 		t.Fatal(got)
+	}
+	// Legacy HTML comment markers are stripped cleanly on refresh.
+	legacyInput := "---\nstatus: review\n---\n## Summary\n\nDone\n\n<!-- inbox-session:start -->\n## Session\n\n- Agent / Model: `codex` · `old-model`\n<!-- inbox-session:end -->\n\n## Your reply\n"
+	refreshedLegacy := sessionReceipt(legacyInput, t.TempDir(), cfg, meta)
+	if strings.Contains(refreshedLegacy, "<!-- inbox-session:") || strings.Contains(refreshedLegacy, "old-model") || strings.Count(refreshedLegacy, "\n## Session\n") != 1 {
+		t.Fatalf("legacy session markers were not cleaned up:\n%s", refreshedLegacy)
 	}
 	_, reply := workspace.SplitAnswer(got)
 	if reply != "unsent reply" {

@@ -517,7 +517,7 @@ func taskSummaryLine(task Task) string {
 	if raw, err := os.ReadFile(filepath.Join(task.Path, "receipt.md")); err == nil {
 		_, body := ReadDocument(string(raw))
 		body, _ = SplitAnswer(body)
-		body = searchSession.ReplaceAllString(body, "")
+		body = StripSessionSection(body)
 		body = searchComments.ReplaceAllString(body, "")
 		for _, line := range strings.Split(body, "\n") {
 			trimmed := strings.TrimSpace(line)

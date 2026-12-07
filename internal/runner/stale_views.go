@@ -124,7 +124,7 @@ func looksLikeReceiptDocument(text string) bool {
 		return false
 	}
 	head, _ := workspace.SplitAnswer(text)
-	return len(head) < len(text) || strings.Contains(text, "<!-- inbox-session:start -->")
+	return len(head) < len(text) || workspace.HasSessionSection(text)
 }
 
 func resolveStaleViewTask(stem, text string, tasks []workspace.Task) (task workspace.Task, ok bool, ambiguous bool) {

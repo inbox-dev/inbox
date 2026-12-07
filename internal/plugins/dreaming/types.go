@@ -109,7 +109,6 @@ func joinRegexAlts(values []string, extra ...string) string {
 }
 
 var (
-	sessionBlockRE  = regexp.MustCompile(`(?s)<!--\s*inbox-session:start\s*-->.*?<!--\s*inbox-session:end\s*-->`)
 	legacySessionRE = regexp.MustCompile(`(?s)\n## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.session")) + `)\n.*?(?:\n## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.reply"), "Your Reply") + `)|\z)`)
 	replySectionRE  = regexp.MustCompile(`(?s)\n## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.reply"), "Your Reply") + `)\b.*`)
 	markdownLinkRE  = regexp.MustCompile(`\[[^\]]+\]\(([^)\s]+)\)`)
@@ -123,7 +122,7 @@ func nowISO() string {
 
 func normalizeReceipt(text string) string {
 	_, body := workspace.ReadDocument(text)
-	body = sessionBlockRE.ReplaceAllString(body, "")
+	body = workspace.StripSessionSection(body)
 	body = legacySessionRE.ReplaceAllString(body, "")
 	body = replySectionRE.ReplaceAllString(body, "")
 	lines := strings.Split(body, "\n")

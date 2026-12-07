@@ -89,7 +89,7 @@ func Search(p Paths, query, project string) ([]SearchMatch, error) {
 			_, body := ReadDocument(raw)
 			if strings.HasSuffix(name, "receipt.md") {
 				body, _ = SplitAnswer(body)
-				body = searchSession.ReplaceAllString(body, "")
+				body = StripSessionSection(body)
 			}
 			body = searchComments.ReplaceAllString(body, "")
 			if name == "request.md" {
@@ -154,7 +154,6 @@ func Search(p Paths, query, project string) ([]SearchMatch, error) {
 
 var searchComments = regexp.MustCompile(`(?s)<!--.*?-->`)
 var searchRound = regexp.MustCompile(`^[0-9]+-receipt\.md$`)
-var searchSession = regexp.MustCompile(`(?s)<!-- inbox-session:start -->.*?<!-- inbox-session:end -->`)
 var searchANSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
 
 func searchPlain(s string) string {

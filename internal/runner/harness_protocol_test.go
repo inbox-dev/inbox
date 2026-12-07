@@ -193,3 +193,140 @@ func TestQuoteHookArgCrossPlatform(t *testing.T) {
 		t.Fatalf("windows trailing backslash mismatch: %q", got)
 	}
 }
+
+func TestHandleHookIgnoresNestedChildConversationRound1(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.Root, "AGENTS.md"), []byte("rules\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	taskDir := p.Task("nested-hook-r1")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("INBOX_WORKSPACE", p.Root)
+	t.Setenv("INBOX_TASK_DIR", taskDir)
+	t.Setenv("INBOX_LANGUAGE", "en")
+	t.Setenv("INBOX_ROUND_ID", "2026-12-07T13:00:00Z")
+	t.Setenv("INBOX_SESSION_ID", "")
+
+	// 1. Parent claims ownership on first SessionStart.
+	var parentStart bytes.Buffer
+	if err := HandleHook(p, "session-start", strings.NewReader(`{"conversationId":"parent-conv"}`), &parentStart); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(parentStart.String(), "[INBOX_TASK]") {
+		t.Fatalf("parent session-start should receive [INBOX_TASK], got: %s", parentStart.String())
+	}
+
+	// 2. Nested child with a different conversationId is passed through on all 3 hooks.
+	var childStart bytes.Buffer
+	if err := HandleHook(p, "session-start", strings.NewReader(`{"conversationId":"child-conv"}`), &childStart); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(childStart.String()) != "{}" {
+		t.Fatalf("nested child session-start should pass through {}, got: %s", childStart.String())
+	}
+
+	var childStop bytes.Buffer
+	if err := HandleHook(p, "stop", strings.NewReader(`{"conversationId":"child-conv"}`), &childStop); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(childStop.String()) != "{}" {
+		t.Fatalf("nested child stop should pass through {}, got: %s", childStop.String())
+	}
+
+	var childPre bytes.Buffer
+	if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"conversationId":"child-conv","toolCall":{"name":"invoke_subagent"}}`), &childPre); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(childPre.String(), `"decision":"allow"`) {
+		t.Fatalf("nested child pre-tool-use should allow, got: %s", childPre.String())
+	}
+
+	// 3. Parent is still enforced on stop and pre-tool-use.
+	var parentStop bytes.Buffer
+	if err := HandleHook(p, "stop", strings.NewReader(`{"conversationId":"parent-conv"}`), &parentStop); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(parentStop.String(), `"decision":"continue"`) {
+		t.Fatalf("parent stop without next-receipt.md should block with continue, got: %s", parentStop.String())
+	}
+
+	var parentPre bytes.Buffer
+	if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"conversationId":"parent-conv","toolCall":{"name":"invoke_subagent"}}`), &parentPre); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(parentPre.String(), `"decision":"deny"`) {
+		t.Fatalf("parent pre-tool-use should deny invoke_subagent, got: %s", parentPre.String())
+	}
+}
+
+func TestHandleHookIgnoresNestedChildAndStaleRound(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.Root, "AGENTS.md"), []byte("rules\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	taskDir := p.Task("nested-hook-r2")
+	if err := workspace.WriteMeta(taskDir, workspace.Meta{
+		RoundID:   "2026-12-07T13:10:00Z",
+		SessionID: "parent-conv",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("INBOX_WORKSPACE", p.Root)
+	t.Setenv("INBOX_TASK_DIR", taskDir)
+	t.Setenv("INBOX_LANGUAGE", "en")
+	t.Setenv("INBOX_ROUND_ID", "2026-12-07T13:10:00Z")
+	t.Setenv("INBOX_SESSION_ID", "parent-conv")
+
+	// Nested child during Round 2+ is rejected before touching hook-owner.json.
+	var childStop bytes.Buffer
+	if err := HandleHook(p, "stop", strings.NewReader(`{"conversationId":"child-conv"}`), &childStop); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(childStop.String()) != "{}" {
+		t.Fatalf("nested child stop on resumed round should pass through {}, got: %s", childStop.String())
+	}
+
+	// Parent on current round is enforced.
+	var parentStop bytes.Buffer
+	if err := HandleHook(p, "stop", strings.NewReader(`{"conversationId":"parent-conv"}`), &parentStop); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(parentStop.String(), `"decision":"continue"`) {
+		t.Fatalf("parent stop on resumed round should enforce handoff, got: %s", parentStop.String())
+	}
+
+	// Orphaned process carrying a previous round's INBOX_ROUND_ID is ignored.
+	t.Setenv("INBOX_ROUND_ID", "2026-12-07T13:00:00Z")
+	var staleStop bytes.Buffer
+	if err := HandleHook(p, "stop", strings.NewReader(`{"conversationId":"parent-conv"}`), &staleStop); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(staleStop.String()) != "{}" {
+		t.Fatalf("stale round stop should pass through {}, got: %s", staleStop.String())
+	}
+}
+
+func TestCleanInboxEnvStripsRoundAndSessionIDs(t *testing.T) {
+	cleaned := cleanInboxEnv([]string{
+		"PATH=/usr/bin",
+		"INBOX_TASK_DIR=/tmp/task",
+		"INBOX_ROUND_ID=r1",
+		"INBOX_SESSION_ID=s1",
+		"KEEP_ME=1",
+	})
+	joined := strings.Join(cleaned, "\n")
+	if strings.Contains(joined, "INBOX_") {
+		t.Fatalf("cleanInboxEnv leaked INBOX_* vars: %v", cleaned)
+	}
+	if !strings.Contains(joined, "PATH=/usr/bin") || !strings.Contains(joined, "KEEP_ME=1") {
+		t.Fatalf("cleanInboxEnv dropped non-inbox vars: %v", cleaned)
+	}
+}

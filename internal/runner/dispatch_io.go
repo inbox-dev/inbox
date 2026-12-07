@@ -65,7 +65,7 @@ func (r *roundIO) closeAll() {
 	_ = r.stderr.Close()
 }
 
-func (s *Service) buildTaskEnv(task, id, goal, parent string, namingProject bool, lang string) []string {
+func (s *Service) buildTaskEnv(task, id, goal, parent, roundID, sessionID string, namingProject bool, lang string) []string {
 	namingVal := "0"
 	if namingProject {
 		namingVal = "1"
@@ -77,6 +77,12 @@ func (s *Service) buildTaskEnv(task, id, goal, parent string, namingProject bool
 		"INBOX_HANDOFF_PATH=" + filepath.Join(task, ".run", "next-receipt.md"),
 		"INBOX_LANGUAGE=" + lang,
 		"INBOX_PROJECT_NAMING=" + namingVal,
+	}
+	if roundID != "" {
+		env = append(env, "INBOX_ROUND_ID="+roundID)
+	}
+	if sessionID != "" {
+		env = append(env, "INBOX_SESSION_ID="+sessionID)
 	}
 	if bin := resolveHookBinary(s.paths.Root); bin != "" {
 		env = append(env, "INBOX_BIN="+bin)
@@ -193,7 +199,8 @@ func cleanInboxEnv(env []string) []string {
 		key, _, _ := strings.Cut(kv, "=")
 		switch key {
 		case "INBOX_WORKSPACE", "INBOX_TASK_DIR", "INBOX_TASK_ID", "INBOX_HANDOFF_PATH",
-			"INBOX_LANGUAGE", "INBOX_PROJECT_NAMING", "INBOX_GOAL", "INBOX_PARENT_TASK_ID", "INBOX_BIN":
+			"INBOX_LANGUAGE", "INBOX_PROJECT_NAMING", "INBOX_GOAL", "INBOX_PARENT_TASK_ID", "INBOX_BIN",
+			"INBOX_ROUND_ID", "INBOX_SESSION_ID":
 			continue
 		}
 		out = append(out, kv)

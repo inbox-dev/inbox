@@ -192,12 +192,11 @@ func ensureAgyHarnessFiles(p workspace.Paths, cfg settings.Config) (bool, error)
 func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) error {
 	taskDir := strings.TrimSpace(os.Getenv("INBOX_TASK_DIR"))
 	if taskDir == "" {
-		if event == "pre-tool-use" {
-			_, err := io.WriteString(out, "{\"decision\":\"allow\"}\n")
-			return err
-		}
-		_, err := io.WriteString(out, "{}\n")
-		return err
+		return writeHookPassThrough(event, out)
+	}
+	rawIn, _ := io.ReadAll(io.LimitReader(in, 1<<20))
+	if !hookSessionMatches(taskDir, extractHookConversationID(rawIn)) {
+		return writeHookPassThrough(event, out)
 	}
 	wsRoot := strings.TrimSpace(os.Getenv("INBOX_WORKSPACE"))
 	if wsRoot == "" {
@@ -217,8 +216,8 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 				Name string `json:"name"`
 			} `json:"toolCall"`
 		}
-		if raw, err := io.ReadAll(io.LimitReader(in, 1<<20)); err == nil && len(raw) > 0 {
-			_ = json.Unmarshal(raw, &hookIn)
+		if len(rawIn) > 0 {
+			_ = json.Unmarshal(rawIn, &hookIn)
 		}
 		toolName := strings.ToLower(strings.TrimSpace(hookIn.ToolCall.Name))
 		if toolName == "invoke_subagent" || toolName == "define_subagent" || toolName == "run_workflow" {
@@ -277,8 +276,8 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 			TerminationReason  string `json:"terminationReason"`
 			Error              string `json:"error"`
 		}
-		if raw, err := io.ReadAll(io.LimitReader(in, 1<<20)); err == nil && len(raw) > 0 {
-			_ = json.Unmarshal(raw, &hookIn)
+		if len(rawIn) > 0 {
+			_ = json.Unmarshal(rawIn, &hookIn)
 		}
 		if hookIn.ContinuationActive || hookIn.TerminationReason == "USER_CANCELED" || hookIn.TerminationReason == "ERROR" || hookIn.Error != "" {
 			_, err := io.WriteString(out, "{}\n")

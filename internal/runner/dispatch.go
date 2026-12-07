@@ -138,7 +138,7 @@ func (s *Service) resolveDispatchTarget(cfg settings.Config, task, answer string
 	}, nil
 }
 
-func (s *Service) buildLaunchCommand(parent context.Context, cfg settings.Config, task, id, answer string, t *dispatchTarget, request []byte) (executor.Command, error) {
+func (s *Service) buildLaunchCommand(parent context.Context, cfg settings.Config, task, id, answer, roundID string, t *dispatchTarget, request []byte) (executor.Command, error) {
 	requestFields, _ := workspace.ReadDocument(string(request))
 	computerUse := strings.EqualFold(requestFields["computer_use"], "true")
 	goal := strings.TrimSpace(t.meta.Goal)
@@ -146,7 +146,11 @@ func (s *Service) buildLaunchCommand(parent context.Context, cfg settings.Config
 		goal = strings.TrimSpace(requestFields["goal"])
 	}
 	namingProject := t.meta.Naming != nil && t.meta.Naming.Project
-	taskEnv := s.buildTaskEnv(task, id, goal, t.meta.Parent, namingProject, cfg.Language)
+	resumeSession := ""
+	if t.resume {
+		resumeSession = t.meta.SessionID
+	}
+	taskEnv := s.buildTaskEnv(task, id, goal, t.meta.Parent, roundID, resumeSession, namingProject, cfg.Language)
 	nativeProtocol, devInstructions := s.resolveProtocol(cfg, task, goal, t.meta.Parent, namingProject, t.resume, t.caps)
 	if err := os.MkdirAll(filepath.Join(task, "scratch"), 0755); err != nil {
 		return executor.Command{}, err
@@ -158,6 +162,7 @@ func (s *Service) buildLaunchCommand(parent context.Context, cfg settings.Config
 		_ = os.Rename(draft, filepath.Join(runDir, "stale-receipt.md"))
 	}
 	_ = os.Remove(filepath.Join(runDir, "last-message.md"))
+	_ = os.Remove(filepath.Join(runDir, hookOwnerFile))
 	spec := executor.RunSpec{
 		WorkspaceRoot: s.paths.Root, TaskDir: task, RunDir: runDir, ProjectDir: t.project,
 		Prompt: prompt, DeveloperInstructions: devInstructions, ContractPath: filepath.Join(s.paths.Root, "settings", "contract.md"),
@@ -223,7 +228,8 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 	if err != nil {
 		return err
 	}
-	launch, err := s.buildLaunchCommand(parent, cfg, task, id, answer, t, request)
+	started := time.Now().Format(time.RFC3339Nano)
+	launch, err := s.buildLaunchCommand(parent, cfg, task, id, answer, started, t, request)
 	if err != nil {
 		return err
 	}
@@ -243,7 +249,6 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		return err
 	}
 	quotaCtx, cancelQuota := context.WithCancel(context.Background())
-	started := time.Now().Format(time.RFC3339Nano)
 	state := &eventState{session: t.meta.SessionID, roundID: started, answer: answer, resume: t.resume}
 	if t.resume {
 		state.expectedSession = t.meta.SessionID

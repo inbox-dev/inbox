@@ -127,19 +127,9 @@ func subtaskSpawnCommand(p workspace.Paths, args []string, in io.Reader, out io.
 	if parent == "" || !workspace.SafeID(parent) {
 		return errors.New("parent task ID is required (pass --parent ID or run inside an Inbox task)")
 	}
-	var text string
-	var err error
-	if strings.TrimSpace(*fileFlag) != "" {
-		raw, readErr := os.ReadFile(strings.TrimSpace(*fileFlag))
-		if readErr != nil {
-			return readErr
-		}
-		text = strings.TrimSpace(string(raw))
-	} else {
-		text, err = readText(fs.Args(), in)
-		if err != nil {
-			return err
-		}
+	text, err := readSubtaskBody(*fileFlag, fs.Args(), in)
+	if err != nil {
+		return err
 	}
 	if strings.TrimSpace(text) == "" {
 		return errors.New(i18n.T(lang, "cli.task.submit.empty"))
@@ -160,33 +150,8 @@ func subtaskSpawnCommand(p workspace.Paths, args []string, in io.Reader, out io.
 	if id == parent {
 		return fmt.Errorf("subtask id %q cannot match parent task id", id)
 	}
-	target := filepath.Join(p.Queue(), id+".md")
-	f, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	target, err := enqueueSubtaskFile(p, id, parent, project, *engineFlag, *modelFlag, *effortFlag, text)
 	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	fields := map[string]string{
-		"id":     id,
-		"parent": parent,
-	}
-	if project != "" {
-		fields["project"] = project
-	}
-	if v := strings.TrimSpace(*engineFlag); v != "" {
-		fields["engine"] = v
-	}
-	if v := strings.TrimSpace(*modelFlag); v != "" {
-		fields["model"] = v
-	}
-	if v := strings.TrimSpace(*effortFlag); v != "" {
-		fields["effort"] = v
-	}
-	if _, err := f.WriteString(workspace.Document(fields, text+"\n")); err != nil {
-		return err
-	}
-	if err := f.Sync(); err != nil {
 		return err
 	}
 	// Record early on parent so `subtask list/wait --parent` can track it even before intake ticks.
@@ -199,18 +164,53 @@ func subtaskSpawnCommand(p workspace.Paths, args []string, in io.Reader, out io.
 	effEngine, effModel, effEffort := cfg.ResolveTaskModel(*engineFlag, *modelFlag, *effortFlag, true)
 	if *jsonOut {
 		return printJSON(out, subtaskSpawnResult{
-			ID:          id,
-			Parent:      parent,
-			Project:     project,
-			Engine:      effEngine,
-			Model:       effModel,
-			Effort:      effEffort,
-			QueuePath:   target,
-			ReceiptPath: filepath.Join(p.Task(id), "receipt.md"),
+			ID: id, Parent: parent, Project: project,
+			Engine: effEngine, Model: effModel, Effort: effEffort,
+			QueuePath: target, ReceiptPath: filepath.Join(p.Task(id), "receipt.md"),
 		})
 	}
 	fmt.Fprintln(out, id)
 	return nil
+}
+
+func readSubtaskBody(fileFlag string, args []string, in io.Reader) (string, error) {
+	if p := strings.TrimSpace(fileFlag); p != "" {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return "", err
+		}
+		return strings.TrimSpace(string(raw)), nil
+	}
+	return readText(args, in)
+}
+
+func enqueueSubtaskFile(p workspace.Paths, id, parent, project, engine, model, effort, text string) (string, error) {
+	target := filepath.Join(p.Queue(), id+".md")
+	f, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	fields := map[string]string{"id": id, "parent": parent}
+	if project != "" {
+		fields["project"] = project
+	}
+	if v := strings.TrimSpace(engine); v != "" {
+		fields["engine"] = v
+	}
+	if v := strings.TrimSpace(model); v != "" {
+		fields["model"] = v
+	}
+	if v := strings.TrimSpace(effort); v != "" {
+		fields["effort"] = v
+	}
+	if _, err := f.WriteString(workspace.Document(fields, text+"\n")); err != nil {
+		return "", err
+	}
+	if err := f.Sync(); err != nil {
+		return "", err
+	}
+	return target, nil
 }
 
 func subtaskWaitCommand(p workspace.Paths, args []string, out io.Writer) error {
@@ -254,66 +254,9 @@ func subtaskWaitCommand(p workspace.Paths, args []string, out io.Writer) error {
 			return fmt.Errorf("invalid subtask id %q", id)
 		}
 	}
-	if *poll < 50*time.Millisecond {
-		*poll = 50 * time.Millisecond
-	}
-	started := time.Now()
-	var deadline time.Time
-	if *timeout > 0 {
-		deadline = started.Add(*timeout)
-	}
-	const missingGrace = 10 * time.Second
-
-	results := make(map[string]subtaskWaitResult, len(ids))
-	for len(results) < len(ids) {
-		for _, id := range ids {
-			if _, done := results[id]; done {
-				continue
-			}
-			taskDir := p.Task(id)
-			receiptPath := filepath.Join(taskDir, "receipt.md")
-			raw, err := os.ReadFile(receiptPath)
-			if errors.Is(err, os.ErrNotExist) {
-				if _, qerr := os.Stat(filepath.Join(p.Queue(), id+".md")); errors.Is(qerr, os.ErrNotExist) && time.Since(started) > missingGrace {
-					return fmt.Errorf("subtask %q not found in queue or tasks", id)
-				}
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			status := workspace.Status(string(raw))
-			if status == "" || status == "running" {
-				continue
-			}
-			meta, _ := workspace.ReadMeta(taskDir)
-			// Wait until the executor has handed back cleanly or exited so we never read a partial receipt.
-			if meta.PID != 0 && !meta.HandedBack {
-				continue
-			}
-			res := buildSubtaskResult(id, receiptPath, status, string(raw), meta)
-			if *archive && status == "review" && meta.Fault == "" {
-				if queued, qerr := queueSubtaskClose(taskDir); qerr == nil && queued {
-					res.Archived = true
-				}
-			} else if status == "closed" {
-				res.Archived = true
-			}
-			results[id] = res
-		}
-		if len(results) >= len(ids) {
-			break
-		}
-		if !deadline.IsZero() && time.Now().After(deadline) {
-			var pending []string
-			for _, id := range ids {
-				if _, ok := results[id]; !ok {
-					pending = append(pending, id)
-				}
-			}
-			return fmt.Errorf("timed out waiting for subtask(s): %s", strings.Join(pending, ", "))
-		}
-		time.Sleep(*poll)
+	results, err := waitForSubtasks(p, ids, *archive, *timeout, *poll)
+	if err != nil {
+		return err
 	}
 
 	ordered := make([]subtaskWaitResult, 0, len(ids))

@@ -141,3 +141,15 @@ func (Executor) ResumeHint(command, projectDir, sessionID string) string {
 	}
 	return "cd " + executor.QuoteShell(projectDir) + " && " + executor.QuoteShell(command) + " --session-id " + executor.QuoteShell(sessionID)
 }
+
+func (Executor) Capabilities() executor.Capabilities {
+	return executor.Capabilities{
+		RequireCompletionEvent:          true,
+		RequireCompletedForEarlyHandoff: true,
+	}
+}
+
+var (
+	_ executor.CapabilitiesProvider = Executor{}
+	_ executor.ProgressParser       = Executor{}
+)

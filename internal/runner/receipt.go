@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/executor"
 	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -190,9 +191,11 @@ func formatQuotaText(engine string, raw json.RawMessage, model, lang string) str
 	if len(raw) == 0 {
 		return ""
 	}
-	if engine == "agy" {
-		if text := agyQuotaText(raw, model, lang); text != "" {
-			return text
+	if adapter, ok := executors.Get(engine); ok {
+		if formatter, ok := adapter.(executor.QuotaFormatter); ok {
+			if text := formatter.FormatQuota(raw, model, lang); text != "" {
+				return text
+			}
 		}
 	}
 	return quotaText(raw, lang)

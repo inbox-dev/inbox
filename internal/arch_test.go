@@ -137,18 +137,9 @@ func TestArchNoEditorSpecificURIsInCore(t *testing.T) {
 func TestArchNoNewEngineBranchesInCore(t *testing.T) {
 	root := repoRoot(t)
 	engines := map[string]bool{"agy": true, "codex": true, "grok": true, "pi": true}
-	// Self-tightening ratchet: existing engine-specific branches outside internal/executor
-	// and internal/capabilities may only shrink, never grow. Move engine behavior into
-	// internal/executor instead of adding new `if engine == "..."` patches.
-	maxBranchesByFile := map[string]int{
-		"internal/runner/agy.go":            2,
-		"internal/runner/classification.go": 5,
-		"internal/runner/dispatch.go":       5,
-		"internal/runner/handoff.go":        13,
-		"internal/runner/model_sync.go":     1,
-		"internal/runner/progress_log.go":   4,
-		"internal/runner/receipt.go":        1,
-	}
+	// Self-tightening ratchet: core packages outside internal/executor and
+	// internal/capabilities must have zero hardcoded engine-name branches.
+	maxBranchesByFile := map[string]int{}
 
 	isEngineLit := func(expr ast.Expr) bool {
 		lit, ok := expr.(*ast.BasicLit)
@@ -209,29 +200,24 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 	// standard limits (350 lines/file, 80 lines/func). New files/functions must
 	// stay within the defaults; legacy entries may only shrink.
 	maxFileLines := map[string]int{
-		"cmd/inbox/cmd_subtask.go":               454,
+		"cmd/inbox/cmd_subtask.go":               397,
 		"cmd/inbox/cmd_task.go":                  444,
 		"internal/api/server.go":                 397,
 		"internal/phone/phone.go":                512,
 		"internal/plugins/dreaming/auditor.go":   719,
 		"internal/plugins/dreaming/collector.go": 442,
-		"internal/runner/classification.go":      415,
+		"internal/runner/classification.go":      402,
 		"internal/runner/daemon.go":              469,
-		"internal/runner/dispatch.go":            445,
-		"internal/runner/handoff.go":             500,
+		"internal/runner/handoff.go":             393,
 		"internal/runner/intake.go":              428,
 		"internal/runner/lifecycle.go":           609,
-		"internal/runner/progress_log.go":        380,
 		"internal/settings/config.go":            430,
 		"internal/workspace/projects.go":         642,
 		"internal/workspace/workspace.go":        570,
 	}
 	maxFuncLines := map[string]int{
-		"cmd/inbox/api.go:apiCommand":                                  222,
 		"cmd/inbox/cmd_config.go:setConfig":                            81,
 		"cmd/inbox/cmd_init.go:initialize":                             138,
-		"cmd/inbox/cmd_subtask.go:subtaskSpawnCommand":                 103,
-		"cmd/inbox/cmd_subtask.go:subtaskWaitCommand":                  130,
 		"internal/api/links.go:ResolveLink":                            90,
 		"internal/capabilities/codex.go:codexMCP":                      95,
 		"internal/capabilities/json_engines.go:jsonMCP":                88,
@@ -250,11 +236,10 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/plugins/dreaming/validator.go:Validate":              125,
 		"internal/runner/attachments.go:copyAttachmentsWithCleanup":    131,
 		"internal/runner/classification.go:classifyIntake":             82,
-		"internal/runner/classification.go:classifyOnce":               81,
 		"internal/runner/daemon.go:RunWithOptions":                     100,
-		"internal/runner/dispatch.go:startWithOptions":                 368,
+		"internal/runner/dispatch.go:startWithOptions":                 81,
 		"internal/runner/handoff.go:acceptReceipt":                     95,
-		"internal/runner/handoff.go:finish":                            190,
+		"internal/runner/handoff.go:finish":                            85,
 		"internal/runner/harness_protocol.go:HandleHook":               116,
 		"internal/runner/intake.go:createNamed":                        113,
 		"internal/runner/intake.go:intakeSource":                       102,
@@ -263,7 +248,6 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/model_sync.go:syncTaskModel":                  122,
 		"internal/runner/peer.go:peer":                                 97,
 		"internal/runner/process_recovery.go:adoptProcess":             119,
-		"internal/runner/progress_log.go:extractProgressEvents":        332,
 		"internal/runner/schedules.go:schedule":                        110,
 		"internal/service/service.go:Execute":                          93,
 		"internal/settings/config.go:Validate":                         132,
@@ -653,9 +637,7 @@ func TestArchBranchNestingRatchet(t *testing.T) {
 		"internal/plugin/plugin.go:ConfigFor":                       5,
 		"internal/plugins/dreaming/validator.go:Validate":           5,
 		"internal/runner/attachments.go:copyAttachmentsWithCleanup": 5,
-		"internal/runner/handoff.go:finish":                         6,
 		"internal/runner/lifecycle.go:setStatus":                    5,
-		"internal/runner/progress_log.go:extractProgressEvents":     6,
 		"internal/runner/stream.go:drain":                           7,
 		"internal/workspace/projects.go:pruneArchiveLinks":          5,
 		"internal/workspace/projects.go:syncProjectViews":           5,

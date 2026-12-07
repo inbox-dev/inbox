@@ -234,4 +234,41 @@ func ParseQuota(raw []byte) (json.RawMessage, error) {
 	return envelope.Command.Data, nil
 }
 
-var _ executor.RetryClassifier = Executor{}
+func (Executor) Capabilities() executor.Capabilities {
+	return executor.Capabilities{
+		ResetSessionOnModelChange: true,
+		ToleratePostHandoffError:  true,
+		KeepDraftUntilExit:        true,
+		HandoffQuietWindow:        5 * time.Second,
+		LogFailureToProgress:      true,
+		WorkspaceHooksProtocol:    true,
+		AsyncQuotaProbe:           true,
+	}
+}
+
+func (Executor) FormatQuota(raw json.RawMessage, model, lang string) string {
+	return FormatQuota(raw, model, lang)
+}
+
+func (Executor) BuildClassificationCommand(cfg executor.Config, prompt, _ string) (executor.ClassificationCommand, error) {
+	return executor.ClassificationCommand{
+		Args: []string{"-p", prompt, "--output-format", "json", "--mode", "plan", "--sandbox", "--model", cfg.Model, "--effort", "high", "--print-timeout", "60s"},
+		UnwrapOutput: func(raw []byte) []byte {
+			var outer struct {
+				Response string `json:"response"`
+			}
+			if json.Unmarshal(raw, &outer) == nil && outer.Response != "" {
+				return []byte(outer.Response)
+			}
+			return raw
+		},
+	}, nil
+}
+
+var (
+	_ executor.RetryClassifier      = Executor{}
+	_ executor.CapabilitiesProvider = Executor{}
+	_ executor.QuotaFormatter       = Executor{}
+	_ executor.Classifier           = Executor{}
+	_ executor.ProgressParser       = Executor{}
+)

@@ -4,11 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
-	"github.com/inbox-dev/inbox/internal/i18n"
-	"github.com/inbox-dev/inbox/internal/plugins"
-	"github.com/inbox-dev/inbox/internal/settings"
-	"github.com/inbox-dev/inbox/internal/workspace"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -16,6 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/inbox-dev/inbox/internal/i18n"
+	"github.com/inbox-dev/inbox/internal/plugins"
+	"github.com/inbox-dev/inbox/internal/settings"
+	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
 func joinRegexAlts(values []string, extra ...string) string {
@@ -58,7 +58,8 @@ func applyLiveStateToMeta(meta *workspace.Meta, st *eventState) bool {
 	}
 	st.mu.RLock()
 	defer st.mu.RUnlock()
-	if (st.failed != "" && meta.Engine != "agy") || (meta.Engine == "grok" && !st.completed) {
+	caps := engineCaps(meta.Engine)
+	if (st.failed != "" && !caps.ToleratePostHandoffError) || (caps.RequireCompletedForEarlyHandoff && !st.completed) {
 		return false
 	}
 	if st.session != "" {
@@ -112,7 +113,7 @@ func (s *Service) prefetchReadyCodexMetrics() map[string]codexRoundMetrics {
 			continue
 		}
 		meta, err := workspace.ReadMeta(taskDir)
-		if err != nil || meta.HandedBack || meta.Engine != "codex" {
+		if err != nil || meta.HandedBack || !engineCaps(meta.Engine).ExternalSessionMetrics {
 			continue
 		}
 		if c.session != "" {
@@ -165,11 +166,8 @@ func (s *Service) publishReadyReceiptWithMetrics(cfg settings.Config, t workspac
 	if err != nil {
 		return err
 	}
-	quietFor := 250 * time.Millisecond
-	if meta.Engine == "agy" {
-		quietFor = 5 * time.Second
-	}
-	if !info.Mode().IsRegular() || time.Since(info.ModTime()) < quietFor {
+	caps := engineCaps(meta.Engine)
+	if !info.Mode().IsRegular() || time.Since(info.ModTime()) < caps.HandoffQuietWindow {
 		return nil
 	}
 	raw, err := os.ReadFile(draft)
@@ -187,7 +185,7 @@ func (s *Service) publishReadyReceiptWithMetrics(cfg settings.Config, t workspac
 	} else if workspace.Status(string(current)) != "running" {
 		return nil
 	}
-	if meta.Engine == "codex" && meta.SessionID != "" {
+	if caps.ExternalSessionMetrics && meta.SessionID != "" {
 		if metrics, ok := preloaded[t.ID]; ok {
 			applyCodexRoundMetrics(&meta, metrics)
 		} else if preloaded == nil {
@@ -217,8 +215,9 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	if state.session != "" {
 		quotaMeta.SessionID = state.session
 	}
+	caps := engineCaps(engine)
 	var codexMetrics codexRoundMetrics
-	if engine == "codex" {
+	if caps.ExternalSessionMetrics {
 		metrics, err := readRoundCodexMetrics(codexHomeDir(), quotaMeta)
 		if err != nil {
 			slog.Warn("quota snapshot failed", "task", filepath.Base(task), "error", err)
@@ -248,28 +247,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		slog.Error("metadata lost", "task", filepath.Base(task), "error", err)
 		return
 	}
-	meta.PID = 0
-	meta.ProcessIdentity = ""
-	resetTailState(task)
-	_ = os.Remove(filepath.Join(task, ".run", "stdin.txt"))
-	if state.session != "" && meta.Engine == engine {
-		meta.SessionID = state.session
-	}
-	if len(state.usage) > 0 {
-		meta.Usage = state.usage
-	}
-	if state.contextTokens > 0 {
-		meta.ContextTokens = state.contextTokens
-	}
-	if state.contextWindow > 0 {
-		meta.ContextWindow = state.contextWindow
-	}
-	if state.steps > meta.Steps {
-		meta.Steps = state.steps
-	}
-	if engine == "codex" && quotaMeta.Started == meta.Started && quotaMeta.SessionID == meta.SessionID {
-		applyCodexRoundMetrics(&meta, codexMetrics)
-	}
+	applyExitStateToMeta(&meta, task, engine, state, quotaMeta, codexMetrics, caps)
 	_ = workspace.WriteMeta(task, meta)
 	draft := filepath.Join(task, ".run", "next-receipt.md")
 	currentReceipt, readErr := os.ReadFile(filepath.Join(task, "receipt.md"))
@@ -282,109 +260,24 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		cfg = currentCfg
 	}
 	if meta.HandedBack {
-		if engine == "agy" {
-			_ = os.Remove(draft)
-			slog.Info("agy exited after receipt", "task", filepath.Base(task), "failed_event", state.failed != "", "exit_error", waitErr != nil)
-		}
-		// Never rewrite receipt.md after handoff: once published and notified,
-		// the receipt is user-editable space. Final metrics are already
-		// persisted in session.json above for API consumers and later turns.
-		if interrupted {
-			if parent.Err() == nil && cfgErr == nil && plugins.TaskAllowed(cfg, task) {
-				if current, err := os.ReadFile(filepath.Join(task, "receipt.md")); err == nil && workspace.Status(string(current)) == "running" {
-					if meta.Pending != "" {
-						if err := s.start(parent, cfg, task, meta.Pending, true); err != nil {
-							_ = s.fail(task, cfg, err.Error())
-						}
-					} else if meta.Queued {
-						if err := s.start(parent, cfg, task, "", false); err != nil {
-							_ = s.fail(task, cfg, err.Error())
-						}
-					}
-				}
-			}
-			return
-		}
-		if engine != "agy" && (waitErr != nil || state.failed != "") {
-			reason := state.failed
-			if reason == "" {
-				reason = fmt.Sprint(waitErr)
-			}
-			slog.Error("round failed after handoff", "task", filepath.Base(task), "engine", engine, "reason", reason)
-			_ = s.fail(task, cfg, i18n.Tf(cfg.Language, "runner.fault.exit_after_handoff", reason))
-			return
-		}
-		if len(meta.QueuedReplies) > 0 && cfgErr == nil {
-			s.dispatchQueuedContinuation(parent, cfg, task, meta)
-		}
+		s.handlePostHandoffExit(parent, cfg, cfgErr, task, engine, draft, meta, state, waitErr, interrupted, caps)
 		return
 	}
 	statusChanged := workspace.Status(string(currentReceipt)) != "running"
 	pluginDisabled := cfgErr == nil && !plugins.TaskAllowed(cfg, task)
 	if statusChanged || pluginDisabled || cfgErr != nil {
 		interrupted = true
-		if statusChanged {
-			if err := saveDirectDraft(task, cfg, &meta, string(currentReceipt)); err != nil {
-				slog.Warn("direct draft preserved in receipt", "task", filepath.Base(task), "error", err)
-			}
-		}
-		if pluginDisabled {
-			if err := s.holdDisabledPlugin(task, cfg, string(currentReceipt), workspace.Status(string(currentReceipt))); err != nil {
-				slog.Warn("plugin replies remain queued", "task", filepath.Base(task), "error", err)
-			}
-		}
-		if cfgErr != nil {
-			slog.Warn("completion deferred after configuration changed", "task", filepath.Base(task), "error", cfgErr)
-		}
+		s.preserveInterruptedState(task, cfg, &meta, string(currentReceipt), statusChanged, pluginDisabled, cfgErr)
 	}
 	if interrupted {
-		if _, err := os.Stat(draft); err == nil {
-			_ = os.Rename(draft, filepath.Join(task, ".run", "interrupted-receipt.md"))
-		}
-		slog.Info("round interrupted", "task", filepath.Base(task), "engine", engine)
-		if parent.Err() != nil {
-			if !statusChanged {
-				_ = s.setStatus(task, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.service_stopped"))
-			}
-			return
-		}
-		current, _ := os.ReadFile(filepath.Join(task, "receipt.md"))
-		if cfgErr == nil && !pluginDisabled && workspace.Status(string(current)) == "running" {
-			if meta.Pending != "" {
-				if err := s.start(parent, cfg, task, meta.Pending, true); err != nil {
-					_ = s.fail(task, cfg, err.Error())
-				}
-			} else if meta.Queued {
-				if err := s.start(parent, cfg, task, "", false); err != nil {
-					_ = s.fail(task, cfg, err.Error())
-				}
-			}
-		}
+		s.handleInterruptedExit(parent, cfg, cfgErr, task, engine, draft, meta, statusChanged, pluginDisabled)
 		return
 	}
 	if s.finishAgy(cfg, task, engine, draft, meta, state, waitErr) {
 		return
 	}
-
-	if waitErr != nil || ((engine == "codex" || engine == "grok") && !state.completed) || state.failed != "" {
-		if _, err := os.Stat(draft); err == nil {
-			_ = os.Rename(draft, filepath.Join(task, ".run", "failed-receipt.md"))
-		}
-		reason := state.failed
-		if reason == "" {
-			if waitErr != nil {
-				reason = waitErr.Error()
-			} else {
-				reason = "model turn ended without a completion event"
-			}
-		}
-		if engine == "agy" {
-			if block := formatLabeledBlock("agy error", reason); block != "" {
-				_ = writeProgressLog(task, []string{block})
-			}
-		}
-		slog.Error("round failed", "task", filepath.Base(task), "engine", engine, "reason", reason)
-		_ = s.fail(task, cfg, reason)
+	if waitErr != nil || (caps.RequireCompletionEvent && !state.completed) || state.failed != "" {
+		s.handleFailedExit(cfg, task, engine, draft, state, waitErr, caps)
 		return
 	}
 	next, ok := s.loadCompletedReceiptDraft(task, cfg, state, draft)
@@ -480,7 +373,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	_ = os.MkdirAll(filepath.Dir(prev), 0755)
 	_ = workspace.AtomicWrite(prev, next, 0600)
 	_ = writeChatEntry(task, "agent", string(next))
-	if engine != "agy" || meta.PID == 0 {
+	if !engineCaps(engine).KeepDraftUntilExit || meta.PID == 0 {
 		_ = os.Remove(draft)
 	}
 	meta.Updated = now.Format(time.RFC3339)

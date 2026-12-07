@@ -41,10 +41,6 @@ func agyQuotaLeft(raw json.RawMessage, model string) map[string]int {
 	return agyexec.QuotaLeft(raw, model)
 }
 
-func agyQuotaText(raw json.RawMessage, model, lang string) string {
-	return agyexec.FormatQuota(raw, model, lang)
-}
-
 func truncateRunes(s string, max int) string {
 	r := []rune(s)
 	if len(r) <= max {
@@ -80,7 +76,7 @@ func agyStderrTail(task string) string {
 // 2. Recover stale conversation-level ERROR statuses on an otherwise clean turn.
 // 3. Auto-retry zero-step transient network startup errors with bounded backoff.
 func (s *Service) finishAgy(cfg settings.Config, task, engine, draft string, meta workspace.Meta, state *eventState, waitErr error) bool {
-	if engine != "agy" {
+	if !engineCaps(engine).ToleratePostHandoffError {
 		return false
 	}
 	if next, err := os.ReadFile(draft); err == nil && completeHandoff(string(next)) {
@@ -140,11 +136,11 @@ type agyQuotaResult struct {
 
 // startAgyQuotaProbe never waits for agy usage on the receipt handoff path. The
 // caller owns the returned channel and ties parent to the current round.
-func startAgyQuotaProbe(parent context.Context, cfg settings.Config, model string) <-chan agyQuotaResult {
+func startAgyQuotaProbe(parent context.Context, cfg settings.Config, engine, model string) <-chan agyQuotaResult {
 	result := make(chan agyQuotaResult, 1)
 	go func() {
 		defer close(result)
-		command := cfg.Engines["agy"].Command
+		command := cfg.Engines[engine].Command
 		if command == "" {
 			result <- agyQuotaResult{Err: errors.New("agy command is not configured")}
 			return
@@ -222,7 +218,7 @@ func (s *Service) collectAgyQuota(task, roundID string, result <-chan agyQuotaRe
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
 	meta, err := workspace.ReadMeta(task)
-	if err != nil || meta.RoundID != roundID || meta.Engine != "agy" {
+	if err != nil || meta.RoundID != roundID || !engineCaps(meta.Engine).AsyncQuotaProbe {
 		return
 	}
 	meta.Quota, meta.QuotaAt = value.Quota, value.At

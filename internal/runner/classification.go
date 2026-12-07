@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/executor"
 	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -328,37 +329,28 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 	sort.Strings(projects)
 	taskText := cleanRequestForPrompt([]byte(raw))
 	prompt := fmt.Sprintf("Name and route this task. Return only one JSON object with keys slug and project. slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q; when no project applies, return an empty string so the configured default project can be used. Do not call tools or read files. Need slug: %t. Need project: %t. Task:\n<<<\n%s\n>>>", projects, needSlug, needProject, taskText[:min(len(taskText), 4000)])
-	var args []string
-	var outputPath string
-	switch cfg.DefaultExecutor {
-	case "codex":
-		file, err := os.CreateTemp(paths.State(), "classify-*.json")
-		if err != nil {
-			return classification{}, err
-		}
-		outputPath = file.Name()
-		file.Close()
-		defer func() { _ = os.Remove(outputPath) }()
-		args = []string{"exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-m", engine.Model, "-o", outputPath,
-			"-c", `approval_policy="never"`, "-c", "features.computer_use=false", "-c", "features.browser_use=false"}
-		if engine.ReasoningEffort != "" {
-			args = append(args, "-c", `model_reasoning_effort="`+engine.ReasoningEffort+`"`)
-		}
-		args = append(args, "-")
-	case "agy":
-		args = []string{"-p", prompt, "--output-format", "json", "--mode", "plan", "--sandbox", "--model", engine.Model, "--effort", "high", "--print-timeout", "60s"}
-	case "pi":
-		args = []string{"--print", "--model", engine.Model, prompt}
-	default:
+	adapter, ok := executors.Get(cfg.DefaultExecutor)
+	if !ok {
 		return classification{}, fmt.Errorf("classification executor %q is not supported", cfg.DefaultExecutor)
 	}
-	cmd := exec.CommandContext(ctx, binary, args...)
+	classifier, ok := adapter.(executor.Classifier)
+	if !ok {
+		return classification{}, fmt.Errorf("classification executor %q is not supported", cfg.DefaultExecutor)
+	}
+	spec, err := classifier.BuildClassificationCommand(engine.ExecutorConfig(cfg.Language), prompt, paths.State())
+	if err != nil {
+		return classification{}, err
+	}
+	if spec.OutputPath != "" {
+		defer func() { _ = os.Remove(spec.OutputPath) }()
+	}
+	cmd := exec.CommandContext(ctx, binary, spec.Args...)
 	configureCommand(cmd)
 	cmd.Cancel = func() error { stopCommand(cmd); return nil }
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = paths.Root
-	if cfg.DefaultExecutor == "codex" {
-		cmd.Stdin = strings.NewReader(prompt)
+	if spec.Stdin != "" {
+		cmd.Stdin = strings.NewReader(spec.Stdin)
 	}
 	output, err := cmd.Output()
 	if err != nil {
@@ -367,19 +359,14 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 		}
 		return classification{}, fmt.Errorf("classification call: %w", err)
 	}
-	if outputPath != "" {
-		output, err = os.ReadFile(outputPath)
+	if spec.OutputPath != "" {
+		output, err = os.ReadFile(spec.OutputPath)
 		if err != nil {
 			return classification{}, err
 		}
 	}
-	if cfg.DefaultExecutor == "agy" {
-		var outer struct {
-			Response string `json:"response"`
-		}
-		if json.Unmarshal(output, &outer) == nil && outer.Response != "" {
-			output = []byte(outer.Response)
-		}
+	if spec.UnwrapOutput != nil {
+		output = spec.UnwrapOutput(output)
 	}
 	value, err := parseClassification(output, cfg, needSlug, needProject)
 	if err != nil {

@@ -13,7 +13,7 @@ cmd/inbox/                  Single-binary Go CLI entrypoint, split by subcommand
   doctor_compat.go          Pure read-only full-workspace compatibility scan (`doctor --compat`)
   e2e_test.go               Compiled-binary black-box end-to-end test suite
   cmd_task.go               submit / reply / close / show / list / projects / archive / search
-  cmd_subtask.go            Explicit subtask orchestration (spawn / wait / list)
+  cmd_subtask.go, cmd_subtask_wait.go Explicit subtask orchestration (spawn / wait / list)
   cmd_plugin.go             Plugin lifecycle, actions, and deterministic tool dispatch
   api.go                    Offline `inbox api` Client Interface v1 subcommands
 internal/
@@ -25,18 +25,17 @@ internal/
     lifecycle.go            Per-task state machine, subtask cascading stop/close
     reply_commands.go       Reply command parser, round-objective rendering, non-interrupting `next:` reply queue & continuation
     model_sync.go           Runtime engine/model/effort reconciliation
-    dispatch.go             Harness spawning & session lifecycle
+    dispatch.go, dispatch_io.go Harness spawning, durable stream IO & session lifecycle
     prompt.go               Task prompt assembly & contract injection
     harness_protocol.go     Static AGENTS.md sync and SessionStart / Stop / PreToolUse hooks
     stream.go, stream_tail.go JSONL stream draining, tail offset persistence, secret redaction
     process_recovery.go     Hot-reload live executor adoption
-    handoff.go              Atomic .run/next-receipt.md acceptance & single-write publication
+    handoff.go, handoff_exit.go Atomic .run/next-receipt.md acceptance & exit transitions
     receipt.go              Canonical receipt writer, session block & queued-round archival
     codex_metrics.go        Codex rollout quota & context-window metrics reader
     chat_log.go             Newest-first conversation log formatting
     stale_views.go          Orphaned view-file reply recovery
-    progress_format.go      Structured progress formatting helpers
-    progress_log.go         Engine stream-to-progress event extraction
+    progress_log.go         Progress log writing & executor progress event dispatch
     attachments.go          Safe relative attachment copying & cleanup
     retention.go            Scratch & closed-task stream retention sweeps
     schedules.go, cron.go   Markdown schedule matching & dispatch
@@ -44,7 +43,7 @@ internal/
     peer.go, agy.go         Bounded peer messaging & agy lifecycle resilience
   api/                      Client Interface v1 split by resource (tasks, replies, attachments, links, server, client, events)
   capabilities/             Native Skills/MCP sync split by responsibility (sync, registry, backup, codex, json_engines, publication)
-  executor/                 Pluggable CLI harnesses (codex, agy + quota parser, grok, pi)
+  executor/                 Pluggable CLI harnesses (codex, agy, grok, pi — commands, capabilities, classifiers, progress & quota parsers)
   channel/                  Inbound channel & notifier interfaces
   plugin/                   Plugin Contract v1 (CapabilityPlugin, ToolPlugin, AliasProvider, workspace plugin.json loader)
   plugins/

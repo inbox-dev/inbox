@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
+	"time"
 )
 
 type ProbeResult struct {
@@ -92,6 +94,92 @@ type Executor interface {
 }
 
 type RetryClassifier interface{ IsTransient(error) bool }
+
+// Capabilities declares engine-specific lifecycle and protocol behaviors so
+// runner stays engine-agnostic.
+type Capabilities struct {
+	ResetSessionOnModelChange       bool
+	RequireCompletionEvent          bool
+	RequireCompletedForEarlyHandoff bool
+	ToleratePostHandoffError        bool
+	KeepDraftUntilExit              bool
+	HandoffQuietWindow              time.Duration
+	LogFailureToProgress            bool
+	WorkspaceHooksProtocol          bool
+	InlineDeveloperInstructions     bool
+	NativeSandboxConfig             bool
+	AsyncQuotaProbe                 bool
+	ExternalSessionMetrics          bool
+}
+
+type CapabilitiesProvider interface {
+	Capabilities() Capabilities
+}
+
+func CapabilitiesOf(e Executor) Capabilities {
+	var caps Capabilities
+	if p, ok := e.(CapabilitiesProvider); ok {
+		caps = p.Capabilities()
+	}
+	if caps.HandoffQuietWindow <= 0 {
+		caps.HandoffQuietWindow = 250 * time.Millisecond
+	}
+	return caps
+}
+
+// QuotaFormatter formats an engine's raw quota JSON snapshot for human display.
+type QuotaFormatter interface {
+	FormatQuota(raw json.RawMessage, model, lang string) string
+}
+
+// ClassificationCommand describes how to invoke an engine for lightweight task
+// naming and project routing.
+type ClassificationCommand struct {
+	Args         []string
+	Stdin        string
+	OutputPath   string
+	UnwrapOutput func([]byte) []byte
+}
+
+// Classifier is implemented by engines that support one-shot task classification.
+type Classifier interface {
+	BuildClassificationCommand(cfg Config, prompt, tempDir string) (ClassificationCommand, error)
+}
+
+// ProgressEvent represents a single parsed progress log entry or assistant chat
+// message extracted from one raw JSON stream line.
+type ProgressEvent struct {
+	Entry         string
+	AssistantText string
+	CheckSuffix   bool // when true, skip if already emitted as a suffix
+}
+
+// ProgressState holds per-turn parser state shared across stream lines.
+type ProgressState struct {
+	AgySaid   map[string]string
+	AgyTools  map[string]string
+	CodexCmds map[string]bool
+	GrokText  strings.Builder
+	Emitted   []string
+	LastText  string
+	LastUsage json.RawMessage
+	Redact    func(string) string
+}
+
+func NewProgressState(redact func(string) string) *ProgressState {
+	return &ProgressState{
+		AgySaid:   map[string]string{},
+		AgyTools:  map[string]string{},
+		CodexCmds: map[string]bool{},
+		Redact:    redact,
+	}
+}
+
+// ProgressParser extracts human-readable progress log entries from one decoded
+// JSON stream event.
+type ProgressParser interface {
+	ParseProgressLine(event map[string]json.RawMessage, turn TurnState, state *ProgressState) []ProgressEvent
+}
 
 type Registry struct{ executors map[string]Executor }
 

@@ -123,7 +123,7 @@ func (s *Service) syncTaskModel(cfg settings.Config, t workspace.Task, taskPath 
 		}
 		return false, nil
 	}
-	if oldEngine != newEngine || (newEngine == "agy" && oldModel != newModel) {
+	if oldEngine != newEngine || (engineCaps(newEngine).ResetSessionOnModelChange && oldModel != newModel) {
 		meta.ResetSession()
 	}
 	if active != nil {

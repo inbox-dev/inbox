@@ -3,14 +3,14 @@ package runner
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
-	"github.com/inbox-dev/inbox/internal/executor"
-	"github.com/inbox-dev/inbox/internal/settings"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
+
+	"github.com/inbox-dev/inbox/internal/executor"
+	"github.com/inbox-dev/inbox/internal/settings"
 )
 
 func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, replayUntil int64, configs ...settings.Config) {
@@ -96,5 +96,3 @@ func redactSecrets(raw string) string {
 	redacted := secretKVRedactor.ReplaceAllString(raw, "${1}***")
 	return secretTokenRedactor.ReplaceAllString(redacted, "***")
 }
-
-func jsonString(raw json.RawMessage) string { var s string; _ = json.Unmarshal(raw, &s); return s }

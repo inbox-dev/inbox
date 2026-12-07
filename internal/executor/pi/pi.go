@@ -115,3 +115,14 @@ func (Executor) ResumeHint(command, projectDir, sessionID string) string {
 	}
 	return "cd " + executor.QuoteShell(projectDir) + " && " + executor.QuoteShell(command) + " --session-id " + executor.QuoteShell(sessionID)
 }
+
+func (Executor) BuildClassificationCommand(cfg executor.Config, prompt, _ string) (executor.ClassificationCommand, error) {
+	return executor.ClassificationCommand{
+		Args: []string{"--print", "--model", cfg.Model, prompt},
+	}, nil
+}
+
+var (
+	_ executor.Classifier     = Executor{}
+	_ executor.ProgressParser = Executor{}
+)

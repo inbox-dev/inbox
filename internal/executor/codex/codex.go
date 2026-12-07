@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -134,3 +135,41 @@ func (Executor) ResumeHint(command, projectDir, sessionID string) string {
 	}
 	return "cd " + executor.QuoteShell(projectDir) + " && " + executor.QuoteShell(command) + " resume " + executor.QuoteShell(sessionID)
 }
+
+func (Executor) Capabilities() executor.Capabilities {
+	return executor.Capabilities{
+		RequireCompletionEvent:      true,
+		InlineDeveloperInstructions: true,
+		NativeSandboxConfig:         true,
+		ExternalSessionMetrics:      true,
+	}
+}
+
+func (Executor) BuildClassificationCommand(cfg executor.Config, prompt, tempDir string) (executor.ClassificationCommand, error) {
+	file, err := os.CreateTemp(tempDir, "classify-*.json")
+	if err != nil {
+		return executor.ClassificationCommand{}, err
+	}
+	outputPath := file.Name()
+	_ = file.Close()
+	args := []string{
+		"exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
+		"-m", cfg.Model, "-o", outputPath,
+		"-c", `approval_policy="never"`, "-c", "features.computer_use=false", "-c", "features.browser_use=false",
+	}
+	if cfg.Effort != "" {
+		args = append(args, "-c", `model_reasoning_effort="`+cfg.Effort+`"`)
+	}
+	args = append(args, "-")
+	return executor.ClassificationCommand{
+		Args:       args,
+		Stdin:      prompt,
+		OutputPath: outputPath,
+	}, nil
+}
+
+var (
+	_ executor.CapabilitiesProvider = Executor{}
+	_ executor.Classifier           = Executor{}
+	_ executor.ProgressParser       = Executor{}
+)

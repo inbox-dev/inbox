@@ -32,7 +32,7 @@ printf '%s' '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"n
 	agy.Command = path
 	cfg.Engines["agy"] = agy
 	started := time.Now()
-	probe := startAgyQuotaProbe(context.Background(), cfg, "claude-sonnet-4-6")
+	probe := startAgyQuotaProbe(context.Background(), cfg, "agy", "claude-sonnet-4-6")
 	if time.Since(started) > 100*time.Millisecond {
 		t.Fatal("quota command blocked its caller")
 	}
@@ -53,7 +53,7 @@ func TestAgyQuotaProbeRespectsRoundCancellation(t *testing.T) {
 	cfg.Engines["agy"] = agy
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	result := <-startAgyQuotaProbe(ctx, cfg, "gemini-2.5-flash")
+	result := <-startAgyQuotaProbe(ctx, cfg, "agy", "gemini-2.5-flash")
 	if result.Err == nil || len(result.Quota) != 0 {
 		t.Fatalf("canceled quota probe returned data: %+v", result)
 	}

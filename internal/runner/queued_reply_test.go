@@ -3,9 +3,7 @@ package runner
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -61,18 +59,7 @@ func setupQueuedFake(t *testing.T, lang string) workspace.Paths {
 	if err := os.Mkdir(project, 0700); err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(root, "fake_queued.go")
-	if err := os.WriteFile(source, []byte(queuedFakeSource), 0600); err != nil {
-		t.Fatal(err)
-	}
-	binary := filepath.Join(root, "fake-codex-queued")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	cmd := exec.Command("go", "build", "-o", binary, source)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build fake: %v %s", err, out)
-	}
+	binary := buildCachedFakeBinary(t, "fake-codex-queued", queuedFakeSource)
 	cfg := settings.Defaults()
 	cfg.Language = lang
 	cfg.DefaultProject = "demo"

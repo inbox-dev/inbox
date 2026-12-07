@@ -8,7 +8,6 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -405,9 +404,9 @@ func TestChineseWorkspaceInitDoctorAndWelcome(t *testing.T) {
 }
 
 func TestDoctorChecksMissingNotificationCommandOnDarwin(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("macOS doctor check")
-	}
+	prevGOOS := doctorGOOS
+	doctorGOOS = "darwin"
+	t.Cleanup(func() { doctorGOOS = prevGOOS })
 	root := t.TempDir()
 	p := workspace.New(root)
 	if err := p.Ensure(); err != nil {

@@ -95,6 +95,8 @@ func Build(goos, language, id, status, sound string, brand ...string) (Command, 
 	}
 }
 
+var currentGOOS = runtime.GOOS
+
 var runNoticeCommand = func(ctx context.Context, name string, args, env []string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	if len(env) > 0 {
@@ -187,7 +189,7 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 		sound = cfg.NotificationSound["default"]
 	}
 	budget := 5 * time.Second
-	if runtime.GOOS == "windows" {
+	if currentGOOS == "windows" {
 		// PowerShell startup + System.Windows.Forms balloon tip disposal needs extra headroom.
 		budget = 8 * time.Second
 	}
@@ -208,9 +210,9 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 		return nil
 	}
 	var c Command
-	if runtime.GOOS != "darwin" {
+	if currentGOOS != "darwin" {
 		var err error
-		c, err = Build(runtime.GOOS, cfg.Language, options.display, status, sound, options.brand)
+		c, err = Build(currentGOOS, cfg.Language, options.display, status, sound, options.brand)
 		if err != nil || c.Name == "" {
 			return err
 		}
@@ -221,7 +223,7 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 	// Start custom audio concurrently with the visual banner on macOS so the sound
 	// plays in sync with the notification instead of trailing behind process exit.
 	var soundErrCh chan error
-	if soundFile != "" && runtime.GOOS == "darwin" {
+	if soundFile != "" && currentGOOS == "darwin" {
 		soundErrCh = make(chan error, 1)
 		go func() {
 			soundErrCh <- playSound(ctx, soundFile)
@@ -239,7 +241,7 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 		return soundErr
 	}
 
-	if runtime.GOOS == "darwin" {
+	if currentGOOS == "darwin" {
 		command, ok := ResolveMacNotifier(cfg.NotificationCommand)
 		if !ok {
 			if cfg.NotificationCommand != "" {
@@ -274,7 +276,7 @@ func Send(ctx context.Context, cfg settings.Config, root, id, status string) err
 }
 
 func playSound(ctx context.Context, path string) error {
-	if path == "" || runtime.GOOS != "darwin" {
+	if path == "" || currentGOOS != "darwin" {
 		return nil
 	}
 	selected, err := resolveSound(path)

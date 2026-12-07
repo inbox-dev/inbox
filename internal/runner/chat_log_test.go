@@ -142,175 +142,117 @@ func TestWriteChatEntryPreservesSessionMarkersInsideCodeFences(t *testing.T) {
 	}
 }
 
-func TestWriteChatEntryAutoFlipsLegacyChronologicalOnce(t *testing.T) {
-	task := t.TempDir()
-	runDir := filepath.Join(task, ".run")
-	if err := os.MkdirAll(runDir, 0700); err != nil {
-		t.Fatal(err)
-	}
-
-	legacy := `## 2026-12-01 15:00 user
----
-project: "inbox"
----
-初始提问
-
-## 2026-12-01 15:05 agent
----
-status: "needs-you"
----
-## 结论
-
-第一轮结论，下面代码块里有个假标题不应被拆开：
-
-` + "```markdown\n## 2026-12-01 15:02 fake\n不应拆分\n```" + `
-
-<!-- inbox-session:start -->
-## 会话
-OLD_SESSION_NOISE
-<!-- inbox-session:end -->
-
-## 你的答复
-
-## 2026-12-01 15:05 assistant
-第一轮助手摘要
-
-`
-	chatPath := filepath.Join(runDir, "chat.md")
-	if err := os.WriteFile(chatPath, []byte(legacy), 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	// First new write should flip the legacy entries once and prepend the new entry.
-	if err := writeChatEntryAt(task, "user", "第二轮追问", time.Date(2026, 12, 1, 16, 0, 5, 0, time.Local)); err != nil {
-		t.Fatal(err)
-	}
-	// Second new write should simply prepend without re-flipping older entries.
-	if err := writeChatEntryAt(task, "assistant", "第二轮完成", time.Date(2026, 12, 1, 16, 0, 12, 0, time.Local)); err != nil {
-		t.Fatal(err)
-	}
-
-	raw, err := os.ReadFile(chatPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(raw)
-
-	order := []string{
-		"# 2026-12-01 16:00:12 · assistant",
-		"# 2026-12-01 16:00:05 · user",
-		"# 2026-12-01 15:05 · assistant",
-		"# 2026-12-01 15:05 · agent · needs-you",
-		"# 2026-12-01 15:00 · user",
-	}
-	prev := -1
-	for _, marker := range order {
-		idx := strings.Index(text, marker)
-		if idx < 0 {
-			t.Fatalf("missing expected marker %q:\n%s", marker, text)
-		}
-		if idx <= prev {
-			t.Fatalf("marker %q appeared out of order (prev=%d, idx=%d):\n%s", marker, prev, idx, text)
-		}
-		prev = idx
-	}
-	if strings.Contains(text, "# 2026-12-01 15:02 · fake") {
-		t.Fatalf("fenced fake legacy header was split as a real entry:\n%s", text)
-	}
-	if !strings.Contains(text, "## 2026-12-01 15:02 fake\n不应拆分") {
-		t.Fatalf("fenced fake header content was lost:\n%s", text)
-	}
-	if strings.Contains(text, "OLD_SESSION_NOISE") || strings.Contains(text, "project: \"inbox\"") {
-		t.Fatalf("legacy boilerplate was not stripped during flip:\n%s", text)
-	}
-}
-
-func TestWriteChatEntryLegacyEdgeCases(t *testing.T) {
-	t.Run("single legacy entry is upgraded to H1 cleanly", func(t *testing.T) {
+func TestWriteChatEntryLegacyMigrationAndEdgeCases(t *testing.T) {
+	t.Run("multi-entry legacy flips once, strips boilerplate, and keeps fenced fake header", func(t *testing.T) {
 		task := t.TempDir()
-		runDir := filepath.Join(task, ".run")
-		if err := os.MkdirAll(runDir, 0700); err != nil {
+		chatPath := filepath.Join(task, ".run", "chat.md")
+		if err := os.MkdirAll(filepath.Dir(chatPath), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(runDir, "chat.md"), []byte("## 2026-12-01 15:00 user\n---\nproject: \"inbox\"\n---\nhello\n\n"), 0600); err != nil {
+		legacy := "## 2026-12-01 15:00 user\n---\nproject: \"inbox\"\n---\n初始提问\n\n" +
+			"## 2026-12-01 15:05 agent\n---\nstatus: \"needs-you\"\n---\n## 结论\n\n第一轮结论：\n\n" +
+			"```markdown\n## 2026-12-01 15:02 fake\n不应拆分\n```\n\n" +
+			"<!-- inbox-session:start -->\n## 会话\nOLD_SESSION_NOISE\n<!-- inbox-session:end -->\n\n## 你的答复\n\n" +
+			"## 2026-12-01 15:05 assistant\n第一轮助手摘要\n\n"
+		if err := os.WriteFile(chatPath, []byte(legacy), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := writeChatEntryAt(task, "assistant", "reply", time.Date(2026, 12, 1, 15, 1, 2, 0, time.Local)); err != nil {
+		if err := writeChatEntryAt(task, "user", "第二轮追问", time.Date(2026, 12, 1, 16, 0, 5, 0, time.Local)); err != nil {
 			t.Fatal(err)
 		}
-		raw, _ := os.ReadFile(filepath.Join(runDir, "chat.md"))
+		if err := writeChatEntryAt(task, "assistant", "第二轮完成", time.Date(2026, 12, 1, 16, 0, 12, 0, time.Local)); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := os.ReadFile(chatPath)
 		text := string(raw)
-		want := "# 2026-12-01 15:01:02 · assistant\n\nreply\n\n---\n\n# 2026-12-01 15:00 · user\n\nhello\n"
-		if text != want {
-			t.Fatalf("unexpected chat.md:\ngot:\n%s\nwant:\n%s", text, want)
+		prev := -1
+		for _, m := range []string{
+			"# 2026-12-01 16:00:12 · assistant",
+			"# 2026-12-01 16:00:05 · user",
+			"# 2026-12-01 15:05 · assistant",
+			"# 2026-12-01 15:05 · agent · needs-you",
+			"# 2026-12-01 15:00 · user",
+		} {
+			idx := strings.Index(text, m)
+			if idx <= prev {
+				t.Fatalf("marker %q out of order (prev=%d idx=%d):\n%s", m, prev, idx, text)
+			}
+			prev = idx
+		}
+		if strings.Contains(text, "# 2026-12-01 15:02 · fake") || !strings.Contains(text, "## 2026-12-01 15:02 fake\n不应拆分") {
+			t.Fatalf("fenced fake header mishandled:\n%s", text)
+		}
+		if strings.Contains(text, "OLD_SESSION_NOISE") || strings.Contains(text, `project: "inbox"`) {
+			t.Fatalf("legacy boilerplate leaked:\n%s", text)
 		}
 	})
 
-	t.Run("custom non-legacy file is preserved verbatim below new entry", func(t *testing.T) {
-		task := t.TempDir()
-		runDir := filepath.Join(task, ".run")
-		if err := os.MkdirAll(runDir, 0700); err != nil {
-			t.Fatal(err)
-		}
-		custom := "# Automation: Daily Report\n\nsummary body\n"
-		if err := os.WriteFile(filepath.Join(runDir, "chat.md"), []byte(custom), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := writeChatEntryAt(task, "user", "follow-up", time.Date(2026, 12, 1, 16, 0, 0, 0, time.Local)); err != nil {
-			t.Fatal(err)
-		}
-		raw, _ := os.ReadFile(filepath.Join(runDir, "chat.md"))
-		text := string(raw)
-		if !strings.HasPrefix(text, "# 2026-12-01 16:00:00 · user\n\nfollow-up\n\n---\n\n# Automation: Daily Report\n") {
-			t.Fatalf("custom content not preserved cleanly:\n%s", text)
-		}
-	})
-
-	t.Run("already descending legacy file is not double-reversed", func(t *testing.T) {
-		task := t.TempDir()
-		runDir := filepath.Join(task, ".run")
-		if err := os.MkdirAll(runDir, 0700); err != nil {
-			t.Fatal(err)
-		}
-		desc := "## 2026-12-01 16:00 assistant\nnewer\n\n## 2026-12-01 15:00 user\nolder\n"
-		if err := os.WriteFile(filepath.Join(runDir, "chat.md"), []byte(desc), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := writeChatEntryAt(task, "user", "newest", time.Date(2026, 12, 1, 17, 0, 0, 0, time.Local)); err != nil {
-			t.Fatal(err)
-		}
-		raw, _ := os.ReadFile(filepath.Join(runDir, "chat.md"))
-		text := string(raw)
-		idxNewest := strings.Index(text, "newest")
-		idxNewer := strings.Index(text, "newer")
-		idxOlder := strings.Index(text, "older")
-		if idxNewest >= idxNewer || idxNewer >= idxOlder {
-			t.Fatalf("already-descending legacy file was unexpectedly reversed:\n%s", text)
-		}
-	})
-
-	t.Run("unclosed decorative tilde line does not trap legacy parser", func(t *testing.T) {
-		task := t.TempDir()
-		runDir := filepath.Join(task, ".run")
-		if err := os.MkdirAll(runDir, 0700); err != nil {
-			t.Fatal(err)
-		}
-		legacy := "## 2026-12-01 15:00 user\nfirst\n~~~~~~~~~~~~\n\n## 2026-12-01 15:05 assistant\nsecond\n"
-		if err := os.WriteFile(filepath.Join(runDir, "chat.md"), []byte(legacy), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := writeChatEntryAt(task, "user", "third", time.Date(2026, 12, 1, 15, 10, 0, 0, time.Local)); err != nil {
-			t.Fatal(err)
-		}
-		raw, _ := os.ReadFile(filepath.Join(runDir, "chat.md"))
-		text := string(raw)
-		idxThird := strings.Index(text, "third")
-		idxSecond := strings.Index(text, "second")
-		idxFirst := strings.Index(text, "first")
-		if idxThird >= idxSecond || idxSecond >= idxFirst {
-			t.Fatalf("unclosed tilde line trapped legacy split:\n%s", text)
-		}
-	})
+	cases := []struct {
+		name    string
+		initial string
+		role    string
+		entry   string
+		at      time.Time
+		order   []string
+		exact   string
+	}{
+		{
+			name:    "single legacy entry upgrades to H1",
+			initial: "## 2026-12-01 15:00 user\n---\nproject: \"inbox\"\n---\nhello\n\n",
+			role:    "assistant",
+			entry:   "reply",
+			at:      time.Date(2026, 12, 1, 15, 1, 2, 0, time.Local),
+			exact:   "# 2026-12-01 15:01:02 · assistant\n\nreply\n\n---\n\n# 2026-12-01 15:00 · user\n\nhello\n",
+		},
+		{
+			name:    "custom non-legacy preserved verbatim",
+			initial: "# Automation: Daily Report\n\nsummary body\n",
+			role:    "user",
+			entry:   "follow-up",
+			at:      time.Date(2026, 12, 1, 16, 0, 0, 0, time.Local),
+			order:   []string{"# 2026-12-01 16:00:00 · user", "follow-up", "# Automation: Daily Report"},
+		},
+		{
+			name:    "already descending legacy not double-reversed",
+			initial: "## 2026-12-01 16:00 assistant\nnewer\n\n## 2026-12-01 15:00 user\nolder\n",
+			role:    "user",
+			entry:   "newest",
+			at:      time.Date(2026, 12, 1, 17, 0, 0, 0, time.Local),
+			order:   []string{"newest", "newer", "older"},
+		},
+		{
+			name:    "unclosed decorative tilde line does not trap parser",
+			initial: "## 2026-12-01 15:00 user\nfirst\n~~~~~~~~~~~~\n\n## 2026-12-01 15:05 assistant\nsecond\n",
+			role:    "user",
+			entry:   "third",
+			at:      time.Date(2026, 12, 1, 15, 10, 0, 0, time.Local),
+			order:   []string{"third", "second", "first"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			task := t.TempDir()
+			chatPath := filepath.Join(task, ".run", "chat.md")
+			_ = os.MkdirAll(filepath.Dir(chatPath), 0700)
+			_ = os.WriteFile(chatPath, []byte(tc.initial), 0600)
+			if err := writeChatEntryAt(task, tc.role, tc.entry, tc.at); err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := os.ReadFile(chatPath)
+			text := string(raw)
+			if tc.exact != "" && text != tc.exact {
+				t.Fatalf("got:\n%s\nwant:\n%s", text, tc.exact)
+			}
+			prev := -1
+			for _, m := range tc.order {
+				idx := strings.Index(text, m)
+				if idx <= prev {
+					t.Fatalf("marker %q out of order:\n%s", m, text)
+				}
+				prev = idx
+			}
+		})
+	}
 
 	t.Run("empty text is a no-op", func(t *testing.T) {
 		task := t.TempDir()

@@ -300,3 +300,44 @@ func TestSyncComposeTemplateTracksConfigAndProtectsUserEdits(t *testing.T) {
 		t.Fatalf("draft body was overwritten: %s", afterDraft)
 	}
 }
+
+func TestComposeRestoredAfterEachSubmission(t *testing.T) {
+	p, _ := setup(t)
+	cfg, err := settings.Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AutoClassify = false
+	cfg.QuietSeconds = 1
+	s := instance(p)
+	source := filepath.Join(p.Root, "new.md")
+	for _, body := range []string{"first request", "second request"} {
+		if err := os.WriteFile(source, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		past := time.Now().Add(-3 * time.Second)
+		if err := os.Chtimes(source, past, past); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.intakeSource(context.Background(), cfg, source, true); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(string(got), string(templates.ComposeForConfig(cfg))) || !strings.Contains(string(got), body) || !strings.Contains(string(got), "receipt.md)") {
+			t.Fatalf("template or accepted notice not restored: %q", got)
+		}
+		if err := s.intakeSource(context.Background(), cfg, source, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(p.TasksDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("template produced a phantom task: %d", len(entries))
+	}
+}

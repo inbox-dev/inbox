@@ -28,7 +28,22 @@ jobs:
           go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./...
           GOOS=darwin GOARCH=arm64 go vet ./...
-          go test -count=1 ./...
+          go test -count=1 -json ./... > /tmp/go-test.json
+          python3 - <<'PY'
+          import json, sys
+          skipped = []
+          with open('/tmp/go-test.json', encoding='utf-8') as f:
+              for line in f:
+                  ev = json.loads(line)
+                  if ev.get('Action') == 'skip' and ev.get('Test'):
+                      skipped.append(f"{ev.get('Package')}.{ev.get('Test')}")
+          if skipped:
+              print('ERROR: CI forbids skipped Go tests on ubuntu-latest:', file=sys.stderr)
+              for s in skipped:
+                  print('  SKIP:', s, file=sys.stderr)
+              sys.exit(1)
+          print('Zero skipped Go tests verified.')
+          PY
           go test -race -count=1 ./internal/workspace/... ./internal/executor/... ./internal/settings/... ./internal/api/... ./internal/runner/...
           go build ./cmd/inbox
       - name: golangci-lint

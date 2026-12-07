@@ -3,16 +3,16 @@ package runner
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-func installHandoffFake(t *testing.T, p workspace.Paths, binary string, failAfterHandoff bool) {
+func installHandoffFake(t *testing.T, p workspace.Paths, _ string, failAfterHandoff bool) {
 	t.Helper()
 	source := fakeSource
 	marker := "\n fmt.Println("
@@ -20,17 +20,23 @@ func installHandoffFake(t *testing.T, p workspace.Paths, binary string, failAfte
 	if index < 0 {
 		t.Fatal("fake Codex completion marker missing")
 	}
+	name := "fake-handoff-ok"
 	afterWrite := "\n if !resume {time.Sleep(4*time.Second)}"
 	if failAfterHandoff {
+		name = "fake-handoff-fail"
 		afterWrite = "\n if !resume {time.Sleep(4*time.Second);os.Exit(1)}"
 	}
 	source = source[:index] + afterWrite + source[index:]
-	file := filepath.Join(filepath.Dir(p.Root), "handoff-fake.go")
-	if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+	bin := buildCachedFakeBinary(t, name, source)
+	cfg, err := settings.Load(p)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("go", "build", "-o", binary, file).CombinedOutput(); err != nil {
-		t.Fatalf("build fake Codex: %v %s", err, out)
+	engine := cfg.Engines["codex"]
+	engine.Command = bin
+	cfg.Engines["codex"] = engine
+	if err := settings.Save(p, cfg); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -14,6 +14,8 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
+var doctorGOOS = runtime.GOOS
+
 func doctor(p workspace.Paths, out io.Writer) error {
 	return doctorWithRepo(p, "", out)
 }
@@ -57,7 +59,7 @@ func doctorWithRepo(p workspace.Paths, repoHint string, out io.Writer) error {
 	if runtime.GOOS == "windows" {
 		fmt.Fprintln(out, i18n.T(lang, "cli.doctor.info.windows"))
 	}
-	if runtime.GOOS == "darwin" && cfg.Notifications {
+	if doctorGOOS == "darwin" && cfg.Notifications {
 		if cfg.NotificationCommand != "" {
 			if _, ok := notice.ResolveMacNotifier(cfg.NotificationCommand); !ok {
 				fmt.Fprintln(out, i18n.Tf(lang, "cli.doctor.fail.notification_command", cfg.NotificationCommand))

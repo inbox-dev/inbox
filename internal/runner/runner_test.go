@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +17,52 @@ import (
 	"github.com/inbox-dev/inbox/internal/templates"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
+
+var (
+	fakeBinMu    sync.Mutex
+	fakeBinDir   string
+	fakeBinCache = map[string]string{}
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	fakeBinMu.Lock()
+	dir := fakeBinDir
+	fakeBinMu.Unlock()
+	if dir != "" {
+		_ = os.RemoveAll(dir)
+	}
+	os.Exit(code)
+}
+
+func buildCachedFakeBinary(t *testing.T, name, source string) string {
+	t.Helper()
+	fakeBinMu.Lock()
+	defer fakeBinMu.Unlock()
+	if bin, ok := fakeBinCache[name]; ok {
+		return bin
+	}
+	if fakeBinDir == "" {
+		dir, err := os.MkdirTemp("", "inbox-runner-fakes-*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		fakeBinDir = dir
+	}
+	srcPath := filepath.Join(fakeBinDir, name+".go")
+	if err := os.WriteFile(srcPath, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	binPath := filepath.Join(fakeBinDir, name)
+	if runtime.GOOS == "windows" {
+		binPath += ".exe"
+	}
+	if out, err := exec.Command("go", "build", "-o", binPath, srcPath).CombinedOutput(); err != nil {
+		t.Fatalf("build fake %s: %v %s", name, err, out)
+	}
+	fakeBinCache[name] = binPath
+	return binPath
+}
 
 const fakeSource = `package main
 import("fmt";"io";"os";"path/filepath";"strings";"time")
@@ -56,18 +103,7 @@ func setup(t *testing.T) (workspace.Paths, string) {
 	if err := os.Mkdir(project, 0700); err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(root, "fake.go")
-	if err := os.WriteFile(source, []byte(fakeSource), 0600); err != nil {
-		t.Fatal(err)
-	}
-	binary := filepath.Join(root, "fake-codex")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	cmd := exec.Command("go", "build", "-o", binary, source)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build fake: %v %s", err, out)
-	}
+	binary := buildCachedFakeBinary(t, "fake-codex", fakeSource)
 	cfg := settings.Defaults()
 	cfg.Language = "en"
 	cfg.DefaultProject = "demo"

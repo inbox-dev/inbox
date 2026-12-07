@@ -157,3 +157,26 @@ func TestExtractProgressEventsNoTruncation(t *testing.T) {
 		t.Fatalf("grok progress entry was truncated: %#v", grokEntries)
 	}
 }
+
+func TestRedactSecretsMasksCredentialsWhileKeepingIdentifiers(t *testing.T) {
+	cases := []struct {
+		input string
+		hide  string
+	}{
+		{"AWS_ACCESS_KEY_ID=AKIA1234567890123456", "AKIA1234567890123456"},
+		{"token glpat-exampletoken123456", "glpat-exampletoken123456"},
+		{"jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl", "eyJhbGciOiJIUzI1NiJ9"},
+		{"api_key=supersecretvalue", "supersecretvalue"},
+		{"Authorization: Bearer bearer_secret_token_99", "bearer_secret_token_99"},
+	}
+	for _, tc := range cases {
+		got := redactSecrets(tc.input)
+		if strings.Contains(got, tc.hide) {
+			t.Fatalf("credential leaked from redactSecrets(%q): %q", tc.input, got)
+		}
+	}
+	plain := "commit 1234567890abcdef1234567890abcdef12345678 uuid 550e8400-e29b-41d4-a716-446655440000"
+	if got := redactSecrets(plain); got != plain {
+		t.Fatalf("non-secret identifiers altered: %q", got)
+	}
+}

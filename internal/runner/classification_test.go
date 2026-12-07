@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -232,5 +233,51 @@ func main(){time.AfterFunc(30*time.Second, func(){ os.Exit(2) }); for {if _,e:=o
 	data, err = os.ReadFile(filepath.Join(first.Path, "request.md"))
 	if err != nil || !strings.Contains(string(data), request) {
 		t.Fatalf("original request lost: %q %v", data, err)
+	}
+}
+
+func TestClassificationEmptyProjectUsesDefault(t *testing.T) {
+	cfg := settings.Defaults()
+	cfg.Projects = map[string]string{"demo": "/tmp"}
+	cfg.DefaultProject = "demo"
+	got, err := parseClassification([]byte(`{"slug":"say-hello","project":""}`), cfg, true, true)
+	if err != nil || got.Project != "demo" {
+		t.Fatalf("default not used: %+v %v", got, err)
+	}
+	if _, err := parseClassification([]byte(`{"slug":"say-hello","project":"unknown"}`), cfg, true, true); err == nil {
+		t.Fatal("unknown project accepted")
+	}
+}
+
+func TestNamingTextExpandsOnlyOwnedPastedProse(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "scratch")
+	_ = os.Mkdir(dir, 0700)
+	path := filepath.Join(dir, "pasted-text-1234.txt")
+	_ = os.WriteFile(path, []byte("请审查JAI的邮件路由"), 0600)
+	_ = os.Mkdir(filepath.Join(root, "attachments"), 0700)
+	obsidian := filepath.Join(root, "attachments", "12345678-1234-1234-1234-123456789012-pasted-text.txt")
+	_ = os.WriteFile(obsidian, []byte("Obsidian long task body"), 0600)
+	if got := namingText(filepath.Join(root, "request.md"), "[request](attachments/"+filepath.Base(obsidian)+")"); !strings.Contains(got, "Obsidian long task body") {
+		t.Fatal(got)
+	}
+	outside := filepath.Join(t.TempDir(), "pasted-text-secret.txt")
+	_ = os.WriteFile(outside, []byte("PRIVATE"), 0600)
+	_ = os.Symlink(outside, filepath.Join(dir, "pasted-text-link.txt"))
+	symlinkOwner := t.TempDir()
+	_ = os.Symlink(filepath.Dir(outside), filepath.Join(symlinkOwner, "attachments"))
+	if got := namingText(filepath.Join(symlinkOwner, "request.md"), "[request](attachments/pasted-text-secret.txt)"); strings.Contains(got, "PRIVATE") {
+		t.Fatal(got)
+	}
+	link := func(p string) string { return "[request](vscode://file" + (&url.URL{Path: p}).EscapedPath() + ")" }
+	raw := link(path) + link(outside) + link(filepath.Join(dir, "pasted-text-link.txt"))
+	got := namingText(filepath.Join(root, "request.md"), raw)
+	if !strings.Contains(got, "请审查JAI") || strings.Contains(got, "PRIVATE") {
+		t.Fatal(got)
+	}
+	_ = os.WriteFile(path, []byte(strings.Repeat("x", 5000)), 0600)
+	got = namingText(filepath.Join(root, "request.md"), link(path)+link(path))
+	if strings.Count(got, "x") != 4000 {
+		t.Fatalf("expected bounded deduplicated contents, got %d", strings.Count(got, "x"))
 	}
 }

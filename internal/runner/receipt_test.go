@@ -67,122 +67,16 @@ func TestQuotaOnlyCurrentSessionAndRound(t *testing.T) {
 	}
 }
 
-func TestSyncTaskModelFromReceiptFrontmatter(t *testing.T) {
+func TestSyncTaskModelAndEffortFromReceiptFrontmatter(t *testing.T) {
 	root := t.TempDir()
 	paths := workspace.New(root)
 	if err := os.MkdirAll(filepath.Join(root, "settings"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg := settings.Defaults()
-	cfg.DefaultExecutor = "agy"
-	cfg.Engines["agy"] = settings.Engine{Command: "agy", Model: "gemini-pro"}
-	cfg.Engines["codex"] = settings.Engine{Command: "codex", Model: "gpt-5"}
-	if err := settings.Save(paths, cfg); err != nil {
-		t.Fatal(err)
-	}
-	cfg.QuietSeconds = 0
-
-	taskDir := paths.Task("demo")
-	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	meta := workspace.Meta{
-		Engine:        "agy",
-		Model:         "gemini-pro",
-		ActiveModel:   "gemini-pro",
-		SessionID:     "sess-1",
-		ReceiptEngine: "agy",
-		ReceiptModel:  "gemini-pro",
-	}
-	if err := workspace.WriteMeta(taskDir, meta); err != nil {
-		t.Fatal(err)
-	}
-	receiptPath := filepath.Join(taskDir, "receipt.md")
-	// 1. User changes engine only -> switches to new engine's default model and clears SessionID.
-	doc := workspace.Document(map[string]string{
-		"status": "needs-you",
-		"engine": "codex",
-		"model":  "gemini-pro",
-	}, "## 结论\n\nReady.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(doc), 0644); err != nil {
-		t.Fatal(err)
-	}
-	svc := &Service{paths: paths, config: cfg, active: map[string]*process{}}
-	task := workspace.Task{ID: "demo", Path: taskDir, Status: "needs-you", Meta: meta}
-	handled, err := svc.syncTaskModel(cfg, task, taskDir, &meta, doc, nil)
-	if err != nil || handled {
-		t.Fatalf("handled=%t err=%v", handled, err)
-	}
-	if meta.Engine != "codex" || meta.Model != "gpt-5" || meta.SessionID != "" {
-		t.Fatalf("unexpected meta after engine switch: %+v", meta)
-	}
-	updatedReceipt, err := os.ReadFile(receiptPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fm, _ := workspace.ReadDocument(string(updatedReceipt))
-	if fm["engine"] != "codex" || fm["model"] != "gpt-5" {
-		t.Fatalf("unexpected receipt frontmatter: %+v", fm)
-	}
-
-	// 2. User changes model to engine/model while running -> interrupts and queues restart.
-	doc2 := workspace.Document(map[string]string{
-		"status": "running",
-		"engine": "codex",
-		"model":  "agy/gemini-flash",
-	}, "## 结论\n\nRunning.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(doc2), 0644); err != nil {
-		t.Fatal(err)
-	}
-	cancelled := false
-	job := &process{
-		cancel: func() { cancelled = true },
-		state:  &eventState{answer: "continue with fix"},
-	}
-	svc.active[task.ID] = job
-	handled, err = svc.syncTaskModel(cfg, task, taskDir, &meta, doc2, job)
-	if err != nil || !handled {
-		t.Fatalf("handled=%t err=%v", handled, err)
-	}
-	if !cancelled || !job.interrupted {
-		t.Fatalf("expected active job to be interrupted")
-	}
-	if meta.Engine != "agy" || meta.Model != "gemini-flash" || meta.Pending != "continue with fix" {
-		t.Fatalf("unexpected meta after running switch: %+v", meta)
-	}
-
-	// 3. Invalid engine -> moves to needs-you with error and reverts frontmatter.
-	doc3 := workspace.Document(map[string]string{
-		"status": "needs-you",
-		"engine": "nonexistent",
-		"model":  "gemini-flash",
-	}, "## 结论\n\nReady.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(doc3), 0644); err != nil {
-		t.Fatal(err)
-	}
-	handled, err = svc.syncTaskModel(cfg, task, taskDir, &meta, doc3, nil)
-	if err != nil || !handled {
-		t.Fatalf("handled=%t err=%v", handled, err)
-	}
-	afterErr, err := os.ReadFile(receiptPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if workspace.Status(string(afterErr)) != "needs-you" || !strings.Contains(string(afterErr), "nonexistent") {
-		t.Fatalf("expected needs-you error receipt, got:\n%s", afterErr)
-	}
-}
-
-func TestSyncTaskEffortFromReceiptFrontmatter(t *testing.T) {
-	root := t.TempDir()
-	paths := workspace.New(root)
-	if err := os.MkdirAll(filepath.Join(root, "settings"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	cfg := settings.Defaults()
+	cfg.Language = "zh"
 	cfg.DefaultExecutor = "agy"
 	cfg.Engines["agy"] = settings.Engine{Command: "agy", Model: "gemini-flash", ReasoningEffort: "high"}
-	cfg.Language = "zh"
 	cfg.Engines["codex"] = settings.Engine{Command: "codex", Model: "gpt-5-mini", ReasoningEffort: "medium"}
 	cfg.Engines["pi"] = settings.Engine{Command: "pi", Model: "deepseek-flash"}
 	if err := settings.Save(paths, cfg); err != nil {
@@ -190,177 +84,115 @@ func TestSyncTaskEffortFromReceiptFrontmatter(t *testing.T) {
 	}
 	cfg.QuietSeconds = 0
 
-	taskDir := paths.Task("effort-demo")
-	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	meta := workspace.Meta{
-		Engine:        "agy",
-		Model:         "gemini-flash",
-		Effort:        "high",
-		ActiveModel:   "gemini-flash",
-		ActiveEffort:  "high",
-		SessionID:     "sess-keep",
-		ReceiptEngine: "agy",
-		ReceiptModel:  "gemini-flash",
-		ReceiptEffort: "high",
-	}
-	if err := workspace.WriteMeta(taskDir, meta); err != nil {
-		t.Fatal(err)
-	}
+	taskDir := paths.Task("sync-demo")
+	_ = os.MkdirAll(filepath.Join(taskDir, ".run"), 0700)
 	receiptPath := filepath.Join(taskDir, "receipt.md")
 	svc := &Service{paths: paths, config: cfg, active: map[string]*process{}}
-	task := workspace.Task{ID: "effort-demo", Path: taskDir, Status: "needs-you", Meta: meta}
+	meta := workspace.Meta{
+		Engine: "agy", Model: "gemini-flash", Effort: "high",
+		ActiveModel: "gemini-flash", ActiveEffort: "high", SessionID: "sess-keep",
+		ReceiptEngine: "agy", ReceiptModel: "gemini-flash", ReceiptEffort: "high",
+	}
+	_ = workspace.WriteMeta(taskDir, meta)
+	task := workspace.Task{ID: "sync-demo", Path: taskDir, Status: "needs-you", Meta: meta}
+
+	syncDoc := func(m *workspace.Meta, fm map[string]string, job *process) (bool, string) {
+		t.Helper()
+		doc := workspace.Document(fm, "## 结论\n\nReady.\n\n## 你的答复\n")
+		if err := os.WriteFile(receiptPath, []byte(doc), 0644); err != nil {
+			t.Fatal(err)
+		}
+		handled, err := svc.syncTaskModel(cfg, task, taskDir, m, doc, job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(receiptPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return handled, string(raw)
+	}
 
 	// 1. Legacy receipt without effort key must not trigger spurious sync.
-	legacyDoc := workspace.Document(map[string]string{
-		"status": "needs-you",
-		"engine": "agy",
-		"model":  "gemini-flash",
-	}, "## 结论\n\nReady.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(legacyDoc), 0644); err != nil {
-		t.Fatal(err)
-	}
-	handled, err := svc.syncTaskModel(cfg, task, taskDir, &meta, legacyDoc, nil)
-	if err != nil || handled || meta.Effort != "high" || meta.SessionID != "sess-keep" {
-		t.Fatalf("legacy receipt unexpectedly changed meta: handled=%t err=%v meta=%+v", handled, err, meta)
+	if handled, _ := syncDoc(&meta, map[string]string{"status": "needs-you", "engine": "agy", "model": "gemini-flash"}, nil); handled || meta.Effort != "high" || meta.SessionID != "sess-keep" {
+		t.Fatalf("legacy receipt unexpectedly changed meta: handled=%t meta=%+v", handled, meta)
 	}
 
-	// 2. Idle effort change on agy updates meta and receipt while keeping SessionID.
-	doc1 := workspace.Document(map[string]string{
-		"status": "needs-you",
-		"engine": "agy",
-		"model":  "gemini-flash",
-		"effort": "MEDIUM",
-	}, "## 结论\n\nReady.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(doc1), 0644); err != nil {
-		t.Fatal(err)
-	}
-	handled, err = svc.syncTaskModel(cfg, task, taskDir, &meta, doc1, nil)
-	if err != nil || handled {
-		t.Fatalf("handled=%t err=%v", handled, err)
-	}
-	if meta.Effort != "medium" || meta.ActiveEffort != "medium" || meta.ReceiptEffort != "medium" || meta.SessionID != "sess-keep" {
-		t.Fatalf("unexpected meta after idle effort change: %+v", meta)
-	}
-	updated, err := os.ReadFile(receiptPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fm, _ := workspace.ReadDocument(string(updated))
-	if fm["effort"] != "medium" || !strings.Contains(string(updated), "推理 `medium`") && !strings.Contains(string(updated), "推理 medium") {
-		t.Fatalf("unexpected receipt after effort update:\n%s", updated)
+	// 2. Idle effort change keeps SessionID and normalizes casing.
+	if handled, raw := syncDoc(&meta, map[string]string{"status": "needs-you", "engine": "agy", "model": "gemini-flash", "effort": "MEDIUM"}, nil); handled || meta.Effort != "medium" || meta.ActiveEffort != "medium" || meta.ReceiptEffort != "medium" || meta.SessionID != "sess-keep" || (!strings.Contains(raw, "推理 `medium`") && !strings.Contains(raw, "推理 medium")) {
+		t.Fatalf("idle effort change mismatch: handled=%t meta=%+v\n%s", handled, meta, raw)
 	}
 
-	// 3. Clearing effort resets back to the engine default.
-	doc2 := workspace.Document(map[string]string{
-		"status": "needs-you",
-		"engine": "agy",
-		"model":  "gemini-flash",
-		"effort": "",
-	}, "## 结论\n\nReady.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(doc2), 0644); err != nil {
-		t.Fatal(err)
-	}
-	handled, err = svc.syncTaskModel(cfg, task, taskDir, &meta, doc2, nil)
-	if err != nil || handled {
-		t.Fatalf("handled=%t err=%v", handled, err)
-	}
-	if meta.Effort != "high" || meta.ReceiptEffort != "high" {
-		t.Fatalf("expected effort reset to engine default high, got: %+v", meta)
+	// 3. Clearing effort resets to engine default.
+	if handled, _ := syncDoc(&meta, map[string]string{"status": "needs-you", "engine": "agy", "model": "gemini-flash", "effort": ""}, nil); handled || meta.Effort != "high" || meta.ReceiptEffort != "high" {
+		t.Fatalf("expected effort reset to high: handled=%t meta=%+v", handled, meta)
 	}
 
-	// 4. Switching engine without editing effort inherits new engine's default effort.
-	doc3 := workspace.Document(map[string]string{
-		"status": "needs-you",
-		"engine": "codex",
-		"model":  "gemini-flash",
-		"effort": "high",
-	}, "## 结论\n\nReady.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(doc3), 0644); err != nil {
-		t.Fatal(err)
-	}
-	handled, err = svc.syncTaskModel(cfg, task, taskDir, &meta, doc3, nil)
-	if err != nil || handled {
-		t.Fatalf("handled=%t err=%v", handled, err)
-	}
-	if meta.Engine != "codex" || meta.Model != "gpt-5-mini" || meta.Effort != "medium" || meta.ReceiptEffort != "medium" || meta.SessionID != "" {
-		t.Fatalf("expected codex default effort medium, got: %+v", meta)
+	// 4. Engine switch inherits new engine default model & effort and clears SessionID.
+	if handled, raw := syncDoc(&meta, map[string]string{"status": "needs-you", "engine": "codex", "model": "gemini-flash", "effort": "high"}, nil); handled || meta.Engine != "codex" || meta.Model != "gpt-5-mini" || meta.Effort != "medium" || meta.SessionID != "" {
+		t.Fatalf("engine switch mismatch: handled=%t meta=%+v", handled, meta)
+	} else if fm, _ := workspace.ReadDocument(raw); fm["engine"] != "codex" || fm["model"] != "gpt-5-mini" {
+		t.Fatalf("unexpected receipt frontmatter: %+v", fm)
 	}
 
-	// 5. Running effort switch interrupts active job and queues restart.
+	// 5. Running effort switch interrupts active job, preserves SessionID, and queues restart.
 	meta.SessionID = "codex-thread-1"
-	if err := workspace.WriteMeta(taskDir, meta); err != nil {
-		t.Fatal(err)
-	}
-	doc4 := workspace.Document(map[string]string{
-		"status": "running",
-		"engine": "codex",
-		"model":  "gpt-5-mini",
-		"effort": "xhigh",
-	}, "## 结论\n\nRunning.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(doc4), 0644); err != nil {
-		t.Fatal(err)
-	}
+	_ = workspace.WriteMeta(taskDir, meta)
 	cancelled := false
-	job := &process{
-		cancel: func() { cancelled = true },
-		state:  &eventState{answer: "keep going"},
-	}
+	job := &process{cancel: func() { cancelled = true }, state: &eventState{answer: "keep going"}}
 	svc.active[task.ID] = job
-	handled, err = svc.syncTaskModel(cfg, task, taskDir, &meta, doc4, job)
-	if err != nil || !handled {
-		t.Fatalf("handled=%t err=%v", handled, err)
-	}
-	if !cancelled || !job.interrupted || meta.Effort != "xhigh" || meta.SessionID != "codex-thread-1" || meta.Pending != "keep going" {
-		t.Fatalf("unexpected state after running effort switch: cancelled=%t meta=%+v", cancelled, meta)
+	if handled, _ := syncDoc(&meta, map[string]string{"status": "running", "engine": "codex", "model": "gpt-5-mini", "effort": "xhigh"}, job); !handled || !cancelled || !job.interrupted || meta.Effort != "xhigh" || meta.SessionID != "codex-thread-1" || meta.Pending != "keep going" {
+		t.Fatalf("running effort switch mismatch: cancelled=%t meta=%+v", cancelled, meta)
 	}
 
-	// 6. Invalid effort moves to needs-you and reverts frontmatter to last valid effort.
-	doc5 := workspace.Document(map[string]string{
-		"status": "needs-you",
-		"engine": "codex",
-		"model":  "gpt-5-mini",
-		"effort": "bogus",
-	}, "## 结论\n\nReady.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(doc5), 0644); err != nil {
-		t.Fatal(err)
-	}
-	handled, err = svc.syncTaskModel(cfg, task, taskDir, &meta, doc5, nil)
-	if err != nil || !handled {
-		t.Fatalf("handled=%t err=%v", handled, err)
-	}
-	afterErr, err := os.ReadFile(receiptPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fmErr, _ := workspace.ReadDocument(string(afterErr))
-	if fmErr["status"] != "needs-you" || fmErr["effort"] != "xhigh" || !strings.Contains(string(afterErr), "bogus") {
-		t.Fatalf("expected reverted needs-you receipt, got:\n%s", afterErr)
+	// 6. Running engine/model shorthand switch interrupts and queues restart.
+	meta.Pending = ""
+	cancelled = false
+	job2 := &process{cancel: func() { cancelled = true }, state: &eventState{answer: "continue with fix"}}
+	svc.active[task.ID] = job2
+	if handled, _ := syncDoc(&meta, map[string]string{"status": "running", "engine": "codex", "model": "agy/gemini-flash", "effort": "xhigh"}, job2); !handled || !cancelled || !job2.interrupted || meta.Engine != "agy" || meta.Model != "gemini-flash" || meta.Pending != "continue with fix" {
+		t.Fatalf("running engine/model switch mismatch: cancelled=%t meta=%+v", cancelled, meta)
 	}
 
-	// 7. Engine with empty default effort (pi) does not spuriously trigger when global config changes.
-	metaPi := workspace.Meta{
-		Engine:        "pi",
-		Model:         "deepseek-flash",
-		Effort:        "",
-		ReceiptEngine: "pi",
-		ReceiptModel:  "deepseek-flash",
-		ReceiptEffort: "",
+	// 7. Invalid engine and invalid effort move to needs-you and revert frontmatter.
+	if handled, raw := syncDoc(&meta, map[string]string{"status": "needs-you", "engine": "nonexistent", "model": "gemini-flash"}, nil); !handled || workspace.Status(raw) != "needs-you" || !strings.Contains(raw, "nonexistent") {
+		t.Fatalf("invalid engine did not produce needs-you error:\n%s", raw)
 	}
+	if handled, raw := syncDoc(&meta, map[string]string{"status": "needs-you", "engine": "agy", "model": "gemini-flash", "effort": "bogus"}, nil); !handled || workspace.Status(raw) != "needs-you" || !strings.Contains(raw, "bogus") {
+		t.Fatalf("invalid effort did not produce needs-you error:\n%s", raw)
+	} else if fm, _ := workspace.ReadDocument(raw); fm["effort"] != meta.Effort {
+		t.Fatalf("invalid effort was not reverted: fm=%+v meta=%+v", fm, meta)
+	}
+
+	// 8. Engine with empty default effort (pi) does not spuriously trigger when global config changes.
+	metaPi := workspace.Meta{Engine: "pi", Model: "deepseek-flash", ReceiptEngine: "pi", ReceiptModel: "deepseek-flash"}
 	cfg.Engines["pi"] = settings.Engine{Command: "pi", Model: "deepseek-flash", ReasoningEffort: "low"}
-	docPi := workspace.Document(map[string]string{
-		"status": "needs-you",
-		"engine": "pi",
-		"model":  "deepseek-flash",
-		"effort": "",
-	}, "## 结论\n\nReady.\n\n## 你的答复\n")
-	if err := os.WriteFile(receiptPath, []byte(docPi), 0644); err != nil {
-		t.Fatal(err)
+	if handled, _ := syncDoc(&metaPi, map[string]string{"status": "needs-you", "engine": "pi", "model": "deepseek-flash", "effort": ""}, nil); handled || metaPi.Effort != "" {
+		t.Fatalf("unexpected sync on unchanged empty pi effort: handled=%t meta=%+v", handled, metaPi)
 	}
-	handled, err = svc.syncTaskModel(cfg, task, taskDir, &metaPi, docPi, nil)
-	if err != nil || handled || metaPi.Effort != "" {
-		t.Fatalf("unexpected sync on unchanged empty pi effort: handled=%t err=%v meta=%+v", handled, err, metaPi)
+}
+
+func TestPublicReceiptUsesPortableLinks(t *testing.T) {
+	input := workspace.Receipt("review", "en", "[proof](file:///tmp/proof.md)")
+	got := sessionReceipt(input, t.TempDir(), settings.Defaults(), workspace.Meta{})
+	for _, want := range []string{"[proof](file:///tmp/proof.md)", "[progress.log](.run/progress.log)", "[chat.md](.run/chat.md)"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in receipt: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "vscode://") {
+		t.Fatal("editor-specific link in public receipt", got)
+	}
+
+	wsTask := workspace.New(t.TempDir()).Task("demo-task")
+	gotWS := sessionReceipt(input, wsTask, settings.Defaults(), workspace.Meta{})
+	for _, want := range []string{"[progress.log](/.inbox/tasks/demo-task/.run/progress.log)", "[chat.md](/.inbox/tasks/demo-task/.run/chat.md)"} {
+		if !strings.Contains(gotWS, want) {
+			t.Fatalf("missing workspace-root-relative link %q in receipt: %s", want, gotWS)
+		}
+	}
+	if strings.Contains(gotWS, "vscode://") {
+		t.Fatal("editor-specific link in workspace receipt", gotWS)
 	}
 }
 

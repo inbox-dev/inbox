@@ -120,22 +120,19 @@ On Windows, Inbox skips symlinks by default so no Admin or Developer Mode is nee
 | `inbox close ID` | Close and archive a task |
 | `inbox projects` / `archive` / `search` | Browse projects, monthly archives, and full-text history |
 | `inbox service plan\|install\|uninstall` | Manage background service (`launchd` / `systemd` / Task Scheduler) |
-| `inbox api <subcommand>` | JSON commands for [Client Interface v1](docs/client-protocol.md) |
+| `inbox api <subcommand>` | JSON commands for Client Interface v1 (`internal/api/types.go`) |
 
 ## Editor Clients
 
-Inbox works out of the box with any editor, and ships optional adapters in [`clients/`](clients/README.md) (prebuilt `inbox-vscode.vsix` and `inbox-obsidian.zip` are attached to every [GitHub Release](https://github.com/inbox-dev/inbox/releases)):
+Inbox works out of the box with any editor, and ships optional adapters in [`clients/`](clients/) (prebuilt `inbox-vscode.vsix` and `inbox-obsidian.zip` are attached to every [GitHub Release](https://github.com/inbox-dev/inbox/releases)):
 
 - **VS Code / Cursor extension** (`inbox-dev.inbox`) — task & project sidebars, attachment paste, live progress view. Install from a release with `code --install-extension inbox-vscode.vsix` (or `cursor --install-extension inbox-vscode.vsix`).
 - **Obsidian plugin** (`inbox-agents`, release repo [`inbox-dev/inbox-obsidian`](https://github.com/inbox-dev/inbox-obsidian)) — browse and reply to local Inbox workspaces inside Obsidian. Install via BRAT (`inbox-dev/inbox-obsidian`) or unzip `inbox-obsidian.zip` into `<vault>/.obsidian/plugins/inbox-agents/`.
-- **TypeScript SDK** — build custom clients over [Client Interface v1](docs/client-protocol.md)
+- **TypeScript SDK** — build custom clients over [`clients/sdk/`](clients/sdk/)
 
 ## Documentation
 
 - [Design Notes](docs/design/README.md) — start with [Why Files?](docs/design/why-files.md)
-- [Architecture](docs/architecture.md) — disk layout and core invariants
-- [Client Protocol](docs/client-protocol.md) — local IPC HTTP/SSE & `inbox api`
-- [Plugins](docs/plugins.md) — Plugin Contract v1 and built-in Dreaming plugin
 - [Homebrew Tap](runbooks/homebrew-tap.md) — tap setup and release automation
 
 ## Development

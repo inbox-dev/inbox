@@ -16,7 +16,7 @@
     "package:obsidian": "pnpm build && node scripts/package-obsidian.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.0.0",
+    "@biomejs/biome": "^2.6.10",
     "@types/node": "^22.15.0",
     "@vscode/vsce": "^4.1.1",
     "tsdown": "^0.23.7",

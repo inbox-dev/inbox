@@ -153,4 +153,6 @@ test('resolveWorkspaceSortOrder defaults to filesFirst and honors .vscode/settin
   const combined = buildObsidianExplorerCss(DEFAULT_HIDDEN_ENTRIES, 'filesFirst');
   expect(combined).toContain('data-path="AGENTS.md"');
   expect(combined).toContain('order: -1;');
+  expect(combined).toContain('.nav-file-title[data-path="new.md"]');
+  expect(combined).toContain('.nav-folder-title[data-path="doing"]');
 });

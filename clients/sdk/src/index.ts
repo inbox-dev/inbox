@@ -36,6 +36,7 @@ export type * from './types.ts';
 export {
   buildObsidianExplorerCss,
   buildObsidianHiddenCss,
+  buildObsidianIconCss,
   buildObsidianIgnoreFilters,
   buildObsidianSortCss,
   buildVsCodeFilesExclude,

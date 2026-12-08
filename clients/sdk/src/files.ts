@@ -64,7 +64,7 @@ export function splitAnswer(text: string): SplitAnswerResult | undefined {
     if (marker?.[1]) {
       if (!fence) fence = marker[1][0];
       else if (marker[1][0] === fence) fence = undefined;
-    } else if (!fence && /^## (?:你的答复|Your reply|Your Reply)\s*$/.test(line)) {
+    } else if (!fence && /^## (?:回复|Reply|你的答复|Your reply|Your Reply)\s*$/.test(line)) {
       last = { start: offset, end: offset + part.length };
     }
     offset += part.length;

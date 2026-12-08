@@ -66,10 +66,10 @@ func TestResolveSoundDirectoryAndStatusLabels(t *testing.T) {
 		fault        bool
 		want         string
 	}{
-		{"en", "needs-you", false, "Decision needed"},
-		{"zh", "needs-you", false, "要你拍板"},
-		{"en", "needs-you", true, "System fault"},
-		{"zh", "needs-you", true, "系统故障"},
+		{"en", "needs-you", false, "Needs you"},
+		{"zh", "needs-you", false, "待你决定"},
+		{"en", "needs-you", true, "Task failed"},
+		{"zh", "needs-you", true, "执行异常"},
 	} {
 		if got := statusLabel(tc.lang, tc.status, tc.fault); got != tc.want {
 			t.Fatalf("statusLabel(%q,%q,%v) = %q, want %q", tc.lang, tc.status, tc.fault, got, tc.want)

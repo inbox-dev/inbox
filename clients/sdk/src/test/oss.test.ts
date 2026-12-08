@@ -230,9 +230,9 @@ test('readProgressTail reads recent lines across chunk boundaries and rejects sy
 
 test('localize and localizeError support English and Chinese messages', () => {
   expect(core.localize('en', 'status.needs-you')).toBe('Needs you');
-  expect(core.localize('zh', 'status.needs-you')).toBe('待处理');
+  expect(core.localize('zh', 'status.needs-you')).toBe('待你决定');
   expect(core.localize('zh-CN', 'status.running')).toBe('进行中');
-  expect(core.localize('fr', 'status.closed')).toBe('Closed');
+  expect(core.localize('fr', 'status.closed')).toBe('Archived');
 
   for (const status of core.STATUSES) {
     expect(core.localize('en', `status.${status}`)).not.toBe(`status.${status}`);

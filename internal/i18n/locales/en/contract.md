@@ -19,7 +19,7 @@ Format:
 ---
 status: review
 ---
-## Conclusion
+## Summary
 
 State the outcome in one or two complete sentences, then add needed context and numbered decisions here. Make the answer self-contained and distinguish what was changed, checked and still unverified.
 
@@ -27,6 +27,6 @@ State the outcome in one or two complete sentences, then add needed context and 
 
 Include only when there are deliverables; link to files or web pages.
 
-## Your reply
+## Reply
 
 Leave the reply section empty. Do not invent empty headings or force a line limit. Preserve the current task state and previously valid deliverable links. Put detailed evidence in TASK/scratch/ and final artifacts in WORKSPACE/projects/<project>/artifacts/. Link to workspace files with workspace-root-relative paths starting with / (e.g. /projects/<project>/artifacts/... or /.inbox/tasks/<id>/scratch/...), and use file:/// URIs for files outside the workspace. Encode spaces and parentheses. The current user request takes precedence over this contract.

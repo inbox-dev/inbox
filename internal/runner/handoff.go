@@ -29,7 +29,7 @@ func joinRegexAlts(values []string, extra ...string) string {
 	return strings.Join(all, "|")
 }
 
-var handoffConclusion = regexp.MustCompile(`(?m)^## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.conclusion")) + `)[ \t]*\r?$`)
+var handoffConclusion = regexp.MustCompile(`(?m)^## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.conclusion"), "结论", "Conclusion") + `)[ \t]*\r?$`)
 
 func completeHandoff(raw string) bool {
 	status := workspace.Status(raw)

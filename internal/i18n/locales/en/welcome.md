@@ -6,5 +6,5 @@ This workspace separates daily execution from long-term project history:
 - **Hidden Store** (`.inbox/`): canonical task records and daemon state stay out of your way.
 
 **Try it now**:
-1. Start `inbox run`, then type a message under `## Your reply` below and save (or run `inbox reply welcome "hello"`) to continue this conversation in place.
+1. Start `inbox run`, then type a message under `## Reply` below and save (or run `inbox reply welcome "hello"`) to continue this conversation in place.
 2. Or type `close` and save (or run `inbox close welcome`) — watch this task leave the work view and archive automatically under `projects/{{.DefaultProject}}/` and `INDEX.md`.

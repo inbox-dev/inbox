@@ -43,7 +43,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if effort != "" {
 		section += " · " + i18n.Tf(cfg.Language, "receipt.session.reasoning", cleanInlineCode(effort))
 	}
-	if meta.ServiceTier != "" {
+	if meta.ServiceTier != "" && !strings.EqualFold(meta.ServiceTier, "default") {
 		section += " · " + i18n.Tf(cfg.Language, "receipt.session.service", cleanInlineCode(meta.ServiceTier))
 	}
 	section += "\n"
@@ -334,7 +334,7 @@ func upsertStatusNote(body, note string) string {
 			}
 		}
 	}
-	for _, heading := range i18n.AllValues("receipt.heading.conclusion") {
+	for _, heading := range append(i18n.AllValues("receipt.heading.conclusion"), "结论", "Conclusion") {
 		marker := "## " + heading + "\n"
 		if strings.HasPrefix(body, marker) {
 			if rest := strings.TrimLeft(body[len(marker):], "\n"); rest != "" {

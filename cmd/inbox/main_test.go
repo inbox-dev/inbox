@@ -67,7 +67,7 @@ func TestInitConfigAndReply(t *testing.T) {
 	if err := call("config", "set", "engines.codex.skills", `["test-skill"]`); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "publish before the next round") || !strings.Contains(out.String(), "Watcher stopped") {
+	if !strings.Contains(out.String(), "publish before the next round") || !strings.Contains(out.String(), "Inbox is stopped") {
 		t.Fatalf("configuration effect missing: %s", out.String())
 	}
 	cfg, err := settings.Load(workspace.New(root))
@@ -172,7 +172,7 @@ func TestGlobalHelpUsesSavedLanguageAndSucceeds(t *testing.T) {
 	if err := run([]string{"--workspace", t.TempDir(), "--help"}, strings.NewReader(""), out, out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Delegate in files") || strings.Contains(out.String(), "检查 Harness") {
+	if !strings.Contains(out.String(), "Delegate tasks in files") || strings.Contains(out.String(), "检查 Harness") {
 		t.Fatalf("expected English default help, got: %s", out)
 	}
 	if !strings.Contains(out.String(), "+---------+") || !strings.Contains(out.String(), "|/") {
@@ -190,7 +190,7 @@ func TestGlobalHelpUsesSavedLanguageAndSucceeds(t *testing.T) {
 	if err := run([]string{"--workspace", p.Root, "--help"}, strings.NewReader(""), out, out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "用文件委托任务") || !strings.Contains(out.String(), "检查 Harness") {
+	if !strings.Contains(out.String(), "用文件派任务") || !strings.Contains(out.String(), "检查 Harness") {
 		t.Fatalf("expected Chinese help for saved zh workspace: %s", out)
 	}
 }
@@ -349,7 +349,7 @@ func TestShowCloseAndLongSubmitID(t *testing.T) {
 	if err := call("close", "welcome"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Close queued") {
+	if !strings.Contains(out.String(), "Archive queued") {
 		t.Fatalf("unexpected close output: %q", out.String())
 	}
 
@@ -381,14 +381,14 @@ func TestChineseWorkspaceInitDoctorAndWelcome(t *testing.T) {
 		t.Fatal(err)
 	}
 	welcome := out.String()
-	if !strings.Contains(welcome, "## 结论") || !strings.Contains(welcome, "## 你的答复") || !strings.Contains(welcome, "projects/default/") {
+	if !strings.Contains(welcome, "## 摘要") || !strings.Contains(welcome, "## 回复") || !strings.Contains(welcome, "projects/default/") {
 		t.Fatalf("unexpected zh welcome receipt:\n%s", welcome)
 	}
 	newMD, err := os.ReadFile(filepath.Join(root, "new.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(newMD), "在此写委托并保存") {
+	if !strings.Contains(string(newMD), "在下方写任务内容") {
 		t.Fatalf("expected Chinese compose comment in new.md:\n%s", newMD)
 	}
 	if err := call("config", "check"); err != nil {
@@ -398,7 +398,7 @@ func TestChineseWorkspaceInitDoctorAndWelcome(t *testing.T) {
 		t.Fatalf("expected Chinese config check output, got: %q", out.String())
 	}
 	_ = call("doctor")
-	if !strings.Contains(out.String(), "提示：后台无人值守执行已关闭") || !strings.Contains(out.String(), "平台：") {
+	if !strings.Contains(out.String(), "提示：后台自动执行已关闭") || !strings.Contains(out.String(), "平台：") {
 		t.Fatalf("expected localized zh doctor output:\n%s", out.String())
 	}
 }

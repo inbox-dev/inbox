@@ -105,7 +105,7 @@ func TestPhoneSyncPreservesDraftsAndSendsOnce(t *testing.T) {
 	if err := os.WriteFile(receipt, []byte(original+"\nlocal pending\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	note.Plain = id + "\n你的答复\nremote answer\n发出"
+	note.Plain = id + "\n回复\nremote answer\n发出"
 	f.notes[noteID] = note
 	if err := syncPass(ctx, p, cfg, f, &state); err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestPhoneSyncPreservesDraftsAndSendsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	image := base64.StdEncoding.EncodeToString([]byte("png bytes"))
-	f.bodies[noteID] = "<h2>你的答复</h2><div>remote answer</div><img src=\"data:image/png;base64," + image + "\">"
+	f.bodies[noteID] = "<h2>回复</h2><div>remote answer</div><img src=\"data:image/png;base64," + image + "\">"
 	if err := syncPass(ctx, p, cfg, f, &state); err != nil {
 		t.Fatal(err)
 	}

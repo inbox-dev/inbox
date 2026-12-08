@@ -199,7 +199,7 @@ var (
 )
 
 func buildReplyHeadings() map[string]bool {
-	m := map[string]bool{"## Your Reply": true}
+	m := map[string]bool{"## Your Reply": true, "## Your reply": true, "## 你的答复": true}
 	for _, heading := range i18n.AllValues("receipt.heading.reply") {
 		m["## "+heading] = true
 	}

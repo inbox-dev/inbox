@@ -593,7 +593,7 @@ func TestFailedIntakeKeepsSourceWithoutBlockingNextRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err = os.ReadFile(compose)
-	if err != nil || !strings.HasPrefix(string(data), string(templates.ComposeForConfig(cfgAfter))) || !strings.Contains(string(data), "Accepted.") || !strings.Contains(string(data), "Repairable request") {
+	if err != nil || !strings.HasPrefix(string(data), string(templates.ComposeForConfig(cfgAfter))) || !strings.Contains(string(data), "Received") || !strings.Contains(string(data), "Repairable request") {
 		t.Fatalf("repaired request not acknowledged: %q, %v", data, err)
 	}
 }
@@ -673,7 +673,7 @@ func TestInvalidUpdateKeepsLastGoodConfig(t *testing.T) {
 		}
 		return status
 	}
-	if got := readFeedback(); got.State != "rejected" || !strings.Contains(got.Message, "last valid") {
+	if got := readFeedback(); got.State != "rejected" || !strings.Contains(got.Message, "keeping previous settings") {
 		t.Fatalf("missing rejection feedback: %+v", got)
 	}
 	if err := os.WriteFile(p.Config(), saved, 0600); err != nil {
@@ -697,7 +697,7 @@ func TestInvalidUpdateKeepsLastGoodConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := readFeedback()
-	if got.State != "applied" || strings.Join(got.Keys, ",") != "review_seconds" || !strings.Contains(got.Message, "existing completed tasks") {
+	if got.State != "applied" || strings.Join(got.Keys, ",") != "review_seconds" || !strings.Contains(got.Message, "auto-archive under the new retention period") {
 		t.Fatalf("missing change effect: %+v", got)
 	}
 	if err := instance(p).tick(context.Background()); err != nil {

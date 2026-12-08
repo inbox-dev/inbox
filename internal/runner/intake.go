@@ -286,7 +286,7 @@ func composeAcceptedNotice(cfg settings.Config, accepted, body string) string {
 }
 
 var commentsRE = regexp.MustCompile(`(?s)<!--.*?-->`)
-var acceptedRE = regexp.MustCompile(`(?m)^> [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} (?:` + joinRegexAlts(i18n.AllValues("runner.intake.accepted"), "Accepted / 已收下。", "这段和刚派发过的一条一字不差，没有再派发。") + `)[^\n]*\n?`)
+var acceptedRE = regexp.MustCompile(`(?m)^> [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} (?:` + joinRegexAlts(i18n.AllValues("runner.intake.accepted"), "已收下。", "Accepted.", "Accepted / 已收下。", "这段和刚派发过的一条一字不差，没有再派发。") + `)[^\n]*\n?`)
 
 func firstLine(s string) string {
 	for _, line := range strings.Split(s, "\n") {

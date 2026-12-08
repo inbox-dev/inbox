@@ -215,7 +215,7 @@ func TestLocaleNormalizationAndFallbacks(t *testing.T) {
 		t.Fatal("Template did not fall back to en for unknown locale")
 	}
 	replies := AllValues("receipt.heading.reply")
-	if !reflect.DeepEqual(replies, []string{"Your reply", "你的答复"}) {
+	if !reflect.DeepEqual(replies, []string{"Reply", "回复"}) {
 		t.Fatalf("AllValues(receipt.heading.reply) = %v", replies)
 	}
 }

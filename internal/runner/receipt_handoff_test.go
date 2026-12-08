@@ -164,7 +164,7 @@ func TestProcessFailureAfterHandoffPreservesResult(t *testing.T) {
 		got, _ := os.ReadFile(filepath.Join(task.Path, "receipt.md"))
 		meta, _ := workspace.ReadMeta(task.Path)
 		if workspace.Status(string(got)) == "needs-you" && meta.PID == 0 {
-			if !strings.Contains(string(got), "Delivered result") || !strings.Contains(string(got), "verify the delivered result") {
+			if !strings.Contains(string(got), "Delivered result") || !strings.Contains(string(got), "Verify the result") {
 				t.Fatalf("failed process lost handoff or warning: %s", got)
 			}
 			return
@@ -194,7 +194,7 @@ func TestLostProcessAfterHandoffKeepsDeliveredReceipt(t *testing.T) {
 	}
 	got, _ := os.ReadFile(filepath.Join(task, "receipt.md"))
 	meta, _ := workspace.ReadMeta(task)
-	if workspace.Status(string(got)) != "needs-you" || meta.PID != 0 || !strings.Contains(string(got), "Delivered result") || !strings.Contains(string(got), "verify the delivered result") {
+	if workspace.Status(string(got)) != "needs-you" || meta.PID != 0 || !strings.Contains(string(got), "Delivered result") || !strings.Contains(string(got), "Verify the result") {
 		t.Fatalf("lost process recovery failed: meta=%+v receipt=%s", meta, got)
 	}
 }

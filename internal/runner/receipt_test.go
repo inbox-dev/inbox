@@ -43,12 +43,12 @@ func TestSessionReceiptReplacesStaleInfoAndPreservesReply(t *testing.T) {
 	cfg.Projects = map[string]string{"demo": "/tmp/demo"}
 	meta.Project = "demo"
 	runningGot := sessionReceipt(runningInput, t.TempDir(), cfg, meta)
-	if strings.Contains(runningGot, "Terminal resume") || strings.Contains(runningGot, "Session ID") || strings.Contains(runningGot, "Quota:") {
+	if strings.Contains(runningGot, "Continue in terminal") || strings.Contains(runningGot, "Session ID") || strings.Contains(runningGot, "Quota:") {
 		t.Fatalf("running receipt should omit resume/session-id/empty-quota:\n%s", runningGot)
 	}
 	idleInput := workspace.Receipt("review", "en", "Done")
 	idleGot := sessionReceipt(idleInput, t.TempDir(), cfg, meta)
-	if !strings.Contains(idleGot, "Terminal resume:") || !strings.Contains(idleGot, "Session ID: `id`") {
+	if !strings.Contains(idleGot, "Continue in terminal:") || !strings.Contains(idleGot, "Session ID: `id`") {
 		t.Fatalf("idle receipt should include resume command and session id:\n%s", idleGot)
 	}
 }

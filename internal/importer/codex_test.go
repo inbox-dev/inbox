@@ -76,7 +76,7 @@ func TestTerminalTurnAndUserDraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(zhData), "Codex 定时任务：Title") || !strings.Contains(string(zhData), "## 结论") {
+	if !strings.Contains(string(zhData), "Codex 定时任务：Title") || !strings.Contains(string(zhData), "## 摘要") {
 		t.Fatalf("expected Chinese imported receipt, got:\n%s", zhData)
 	}
 }

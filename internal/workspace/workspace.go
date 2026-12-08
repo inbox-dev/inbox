@@ -332,7 +332,7 @@ func Status(text string) string { f, _ := ReadDocument(text); return f["status"]
 func Receipt(status, language, conclusion string) string {
 	first := i18n.T(language, "receipt.heading.conclusion")
 	last := i18n.T(language, "receipt.heading.reply")
-	body := fmt.Sprintf("## %s\n\n%s\n\n## %s\n", first, conclusion, last)
+	body := fmt.Sprintf("## %s\n\n%s\n\n## %s\n\n", first, conclusion, last)
 	return Document(map[string]string{"status": status, "updated": FormatTimestamp(time.Now())}, body)
 }
 

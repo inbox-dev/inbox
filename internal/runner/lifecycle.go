@@ -461,7 +461,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 		next = sessionReceipt(next, task, cfg, meta)
 		meta.ReceiptEngine, meta.ReceiptModel, meta.ReceiptEffort = receiptModelFields(cfg, meta)
 		if strings.TrimSpace(pending) != "" {
-			next = strings.TrimRight(next, "\n") + "\n" + pending + "\n"
+			next = strings.TrimRight(next, "\n") + "\n\n" + pending + "\n"
 		}
 		latest, err := os.ReadFile(path)
 		if err != nil {

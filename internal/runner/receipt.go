@@ -75,7 +75,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 			}
 		}
 	}
-	body = strings.TrimRight(head, "\n") + "\n\n" + section + "\n## " + i18n.T(cfg.Language, "receipt.heading.reply") + "\n"
+	body = strings.TrimRight(head, "\n") + "\n\n" + section + "\n## " + i18n.T(cfg.Language, "receipt.heading.reply") + "\n\n"
 	if reply != "" {
 		body += reply + "\n"
 	}

@@ -51,6 +51,9 @@ func TestSessionReceiptReplacesStaleInfoAndPreservesReply(t *testing.T) {
 	if !strings.Contains(idleGot, "Continue in terminal:") || !strings.Contains(idleGot, "Session ID: `id`") {
 		t.Fatalf("idle receipt should include resume command and session id:\n%s", idleGot)
 	}
+	if !strings.HasSuffix(idleGot, "## Reply\n\n") {
+		t.Fatalf("idle receipt should leave a blank line below the reply heading:\n%q", idleGot)
+	}
 }
 
 func TestQuotaOnlyCurrentSessionAndRound(t *testing.T) {

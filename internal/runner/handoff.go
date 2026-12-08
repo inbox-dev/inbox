@@ -347,7 +347,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 		candidate := next
 		if pending != "" && pending != meta.LastAnswer {
 			head, _ := workspace.SplitAnswer(string(next))
-			candidate = []byte(strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n" + pending + "\n")
+			candidate = []byte(strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n\n" + pending + "\n")
 		}
 		latest, err := os.ReadFile(receiptPath)
 		if err != nil {

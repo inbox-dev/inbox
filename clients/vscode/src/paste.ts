@@ -6,6 +6,7 @@ import {
   type AttachmentContext,
   type AttachmentResult,
   createAttachment,
+  isLongPasteText,
   real,
   type TaskRecord,
   type TaskStore,
@@ -138,7 +139,7 @@ export function createPasteProvider(
       const plain = dataTransfer.get('text/plain');
       if (!plain) return undefined;
       const value = await plain.asString();
-      if ([...value].length <= threshold()) return undefined;
+      if (!isLongPasteText(value, threshold())) return undefined;
       const edit = new vscode.DocumentPasteEdit('', title(), kind);
       edit.inboxAttachment = {
         context,
@@ -320,7 +321,7 @@ export function createVisualPaste(
       if (snapshot.kind === 'text') {
         const text = snapshot.text;
         if (!text) return false;
-        if ([...text].length > threshold()) {
+        if (isLongPasteText(text, threshold())) {
           const created = createAttachment(
             context as AttachmentContext,
             Buffer.from(text, 'utf8'),

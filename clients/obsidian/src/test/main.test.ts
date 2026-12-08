@@ -209,17 +209,18 @@ test('workspace.openLinkText intercepts Live Preview .inbox chat links (with or 
   expect(app.workspace.openLinkText).toBe(originalOpenLinkText);
 });
 
-test('handleEditorPaste converts pasted images and long text into Inbox attachments', async () => {
+test('handleEditorPaste converts long single-line text (> 100 chars) into Inbox attachments and falls back to activeLeaf file', async () => {
   const fx = makeFixture();
   const { plugin } = makeApp(fx.root);
   await plugin.onload();
 
   const inserted: string[] = [];
   const editor = { replaceSelection: (s: string) => inserted.push(s) };
-  const longText = Array.from({ length: 105 }, (_, i) => `line ${i + 1}`).join('\n');
+  const longText = '这是一段超过一百个字符的单行长文本粘贴测试。'.repeat(6);
   let prevented = false;
   const handled = await plugin.handleEditorPaste(
     {
+      defaultPrevented: false,
       preventDefault: () => {
         prevented = true;
       },
@@ -229,11 +230,35 @@ test('handleEditorPaste converts pasted images and long text into Inbox attachme
       },
     } as any,
     editor,
-    { path: 'action/alpha.md' },
+    null,
   );
   expect(handled).toBe(true);
   expect(prevented).toBe(true);
   expect(inserted[0]).toMatch(
     /\[pasted-text\.txt\]\(\.\.\/\.inbox\/tasks\/alpha\/attachments\/.*-pasted-text\.txt\)/,
   );
+});
+
+test('onload syncs workspace visibility to Obsidian app.json and generates matching File Explorer CSS', async () => {
+  const fx = makeFixture();
+  fs.mkdirSync(path.join(fx.root, '.obsidian'), { recursive: true });
+  fs.writeFileSync(path.join(fx.root, '.obsidian', 'app.json'), JSON.stringify({ promptDelete: false }));
+  fs.mkdirSync(path.join(fx.root, '.vscode'), { recursive: true });
+  fs.mkdirSync(path.join(fx.root, 'extra-hidden'), { recursive: true });
+  fs.writeFileSync(
+    path.join(fx.root, '.vscode', 'settings.json'),
+    JSON.stringify({ 'files.exclude': { 'extra-hidden': true } }),
+  );
+
+  const { plugin } = makeApp(fx.root);
+  await plugin.onload();
+
+  const css = plugin.syncVisibility();
+  expect(css).toContain('.nav-file:has(> .nav-file-title[data-path="AGENTS.md"])');
+  expect(css).toContain('.nav-folder:has(> .nav-folder-title[data-path="attach"])');
+  expect(css).toContain('.nav-folder:has(> .nav-folder-title[data-path="extra-hidden"])');
+
+  const appJson = JSON.parse(fs.readFileSync(path.join(fx.root, '.obsidian', 'app.json'), 'utf8'));
+  expect(appJson.promptDelete).toBe(false);
+  expect(appJson.userIgnoreFilters).toEqual(['AGENTS.md', 'attach/', 'extra-hidden/']);
 });

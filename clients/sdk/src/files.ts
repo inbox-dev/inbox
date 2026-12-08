@@ -3,6 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { SplitAnswerResult } from './types.ts';
 
+export const DEFAULT_LONG_TEXT_THRESHOLD = 100;
+
+/**
+ * Shared long-text paste threshold across editor clients (VS Code & Obsidian).
+ * Counts Unicode code points so CJK and emoji behave consistently.
+ */
+export function isLongPasteText(text: string, threshold = DEFAULT_LONG_TEXT_THRESHOLD): boolean {
+  return Boolean(text) && [...text].length > threshold;
+}
+
 export const digest = (value: string | Uint8Array): string =>
   createHash('sha256').update(value).digest('hex');
 

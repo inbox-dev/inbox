@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
+  DEFAULT_HIDDEN_ENTRIES,
   InboxClient,
   inside,
   localizeError,
   readProgressTail,
   real,
+  syncVsCodeFilesExclude,
   TaskStore,
 } from '../../sdk/src/index.ts';
 import type { ClipboardSnapshot } from './clipboard.ts';
@@ -194,6 +196,7 @@ export function activate(
 
   const workspaceListeners = new Map<string, VsDisposable>();
   const attachWorkspace = (root: string): VsDisposable => {
+    syncVsCodeFilesExclude(root, DEFAULT_HIDDEN_ENTRIES);
     const disposables: VsDisposable[] = [];
     let sse: VsDisposable | null = null;
     const connectSse = () => {

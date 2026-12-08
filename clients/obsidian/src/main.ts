@@ -12,20 +12,25 @@ import {
   type WorkspaceLeaf,
 } from 'obsidian';
 import {
+  buildObsidianHiddenCss,
   createAttachment,
+  DEFAULT_LONG_TEXT_THRESHOLD,
   discoverWorkspaces,
   inside,
+  isLongPasteText,
   localizeError,
   parseLink,
   readProgressTail,
   real,
+  resolveWorkspaceHiddenEntries,
+  syncObsidianIgnoreFilters,
   type TaskRecord,
   TaskStore,
   type WorkspaceRef,
 } from '../../sdk/src/index.ts';
 
 export const PREVIEW_VIEW = 'inbox-preview';
-const LONG_TEXT_THRESHOLD = 100;
+export const VISIBILITY_STYLE_ID = 'inbox-workspace-visibility';
 const MAX_PREVIEW_BYTES = 4 * 1024 * 1024;
 const IMAGE_MIME_EXT: Record<string, string> = {
   'image/png': 'png',
@@ -137,6 +142,8 @@ export class InboxObsidianPlugin extends Plugin {
   primaryLeaf?: WorkspaceLeaf;
   primaryFile?: VaultFile;
   routing = false;
+  visibilityStyleEl?: HTMLStyleElement;
+  lastVisibilityCss = '';
   originalOpenLinkText?: (
     linktext: string,
     sourcePath: string,
@@ -216,8 +223,16 @@ export class InboxObsidianPlugin extends Plugin {
       ),
     );
 
+    // 4. Workspace visibility: align hidden files/folders with VS Code and Inbox SDK defaults.
+    this.syncVisibility();
+
     if (typeof window !== 'undefined') {
-      this.registerInterval(window.setInterval(() => this.store.refresh(), 5000));
+      this.registerInterval(
+        window.setInterval(() => {
+          this.store.refresh();
+          this.syncVisibility();
+        }, 5000),
+      );
     }
   }
 
@@ -226,6 +241,35 @@ export class InboxObsidianPlugin extends Plugin {
       this.app.workspace.openLinkText = this.originalOpenLinkText;
       this.originalOpenLinkText = undefined;
     }
+    this.visibilityStyleEl?.remove();
+    this.visibilityStyleEl = undefined;
+    this.lastVisibilityCss = '';
+  }
+
+  syncVisibility(): string {
+    const vault = this.app.vault.adapter.getBasePath?.();
+    if (!vault || !this.store.workspaceFor(vault)) return '';
+    const entries = resolveWorkspaceHiddenEntries(vault);
+    syncObsidianIgnoreFilters(vault, entries);
+    const css = buildObsidianHiddenCss(entries);
+    if (typeof document !== 'undefined' && document.head) {
+      if (!this.visibilityStyleEl) {
+        const existing = document.getElementById(VISIBILITY_STYLE_ID);
+        if (existing instanceof HTMLStyleElement) {
+          this.visibilityStyleEl = existing;
+        } else {
+          const style = document.createElement('style');
+          style.id = VISIBILITY_STYLE_ID;
+          document.head.appendChild(style);
+          this.visibilityStyleEl = style;
+        }
+      }
+      if (this.lastVisibilityCss !== css) {
+        this.visibilityStyleEl.textContent = css;
+        this.lastVisibilityCss = css;
+      }
+    }
+    return css;
   }
 
   syncInitialPrimaryLeaf(): void {
@@ -350,8 +394,10 @@ export class InboxObsidianPlugin extends Plugin {
     editor: ObsidianEditor,
     file: VaultFile | null | undefined,
   ): Promise<boolean> {
-    if (!file?.path || !evt.clipboardData) return false;
-    const abs = vaultAbsPath(this.app, file.path);
+    if (evt.defaultPrevented || !evt.clipboardData) return false;
+    const targetFile = file || (this.app.workspace.activeLeaf?.view?.file as VaultFile | undefined);
+    if (!targetFile?.path) return false;
+    const abs = vaultAbsPath(this.app, targetFile.path);
     const context = this.primaryContext(abs);
     if (!context) return false;
 
@@ -371,7 +417,7 @@ export class InboxObsidianPlugin extends Plugin {
     }
 
     const text = evt.clipboardData.getData('text/plain');
-    if (text && text.split(/\r?\n/).length >= LONG_TEXT_THRESHOLD) {
+    if (isLongPasteText(text, DEFAULT_LONG_TEXT_THRESHOLD)) {
       evt.preventDefault();
       const stored = createAttachment(context, Buffer.from(text, 'utf8'), 'pasted-text.txt');
       editor.replaceSelection(formatAttachmentForFile(abs, stored.path, stored.markdown));

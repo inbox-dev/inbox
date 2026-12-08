@@ -12,7 +12,7 @@ import {
   type WorkspaceLeaf,
 } from 'obsidian';
 import {
-  buildObsidianHiddenCss,
+  buildObsidianExplorerCss,
   createAttachment,
   DEFAULT_LONG_TEXT_THRESHOLD,
   discoverWorkspaces,
@@ -23,6 +23,7 @@ import {
   readProgressTail,
   real,
   resolveWorkspaceHiddenEntries,
+  resolveWorkspaceSortOrder,
   syncObsidianIgnoreFilters,
   type TaskRecord,
   TaskStore,
@@ -250,8 +251,9 @@ export class InboxObsidianPlugin extends Plugin {
     const vault = this.app.vault.adapter.getBasePath?.();
     if (!vault || !this.store.workspaceFor(vault)) return '';
     const entries = resolveWorkspaceHiddenEntries(vault);
+    const sortOrder = resolveWorkspaceSortOrder(vault);
     syncObsidianIgnoreFilters(vault, entries);
-    const css = buildObsidianHiddenCss(entries);
+    const css = buildObsidianExplorerCss(entries, sortOrder);
     if (typeof document !== 'undefined' && document.head) {
       if (!this.visibilityStyleEl) {
         const existing = document.getElementById(VISIBILITY_STYLE_ID);

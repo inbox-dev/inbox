@@ -3,6 +3,9 @@ import path from 'node:path';
 import { atomicWrite } from './files.ts';
 
 export type HiddenEntryKind = 'dir' | 'file' | 'any';
+export type ExplorerSortOrder = 'filesFirst' | 'default';
+
+export const DEFAULT_EXPLORER_SORT_ORDER: ExplorerSortOrder = 'filesFirst';
 
 export interface HiddenEntry {
   /** Workspace-relative path using forward slashes, without leading or trailing slashes. */
@@ -116,6 +119,18 @@ export function resolveWorkspaceHiddenEntries(workspaceRoot?: string): HiddenEnt
   return Array.from(byKey.values());
 }
 
+/**
+ * Resolve the explorer sort order for a workspace by combining
+ * `DEFAULT_EXPLORER_SORT_ORDER` (`filesFirst`) with `.vscode/settings.json`'s `explorer.sortOrder`.
+ */
+export function resolveWorkspaceSortOrder(workspaceRoot?: string): ExplorerSortOrder {
+  if (!workspaceRoot) return DEFAULT_EXPLORER_SORT_ORDER;
+  const settings = readJsonObject(path.join(workspaceRoot, '.vscode', 'settings.json'));
+  const configured = settings?.['explorer.sortOrder'];
+  if (typeof configured !== 'string') return DEFAULT_EXPLORER_SORT_ORDER;
+  return configured === 'filesFirst' ? 'filesFirst' : 'default';
+}
+
 /** Convert hidden entries into a VS Code `files.exclude` map. */
 export function buildVsCodeFilesExclude(entries: readonly HiddenEntry[]): Record<string, boolean> {
   const result: Record<string, boolean> = {};
@@ -187,6 +202,38 @@ export function buildObsidianHiddenCss(entries: readonly HiddenEntry[]): string 
   }
   if (selectors.length === 0) return '';
   return `${selectors.join(',\n')} {\n  display: none !important;\n}\n`;
+}
+
+/**
+ * Build CSS rules that align Obsidian's File Explorer ordering with VS Code's `explorer.sortOrder`.
+ * For `filesFirst`, files (e.g. `new.md`, `INDEX.md`) appear above folders while preserving native order within each group.
+ */
+export function buildObsidianSortCss(sortOrder: ExplorerSortOrder): string {
+  if (sortOrder !== 'filesFirst') return '';
+  return [
+    '.nav-files-container > div:has(> .nav-file),',
+    '.nav-folder:not(.is-collapsed) > .nav-folder-children:has(> .nav-file) {',
+    '  display: flex;',
+    '  flex-direction: column;',
+    '}',
+    '.nav-files-container > div:has(> .nav-file) > .nav-file,',
+    '.nav-folder:not(.is-collapsed) > .nav-folder-children:has(> .nav-file) > .nav-file {',
+    '  order: -1;',
+    '}',
+    '.nav-files-container > div:has(> .nav-file) > .nav-folder,',
+    '.nav-folder:not(.is-collapsed) > .nav-folder-children:has(> .nav-file) > .nav-folder {',
+    '  order: 0;',
+    '}',
+    '',
+  ].join('\n');
+}
+
+/** Build combined File Explorer CSS (hidden entries + sort order) for Obsidian. */
+export function buildObsidianExplorerCss(
+  entries: readonly HiddenEntry[],
+  sortOrder: ExplorerSortOrder = DEFAULT_EXPLORER_SORT_ORDER,
+): string {
+  return [buildObsidianHiddenCss(entries), buildObsidianSortCss(sortOrder)].filter(Boolean).join('\n');
 }
 
 /**

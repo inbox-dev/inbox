@@ -3,12 +3,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import {
+  buildObsidianExplorerCss,
   buildObsidianHiddenCss,
   buildObsidianIgnoreFilters,
+  buildObsidianSortCss,
   buildVsCodeFilesExclude,
   DEFAULT_HIDDEN_ENTRIES,
   isLongPasteText,
   resolveWorkspaceHiddenEntries,
+  resolveWorkspaceSortOrder,
   syncObsidianIgnoreFilters,
   syncVsCodeFilesExclude,
 } from '../index.ts';
@@ -132,4 +135,22 @@ test('isLongPasteText counts Unicode code points consistently with VS Code thres
   expect(isLongPasteText('中'.repeat(101))).toBe(true);
   expect(isLongPasteText('🎉'.repeat(100))).toBe(false);
   expect(isLongPasteText('🎉'.repeat(101))).toBe(true);
+});
+
+test('resolveWorkspaceSortOrder defaults to filesFirst and honors .vscode/settings.json override', () => {
+  const root = makeTempDir('inbox-sort-');
+  expect(resolveWorkspaceSortOrder(root)).toBe('filesFirst');
+  expect(buildObsidianSortCss('filesFirst')).toContain('order: -1;');
+  expect(buildObsidianSortCss('default')).toBe('');
+
+  fs.mkdirSync(path.join(root, '.vscode'), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, '.vscode', 'settings.json'),
+    JSON.stringify({ 'explorer.sortOrder': 'default' }),
+  );
+  expect(resolveWorkspaceSortOrder(root)).toBe('default');
+
+  const combined = buildObsidianExplorerCss(DEFAULT_HIDDEN_ENTRIES, 'filesFirst');
+  expect(combined).toContain('data-path="AGENTS.md"');
+  expect(combined).toContain('order: -1;');
 });

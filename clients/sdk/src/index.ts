@@ -34,14 +34,19 @@ export {
 export { type ApiError, apiRequest, discoverEndpoint, execApiCli, subscribeEvents } from './transport.ts';
 export type * from './types.ts';
 export {
+  buildObsidianExplorerCss,
   buildObsidianHiddenCss,
   buildObsidianIgnoreFilters,
+  buildObsidianSortCss,
   buildVsCodeFilesExclude,
+  DEFAULT_EXPLORER_SORT_ORDER,
   DEFAULT_HIDDEN_ENTRIES,
+  type ExplorerSortOrder,
   type HiddenEntry,
   type HiddenEntryKind,
   isDotEntry,
   resolveWorkspaceHiddenEntries,
+  resolveWorkspaceSortOrder,
   syncObsidianIgnoreFilters,
   syncVsCodeFilesExclude,
 } from './visibility.ts';

@@ -7,7 +7,7 @@ Inbox uses hard-linked task and archive views, so Obsidian's native file explore
 - **Split layout**: Keep receipts and `new.md` on the left while secondary workspace files open in the right split.
 - **Beside-link & log preview**: Click links inside receipts to open artifacts on the right, including read-only previews for `.inbox/tasks/<id>/.run/progress.log` and `chat.md`.
 - **Paste attachments**: Pasting images or long plain text (> 100 chars) in `new.md` or a receipt automatically saves them as Inbox attachments.
-- **Workspace visibility**: Automatically aligns hidden workspace entries (`AGENTS.md`, `attach/`, and any `.vscode/settings.json` `files.exclude` overrides) in both Obsidian's File Explorer and `userIgnoreFilters` so VS Code and Obsidian show the same tree.
+- **Workspace visibility & sort order**: Automatically aligns hidden workspace entries (`AGENTS.md`, `attach/`, and `.vscode/settings.json` `files.exclude` overrides) and `explorer.sortOrder` (`filesFirst`) in Obsidian's File Explorer so VS Code and Obsidian show the same tree.
 
 ## Installation
 

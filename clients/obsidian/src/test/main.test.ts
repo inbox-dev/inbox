@@ -257,6 +257,7 @@ test('onload syncs workspace visibility to Obsidian app.json and generates match
   expect(css).toContain('.nav-file:has(> .nav-file-title[data-path="AGENTS.md"])');
   expect(css).toContain('.nav-folder:has(> .nav-folder-title[data-path="attach"])');
   expect(css).toContain('.nav-folder:has(> .nav-folder-title[data-path="extra-hidden"])');
+  expect(css).toContain('order: -1;');
 
   const appJson = JSON.parse(fs.readFileSync(path.join(fx.root, '.obsidian', 'app.json'), 'utf8'));
   expect(appJson.promptDelete).toBe(false);

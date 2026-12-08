@@ -6,6 +6,7 @@ import { TaskStore } from '../../../sdk/src/index.ts';
 import { type ClipboardSnapshot, fileResourcesToMarkdownLinks } from '../clipboard.ts';
 import { activate } from '../extension.ts';
 import { createSplitLayout } from '../layout.ts';
+import { pasteContext } from '../paste.ts';
 import { createMockVscode, createWorkspaceFixture, makeTextDocument } from './mock-vscode.ts';
 
 const cleanups: Array<() => void> = [];
@@ -242,6 +243,24 @@ test('split layout keeps receipts in Column One and moves opened artifacts to Co
   expect(commands).toHaveLength(1);
   expect(commands[0]?.cmd).toBe('moveActiveEditor');
   expect(commands[0]?.args[0]).toEqual({ to: 'position', by: 'group', value: vscode.ViewColumn.Two });
+
+  // Hard-linked view receipts under action/ are recognized as primary documents
+  // (stay in Column One, never misrouted to Column Two).
+  commands.length = 0;
+  const actionDir = path.join(fx.workspace, 'action');
+  fs.mkdirSync(actionDir, { recursive: true });
+  const hardlinkView = path.join(actionDir, 'task-a.md');
+  fs.linkSync(fx.receiptA, hardlinkView);
+  expect(store.getTask(hardlinkView)?.receipt).toBe(fx.receiptA);
+  expect(pasteContext(hardlinkView, store)).toMatchObject({ receipt: fx.receiptA });
+  const hardlinkTab = { input: { uri: vscode.Uri.file(hardlinkView) }, isPreview: false };
+  group2.tabs = [artifactTab1, hardlinkTab];
+  group2.activeTab = hardlinkTab;
+  tabGroups.activeTabGroup = group2;
+  await layout.handleChange({ opened: [hardlinkTab], closed: [], changed: [] });
+  expect(commands).toHaveLength(1);
+  expect(commands[0]?.cmd).toBe('moveActiveEditor');
+  expect(commands[0]?.args[0]).toEqual({ to: 'position', by: 'group', value: vscode.ViewColumn.One });
 
   layout.dispose();
 });

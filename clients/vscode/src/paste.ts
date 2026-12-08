@@ -49,7 +49,7 @@ export function pasteContext(file: string | undefined, store: TaskStore): PasteT
     store.refresh();
     task = store.getTask(physical);
   }
-  if (task && physical === task.receipt) return task;
+  if (task) return task;
   return undefined;
 }
 

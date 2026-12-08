@@ -119,12 +119,18 @@ export interface TaskLookupStore {
   workspaceFor?(file: string): WorkspaceRef | undefined;
 }
 
+function fileIdentity(info: fs.Stats | undefined): string | undefined {
+  if (!info?.isFile() || !info.ino) return undefined;
+  return `${info.dev}:${info.ino}`;
+}
+
 export class TaskStore implements TaskLookupStore {
   roots: RootInput[];
   home: string | undefined;
   workspaces: WorkspaceRef[] = [];
   tasks: TaskRecord[] = [];
   byKey: Map<string, TaskRecord> = new Map();
+  byFileId: Map<string, TaskRecord> = new Map();
 
   constructor(roots: readonly RootInput[] = [], home?: string) {
     this.roots = [...roots];
@@ -135,6 +141,7 @@ export class TaskStore implements TaskLookupStore {
   refresh(): TaskRecord[] {
     this.workspaces = discoverWorkspaces(this.roots, this.home);
     const tasks: TaskRecord[] = [];
+    const byFileId = new Map<string, TaskRecord>();
     for (const workspace of this.workspaces) {
       const dir = path.join(workspace.root, '.inbox', 'tasks');
       if (!stat(dir)?.isDirectory()) continue;
@@ -142,7 +149,11 @@ export class TaskStore implements TaskLookupStore {
         if (id.length > 120 || !taskID.test(id)) continue;
         try {
           const task = taskAt(workspace, id);
-          if (task) tasks.push(task);
+          if (task) {
+            tasks.push(task);
+            const fid = fileIdentity(stat(task.receipt));
+            if (fid) byFileId.set(fid, task);
+          }
         } catch (error) {
           if (!absent(error)) throw error;
         }
@@ -150,6 +161,7 @@ export class TaskStore implements TaskLookupStore {
     }
     this.tasks = tasks.sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id));
     this.byKey = new Map(tasks.map((task) => [task.key, task]));
+    this.byFileId = byFileId;
     return this.tasks;
   }
 
@@ -164,7 +176,10 @@ export class TaskStore implements TaskLookupStore {
     }
     const resolved = path.resolve(filePath);
     const physical = real(filePath);
-    return this.byKey.get(resolved) || (physical ? this.byKey.get(physical) : undefined);
+    const direct = this.byKey.get(resolved) || (physical ? this.byKey.get(physical) : undefined);
+    if (direct) return direct;
+    const fid = fileIdentity(stat(physical || resolved));
+    return fid ? this.byFileId.get(fid) : undefined;
   }
 
   projects(): ProjectGroup[] {
@@ -397,6 +412,8 @@ export function parseLink(href: string, sourcePath?: string, store?: TaskLookupS
   }
   const source = /^file:/i.test(sourcePath || '') && sourcePath ? localFilePath(sourcePath) : sourcePath;
   const physicalSource = source ? real(source) || source : source;
+  const sourceTask = physicalSource ? store?.getTask(physicalSource) : undefined;
+  const baseSource = sourceTask?.receipt || physicalSource;
   let target: string;
   if (/^file:/i.test(value)) {
     target = localFilePath(value);
@@ -412,17 +429,17 @@ export function parseLink(href: string, sourcePath?: string, store?: TaskLookupS
     if (decoded.includes('\0')) throw new CoreError('INVALID_LINK');
     if (path.isAbsolute(decoded)) {
       target = path.normalize(decoded);
-      if (!real(target) && physicalSource && store?.workspaceFor) {
-        const workspace = store.workspaceFor(physicalSource);
+      if (!real(target) && baseSource && store?.workspaceFor) {
+        const workspace = store.workspaceFor(baseSource);
         if (workspace) {
           const candidate = path.resolve(workspace.root, decoded.replace(/^\/+/, ''));
           if (inside(candidate, workspace.root) && real(candidate)) target = candidate;
         }
       }
-    } else if (!physicalSource || !path.isAbsolute(physicalSource)) {
+    } else if (!baseSource || !path.isAbsolute(baseSource)) {
       throw new CoreError('LINK_NEEDS_SOURCE');
     } else {
-      target = decoded ? path.resolve(path.dirname(physicalSource), decoded) : physicalSource;
+      target = decoded ? path.resolve(path.dirname(baseSource), decoded) : baseSource;
     }
   }
   const physical = real(target);

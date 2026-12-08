@@ -209,7 +209,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/classification.go":      402,
 		"internal/runner/daemon.go":              469,
 		"internal/runner/handoff.go":             393,
-		"internal/runner/intake.go":              428,
+		"internal/runner/intake.go":              427,
 		"internal/runner/lifecycle.go":           609,
 		"internal/settings/config.go":            430,
 		"internal/workspace/projects.go":         623,

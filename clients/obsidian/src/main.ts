@@ -136,6 +136,12 @@ export class InboxObsidianPlugin extends Plugin {
   previewLeaf?: WorkspaceLeaf;
   primaryLeaf?: WorkspaceLeaf;
   routing = false;
+  originalOpenLinkText?: (
+    linktext: string,
+    sourcePath: string,
+    newLeaf?: unknown,
+    openViewState?: unknown,
+  ) => Promise<void>;
 
   workspaceRoots(): string[] {
     const vault = this.app.vault.adapter.getBasePath?.();
@@ -172,11 +178,30 @@ export class InboxObsidianPlugin extends Plugin {
       }),
     );
 
-    // 2. Beside-link & .inbox/ log preview: intercept link clicks inside Inbox documents.
+    // 2. Beside-link & .inbox/ log preview: intercept link clicks in both Live Preview (openLinkText)
+    //    and Reading View (capture-phase click) before Obsidian attempts to create missing dot-folders.
     if (typeof this.registerDomEvent === 'function' && typeof document !== 'undefined') {
-      this.registerDomEvent(document, 'click', (evt: MouseEvent) => {
-        void this.handleLinkClick(evt);
-      });
+      this.registerDomEvent(
+        document,
+        'click',
+        (evt: MouseEvent) => {
+          void this.handleLinkClick(evt);
+        },
+        true,
+      );
+    }
+    if (typeof this.app.workspace.openLinkText === 'function') {
+      const original = this.app.workspace.openLinkText.bind(this.app.workspace);
+      this.originalOpenLinkText = this.app.workspace.openLinkText;
+      this.app.workspace.openLinkText = async (
+        linktext: string,
+        sourcePath: string,
+        newLeaf?: unknown,
+        openViewState?: unknown,
+      ) => {
+        if (await this.handleOpenLinkText(linktext, sourcePath)) return;
+        return original(linktext, sourcePath, newLeaf, openViewState);
+      };
     }
 
     // 3. Paste enhancement: images and long plain text become Inbox attachments.
@@ -191,6 +216,13 @@ export class InboxObsidianPlugin extends Plugin {
 
     if (typeof window !== 'undefined') {
       this.registerInterval(window.setInterval(() => this.store.refresh(), 5000));
+    }
+  }
+
+  override onunload(): void {
+    if (this.originalOpenLinkText) {
+      this.app.workspace.openLinkText = this.originalOpenLinkText;
+      this.originalOpenLinkText = undefined;
     }
   }
 
@@ -215,6 +247,21 @@ export class InboxObsidianPlugin extends Plugin {
     }
   }
 
+  async handleOpenLinkText(linktext: string, sourcePath: string): Promise<boolean> {
+    if (!linktext || linktext.startsWith('#') || /^https?:\/\//i.test(linktext)) return false;
+    const activeFile = this.app.workspace.activeLeaf?.view?.file as VaultFile | undefined;
+    const source = vaultAbsPath(this.app, sourcePath || activeFile?.path);
+    if (!source || !this.store.workspaceFor(source)) return false;
+    let link: ReturnType<typeof parseLink>;
+    try {
+      link = parseLink(normalizeHref(linktext), source, this.store);
+    } catch {
+      return false;
+    }
+    await this.openParsedLink(link);
+    return true;
+  }
+
   async handleLinkClick(evt: MouseEvent): Promise<void> {
     const target = evt.target as HTMLElement | null;
     const anchor = target?.closest?.('a') as HTMLAnchorElement | null;
@@ -224,14 +271,28 @@ export class InboxObsidianPlugin extends Plugin {
     const activeFile = this.app.workspace.activeLeaf?.view?.file as VaultFile | undefined;
     const source = vaultAbsPath(this.app, activeFile?.path);
     if (!source || !this.store.workspaceFor(source)) return;
+    let link: ReturnType<typeof parseLink>;
+    try {
+      link = parseLink(normalizeHref(href), source, this.store);
+    } catch {
+      return;
+    }
     evt.preventDefault();
     evt.stopPropagation();
-    await this.openLinkBeside(href, source);
+    evt.stopImmediatePropagation?.();
+    await this.openParsedLink(link);
   }
 
   async openLinkBeside(href: string, source: string): Promise<void> {
     try {
-      const link = parseLink(normalizeHref(href), source, this.store);
+      await this.openParsedLink(parseLink(normalizeHref(href), source, this.store));
+    } catch (error) {
+      new Notice(`Inbox: ${localizeError(error, 'en')}`);
+    }
+  }
+
+  async openParsedLink(link: ReturnType<typeof parseLink>): Promise<void> {
+    try {
       if (link.kind === 'web') {
         await shell.openExternal(link.target);
         return;

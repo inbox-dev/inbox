@@ -50,6 +50,12 @@ declare module 'obsidian' {
       getLeaf(split: string, direction?: string): WorkspaceLeaf;
       revealLeaf(leaf: WorkspaceLeaf): void;
       on(event: string, callback: (...args: any[]) => unknown): unknown;
+      openLinkText?(
+        linktext: string,
+        sourcePath: string,
+        newLeaf?: unknown,
+        openViewState?: unknown,
+      ): Promise<void>;
     };
   }
 
@@ -67,6 +73,7 @@ declare module 'obsidian' {
       options?: boolean | AddEventListenerOptions,
     ): void;
     registerInterval(id: number): void;
+    onunload?(): void;
   }
 
   export class ItemView {

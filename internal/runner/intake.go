@@ -126,9 +126,8 @@ func (s *Service) syncComposeTemplate(cfg settings.Config) error {
 			for _, notice := range notices {
 				next = append(next, notice...)
 			}
-			if !bytes.HasSuffix(next, []byte("\n")) {
-				next = append(next, '\n')
-			}
+			next = bytes.TrimRight(next, "\n")
+			next = append(next, '\n', '\n')
 		}
 		latest, err := os.ReadFile(source)
 		latestInfo, statErr := os.Stat(source)
@@ -283,7 +282,7 @@ func composeAcceptedNotice(cfg settings.Config, accepted, body string) string {
 	label = strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ", "\r", " ").Replace(label)
 	rel := filepath.ToSlash(filepath.Join(".inbox", "tasks", filepath.Base(accepted), "receipt.md"))
 	prefix := i18n.T(cfg.Language, "runner.intake.accepted")
-	return fmt.Sprintf("\n> %s %s [%s](%s)\n", stamp, prefix, label, rel)
+	return fmt.Sprintf("\n> %s %s [%s](%s)\n\n", stamp, prefix, label, rel)
 }
 
 var commentsRE = regexp.MustCompile(`(?s)<!--.*?-->`)

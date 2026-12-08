@@ -98,6 +98,7 @@ function makeFixture() {
 
 function makeApp(root: string) {
   const openedFiles: Array<{ leaf: string; file: any }> = [];
+  const fallbackOpenLinks: Array<{ linktext: string; sourcePath: string }> = [];
   const rightLeaf: any = {
     parent: {},
     view: null,
@@ -117,6 +118,9 @@ function makeApp(root: string) {
       openedFiles.push({ leaf: 'left', file });
     },
   };
+  const openLinkText = vi.fn(async (linktext: string, sourcePath: string) => {
+    fallbackOpenLinks.push({ linktext, sourcePath });
+  });
   const app: any = {
     vault: {
       adapter: { getBasePath: () => root },
@@ -130,10 +134,19 @@ function makeApp(root: string) {
       getLeaf: () => rightLeaf,
       revealLeaf: () => {},
       on: () => ({}),
+      openLinkText,
     },
   };
   const plugin = new InboxObsidianPlugin(app);
-  return { app, plugin, leftLeaf, rightLeaf, openedFiles };
+  return {
+    app,
+    plugin,
+    leftLeaf,
+    rightLeaf,
+    openedFiles,
+    fallbackOpenLinks,
+    originalOpenLinkText: openLinkText,
+  };
 }
 
 test('split layout keeps hard-linked receipts on the left and routes secondary files to the right split', async () => {
@@ -161,6 +174,28 @@ test('openLinkBeside opens vault artifacts on the right and .inbox logs in read-
   await plugin.openLinkBeside('/.inbox/tasks/alpha/.run/progress.log', fx.hardlinkView);
   expect(rightLeaf.view).toBeInstanceOf(InboxPreviewView);
   expect(rightLeaf.view.contentEl.children[0]?.text).toBe('step 1\nstep 2\n');
+});
+
+test('workspace.openLinkText intercepts Live Preview .inbox chat links (with or without leading slash) and restores on unload', async () => {
+  const fx = makeFixture();
+  const { app, plugin, rightLeaf, fallbackOpenLinks, originalOpenLinkText } = makeApp(fx.root);
+  await plugin.onload();
+
+  await app.workspace.openLinkText('/.inbox/tasks/alpha/.run/chat.md', 'action/alpha.md');
+  expect(rightLeaf.view).toBeInstanceOf(InboxPreviewView);
+  expect(rightLeaf.view.file).toBe(path.join(fx.taskDir, '.run', 'chat.md'));
+  expect(fallbackOpenLinks).toEqual([]);
+
+  await app.workspace.openLinkText('.inbox/tasks/alpha/.run/chat.md', 'action/alpha.md');
+  expect(rightLeaf.view.file).toBe(path.join(fx.taskDir, '.run', 'chat.md'));
+  expect(fallbackOpenLinks).toEqual([]);
+
+  // Uncreated notes still fall through to Obsidian default openLinkText.
+  await app.workspace.openLinkText('NonExistentNote', 'action/alpha.md');
+  expect(fallbackOpenLinks).toEqual([{ linktext: 'NonExistentNote', sourcePath: 'action/alpha.md' }]);
+
+  plugin.onunload();
+  expect(app.workspace.openLinkText).toBe(originalOpenLinkText);
 });
 
 test('handleEditorPaste converts pasted images and long text into Inbox attachments', async () => {

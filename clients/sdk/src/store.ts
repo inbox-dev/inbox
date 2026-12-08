@@ -440,6 +440,13 @@ export function parseLink(href: string, sourcePath?: string, store?: TaskLookupS
       throw new CoreError('LINK_NEEDS_SOURCE');
     } else {
       target = decoded ? path.resolve(path.dirname(baseSource), decoded) : baseSource;
+      if (decoded && !real(target) && store?.workspaceFor) {
+        const workspace = store.workspaceFor(baseSource);
+        if (workspace) {
+          const candidate = path.resolve(workspace.root, decoded);
+          if (inside(candidate, workspace.root) && real(candidate)) target = candidate;
+        }
+      }
     }
   }
   const physical = real(target);

@@ -248,8 +248,8 @@ func TestSyncComposeTemplateTracksConfigAndProtectsUserEdits(t *testing.T) {
 	if fm["project"] != "auto" || fm["engine"] != "agy" || fm["model"] != "model-alpha" || fm["effort"] != "high" {
 		t.Fatalf("unexpected synced frontmatter: %+v", fm)
 	}
-	if !strings.Contains(body, "> 2026-11-25 13:45 已收下。") {
-		t.Fatalf("accepted notice lost during sync: %s", upgraded)
+	if !strings.Contains(body, "> 2026-11-25 13:45 已收下。") || !strings.HasSuffix(string(upgraded), "\n\n") {
+		t.Fatalf("accepted notice or trailing blank line lost during sync: %q", upgraded)
 	}
 
 	// 2. Config change updates untouched new.md automatically and still keeps the notice.
@@ -326,8 +326,8 @@ func TestComposeRestoredAfterEachSubmission(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(string(got), string(templates.ComposeForConfig(cfg))) || !strings.Contains(string(got), body) || !strings.Contains(string(got), "receipt.md)") {
-			t.Fatalf("template or accepted notice not restored: %q", got)
+		if !strings.HasPrefix(string(got), string(templates.ComposeForConfig(cfg))) || !strings.Contains(string(got), body) || !strings.Contains(string(got), "receipt.md)") || !strings.HasSuffix(string(got), "\n\n") {
+			t.Fatalf("template, accepted notice, or trailing blank line not restored: %q", got)
 		}
 		if err := s.intakeSource(context.Background(), cfg, source, true); err != nil {
 			t.Fatal(err)

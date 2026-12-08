@@ -263,3 +263,120 @@ test('onload syncs workspace visibility to Obsidian app.json and generates match
   expect(appJson.promptDelete).toBe(false);
   expect(appJson.userIgnoreFilters).toEqual(['AGENTS.md', 'attach/', 'extra-hidden/']);
 });
+
+test('Cmd+S on receipt queues reply, clears editor answer, and skips empty replies', async () => {
+  const fx = makeFixture();
+  const { plugin, leftLeaf } = makeApp(fx.root);
+  await plugin.onload();
+
+  let editorContent = '---\nstatus: needs-you\n---\n\n## Conclusion\nReady\n\n## Your reply\n';
+  leftLeaf.view.editor = {
+    getValue: () => editorContent,
+    setValue: (v: string) => {
+      editorContent = v;
+    },
+    replaceSelection: () => {},
+  };
+
+  // Empty reply: Cmd+S should NOT be intercepted so frontmatter saves work normally.
+  let prevented = false;
+  const ignoredEmpty = plugin.handleKeydown({
+    metaKey: true,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    isComposing: false,
+    defaultPrevented: false,
+    key: 's',
+    preventDefault: () => {
+      prevented = true;
+    },
+    stopPropagation: () => {},
+  } as any);
+  expect(ignoredEmpty).toBe(false);
+  expect(prevented).toBe(false);
+
+  // Non-empty reply: Cmd+S intercepts, queues reply-inbox, and clears reply area.
+  editorContent += 'Looks great, ship it!\n';
+  const handled = plugin.handleKeydown({
+    metaKey: true,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    isComposing: false,
+    defaultPrevented: false,
+    key: 's',
+    preventDefault: () => {
+      prevented = true;
+    },
+    stopPropagation: () => {},
+  } as any);
+  expect(handled).toBe(true);
+  expect(prevented).toBe(true);
+  await new Promise((r) => setTimeout(r, 10));
+
+  const replyInbox = path.join(fx.taskDir, '.run', 'reply-inbox');
+  const queuedFiles = fs.readdirSync(replyInbox).filter((f) => f.endsWith('.md'));
+  expect(queuedFiles.length).toBe(1);
+  expect(fs.readFileSync(path.join(replyInbox, queuedFiles[0] || ''), 'utf8')).toBe('Looks great, ship it!');
+  expect(editorContent).toBe('---\nstatus: needs-you\n---\n\n## Conclusion\nReady\n\n## Your reply\n\n');
+  expect(state.notices).toContain('Inbox: reply sent');
+});
+
+test('Cmd+Enter on new.md submits to .inbox/queue and resets editor to frontmatter', async () => {
+  const fx = makeFixture();
+  const { plugin, leftLeaf } = makeApp(fx.root);
+  await plugin.onload();
+
+  let editorContent = '---\nproject: inbox\n---\n\nFix doing to done jump\n';
+  leftLeaf.view = {
+    file: { path: 'new.md' },
+    editor: {
+      getValue: () => editorContent,
+      setValue: (v: string) => {
+        editorContent = v;
+      },
+      replaceSelection: () => {},
+    },
+  };
+
+  let prevented = false;
+  const handled = plugin.handleKeydown({
+    metaKey: true,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    isComposing: false,
+    defaultPrevented: false,
+    key: 'Enter',
+    preventDefault: () => {
+      prevented = true;
+    },
+    stopPropagation: () => {},
+  } as any);
+  expect(handled).toBe(true);
+  expect(prevented).toBe(true);
+  await new Promise((r) => setTimeout(r, 10));
+
+  const queueDir = path.join(fx.root, '.inbox', 'queue');
+  const queued = fs.readdirSync(queueDir).filter((f) => f.endsWith('.md'));
+  expect(queued.length).toBe(1);
+  const queuedText = fs.readFileSync(path.join(queueDir, queued[0] || ''), 'utf8');
+  expect(queuedText).toContain('project: inbox');
+  expect(queuedText).toContain('Fix doing to done jump');
+  expect(editorContent).toBe('---\nproject: inbox\n---\n\n');
+  expect(state.notices).toContain('Inbox: task submitted');
+});
+
+test('handleFileOpen does not reopen a vanished primaryFile', async () => {
+  const fx = makeFixture();
+  const { plugin, openedFiles } = makeApp(fx.root);
+  await plugin.onload();
+
+  // Remove the original primaryFile from disk so vault lookup returns null.
+  fs.unlinkSync(fx.hardlinkView);
+  await plugin.handleFileOpen({ path: 'projects/inbox/artifacts/report.md' });
+
+  expect(openedFiles.map((e) => e.leaf)).toEqual(['right']);
+  expect(plugin.primaryFile).toBeUndefined();
+});

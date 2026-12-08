@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -207,20 +206,20 @@ func syncWorkViews(p Paths, style string, tasks []Task, receiptInfos map[string]
 		wanted[view] = receipt
 		groupCount[group]++
 	}
+	if err := ensureWorkViewDirs(p, active, groupCount); err != nil {
+		return err
+	}
+	cleanupGroups := append([]string{"ongoing", "3-ongoing", "1-done", "2-later"}, inactive.all()...)
+	activeSet := map[string]bool{}
+	for _, g := range active.all() {
+		activeSet[g] = true
+	}
+	relocateWorkViewLinks(p, active.all(), cleanupGroups, wanted, receiptInfos)
+
 	for _, group := range active.all() {
 		dir := filepath.Join(p.Root, group)
-		info, err := os.Lstat(dir)
-		if errors.Is(err, os.ErrNotExist) {
-			if active.autoHideEmpty(group) && groupCount[group] == 0 {
-				continue
-			}
-			if err := os.Mkdir(dir, 0700); err != nil {
-				return err
-			}
-		} else if err != nil {
-			return err
-		} else if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("navigation path %s is not an owned directory", dir)
+		if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+			continue
 		}
 		if err := pruneViewDir(p, dir, wanted, receiptInfos, prevLinks); err != nil {
 			return err
@@ -232,11 +231,6 @@ func syncWorkViews(p Paths, style string, tasks []Task, receiptInfos map[string]
 		}
 	}
 	// Clean stale links from inactive view styles and retired names, removing empty dirs.
-	cleanupGroups := append([]string{"ongoing", "3-ongoing", "1-done", "2-later"}, inactive.all()...)
-	activeSet := map[string]bool{}
-	for _, g := range active.all() {
-		activeSet[g] = true
-	}
 	for _, group := range cleanupGroups {
 		if activeSet[group] {
 			continue

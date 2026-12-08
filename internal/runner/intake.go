@@ -177,14 +177,11 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 		return err
 	}
 	fm, body := workspace.ReadDocument(string(data))
-	body = commentsRE.ReplaceAllString(body, "")
-	if compose {
-		body = acceptedRE.ReplaceAllString(body, "")
-	}
-	if strings.TrimSpace(body) == "" {
+	body, ready := readyIntakeBody(cfg, body, compose)
+	if !ready {
 		return nil
 	}
-	clean := workspace.Document(fm, strings.TrimSpace(body)+"\n")
+	clean := workspace.Document(fm, body+"\n")
 	// Programmatic submissions in .inbox/queue/ are written atomically by `inbox submit`
 	// or `inbox api submit` and should not sit behind editor-save quiet debounce.
 	if compose && !quiet(source, cfg.QuietSeconds) {

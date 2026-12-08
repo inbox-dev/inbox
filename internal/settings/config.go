@@ -27,6 +27,7 @@ type Config struct {
 	AutoClassify        bool                    `json:"auto_classify,omitempty"`
 	NativeConfigMode    string                  `json:"native_config_mode,omitempty"`
 	Editor              string                  `json:"editor,omitempty"`
+	SubmitMode          string                  `json:"submit_mode,omitempty"`
 	ViewStyle           string                  `json:"view_style,omitempty"`
 	CodexSandbox        string                  `json:"codex_sandbox,omitempty"`
 	Projects            map[string]string       `json:"projects"`
@@ -297,11 +298,8 @@ func Validate(c Config) error {
 	if _, ok := executors.Get(c.DefaultExecutor); !ok {
 		return fmt.Errorf("unsupported default_executor %q", c.DefaultExecutor)
 	}
-	if strings.ContainsAny(c.Editor, "\r\n\x00") {
-		return fmt.Errorf("editor contains a control character")
-	}
-	if c.ViewStyle != "" && c.ViewStyle != "natural" && c.ViewStyle != "plain" && c.ViewStyle != "numbered" {
-		return fmt.Errorf("view_style must be natural, plain, or numbered")
+	if err := validateEditorAndSubmit(c); err != nil {
+		return err
 	}
 	if c.Engines == nil || c.Projects == nil {
 		return fmt.Errorf("engines and projects must be objects")

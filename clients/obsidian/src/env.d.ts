@@ -34,6 +34,8 @@ declare module 'obsidian' {
   }
 
   export interface ObsidianEditor {
+    getValue?(): string;
+    setValue?(content: string): void;
     replaceSelection(replacement: string): void;
   }
 
@@ -65,6 +67,13 @@ declare module 'obsidian' {
     loadData(): Promise<any>;
     saveData(data: any): Promise<void>;
     registerView(type: string, creator: (leaf: WorkspaceLeaf) => ItemView): void;
+    addCommand?(command: {
+      id: string;
+      name: string;
+      hotkeys?: Array<{ modifiers: string[]; key: string }>;
+      editorCheckCallback?: (checking: boolean, editor: ObsidianEditor, ctx: any) => boolean | undefined;
+      callback?: () => unknown;
+    }): unknown;
     registerEvent(ref: unknown): void;
     registerDomEvent?(
       el: HTMLElement | Document | Window,

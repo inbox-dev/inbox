@@ -163,3 +163,26 @@ func TestValidateSubtaskConfig(t *testing.T) {
 		t.Fatalf("valid subtask config rejected: %v", err)
 	}
 }
+
+func TestValidateAndResolveSubmitMode(t *testing.T) {
+	c := Defaults()
+	if got := c.EffectiveSubmitMode(); got != "quiet" {
+		t.Fatalf("default EffectiveSubmitMode = %q, want quiet", got)
+	}
+	c.Editor = "obsidian"
+	if got := c.EffectiveSubmitMode(); got != "manual" || !c.IsManualSubmit() {
+		t.Fatalf("obsidian default EffectiveSubmitMode = %q, want manual", got)
+	}
+	c.SubmitMode = "quiet"
+	if got := c.EffectiveSubmitMode(); got != "quiet" || c.IsManualSubmit() {
+		t.Fatalf("explicit quiet override EffectiveSubmitMode = %q, want quiet", got)
+	}
+	c.SubmitMode = "manual"
+	if err := Validate(c); err != nil {
+		t.Fatalf("valid manual submit_mode rejected: %v", err)
+	}
+	c.SubmitMode = "bogus"
+	if err := Validate(c); err == nil {
+		t.Fatal("invalid submit_mode accepted")
+	}
+}

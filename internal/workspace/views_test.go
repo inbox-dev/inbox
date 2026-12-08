@@ -251,3 +251,45 @@ func TestHardlinkViewsUpgradeLegacySymlinksAndRelinkOnWriteReceipt(t *testing.T)
 		t.Fatalf("hardlink view did not update after WriteReceipt: %q err=%v", viewData, err)
 	}
 }
+
+func TestWorkViewRelocatesHardlinkInPlaceAcrossBuckets(t *testing.T) {
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	receipt := filepath.Join(p.Task("pending-move"), "receipt.md")
+	if err := WriteReceipt(receipt, []byte(Receipt("running", "en", "Working")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SyncViews(p); err != nil {
+		t.Fatal(err)
+	}
+	doingPending := filepath.Join(p.Root, "doing", "pending-move.md")
+	assertHardlinkToReceipt(t, doingPending, receipt)
+
+	// Background naming renames doing/pending-move.md -> doing/ship-feature.md.
+	if err := WriteMeta(p.Task("pending-move"), Meta{Title: "ship-feature", Project: "inbox"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SyncViews(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(doingPending); !os.IsNotExist(err) {
+		t.Fatalf("old pending view remained: %v", err)
+	}
+	doingNamed := filepath.Join(p.Root, "doing", "ship-feature.md")
+	assertHardlinkToReceipt(t, doingNamed, receipt)
+
+	// Status transition running -> review updates receipt and relocates doing/ -> done/.
+	if err := WriteReceipt(receipt, []byte(Receipt("review", "en", "Finished")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SyncViews(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(doingNamed); !os.IsNotExist(err) {
+		t.Fatalf("old doing view remained: %v", err)
+	}
+	doneNamed := filepath.Join(p.Root, "done", "ship-feature.md")
+	assertHardlinkToReceipt(t, doneNamed, receipt)
+}

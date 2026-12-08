@@ -20,10 +20,13 @@ import {
   isLongPasteText,
   localizeError,
   parseLink,
+  queueSavedReply,
   readProgressTail,
   real,
   resolveWorkspaceHiddenEntries,
   resolveWorkspaceSortOrder,
+  splitAnswer,
+  submitNew,
   syncObsidianIgnoreFilters,
   type TaskRecord,
   TaskStore,
@@ -74,6 +77,28 @@ function vaultFileForAbs(
 function isRuntimeLog(file: string): boolean {
   const normalized = file.split(path.sep).join('/');
   return /\/\.inbox\/tasks\/[^/]+\/\.run\/(?:progress\.log|chat\.md)$/i.test(normalized);
+}
+
+function extractComposeSubmission(raw: string): { frontmatter: string; submission: string } | null {
+  const normalized = raw.replace(/\r\n/g, '\n');
+  let frontmatter = '';
+  let body = normalized;
+  if (normalized.startsWith('---\n')) {
+    const end = normalized.indexOf('\n---\n', 4);
+    if (end >= 0) {
+      frontmatter = normalized.slice(0, end + 5);
+      body = normalized.slice(end + 5);
+    }
+  }
+  const cleaned = body
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^> *(?:已收下|Accepted)[^\n]*\n?/gm, '')
+    .trim();
+  if (!cleaned) return null;
+  return {
+    frontmatter,
+    submission: frontmatter ? `${frontmatter}${cleaned}\n` : `${cleaned}\n`,
+  };
 }
 
 function formatAttachmentForFile(docFile: string, storedPath: string, markdown: string): string {
@@ -143,6 +168,7 @@ export class InboxObsidianPlugin extends Plugin {
   primaryLeaf?: WorkspaceLeaf;
   primaryFile?: VaultFile;
   routing = false;
+  submitting = false;
   visibilityStyleEl?: HTMLStyleElement;
   lastVisibilityCss = '';
   originalOpenLinkText?: (
@@ -187,6 +213,44 @@ export class InboxObsidianPlugin extends Plugin {
         void this.handleFileOpen(file);
       }),
     );
+    if (typeof this.app.vault.on === 'function') {
+      this.registerEvent(
+        this.app.vault.on('rename', (file: VaultFile, oldPath: string) => {
+          if (this.primaryFile && (this.primaryFile === file || this.primaryFile.path === oldPath)) {
+            this.primaryFile = file;
+          }
+          this.store.refresh();
+        }),
+      );
+    }
+
+    // 1b. Explicit send: Cmd+S / Cmd+Enter submits new.md or receipt replies immediately
+    //     without fighting Obsidian's built-in auto-save.
+    if (typeof this.addCommand === 'function') {
+      this.addCommand({
+        id: 'inbox-send',
+        name: 'Send Inbox request or reply',
+        hotkeys: [{ modifiers: ['Mod'], key: 'Enter' }],
+        editorCheckCallback: (checking: boolean) => {
+          const active = this.activeSubmitTarget();
+          if (!active) return false;
+          if (!checking) {
+            void this.submitActiveEditor();
+          }
+          return true;
+        },
+      });
+    }
+    if (typeof this.registerDomEvent === 'function' && typeof document !== 'undefined') {
+      this.registerDomEvent(
+        document,
+        'keydown',
+        (evt: KeyboardEvent) => {
+          this.handleKeydown(evt);
+        },
+        true,
+      );
+    }
 
     // 2. Beside-link & .inbox/ log preview: intercept link clicks in both Live Preview (openLinkText)
     //    and Reading View (capture-phase click) before Obsidian attempts to create missing dot-folders.
@@ -303,11 +367,112 @@ export class InboxObsidianPlugin extends Plugin {
         await right.openFile(file, { active: false });
         this.app.workspace.revealLeaf(right);
         if (restore?.path && restore.path !== file.path) {
-          await this.primaryLeaf.openFile(restore, { active: false });
+          const existingRestore = this.app.vault.getAbstractFileByPath(restore.path);
+          if (existingRestore) {
+            await this.primaryLeaf.openFile(existingRestore, { active: false });
+          } else {
+            this.primaryFile = undefined;
+          }
         }
       } finally {
         this.routing = false;
       }
+    }
+  }
+
+  activeSubmitTarget(): {
+    leaf: WorkspaceLeaf;
+    file: VaultFile;
+    abs: string;
+    editor?: ObsidianEditor;
+    context: TaskRecord | { workspace: WorkspaceRef; dir?: undefined };
+  } | null {
+    const activeLeaf = this.app.workspace.activeLeaf || undefined;
+    const file = activeLeaf?.view?.file as VaultFile | undefined;
+    if (!activeLeaf || !file?.path) return null;
+    const abs = vaultAbsPath(this.app, file.path);
+    if (!abs) return null;
+    const context = this.primaryContext(abs);
+    if (!context) return null;
+    const editor = activeLeaf?.view?.editor as ObsidianEditor | undefined;
+    return { leaf: activeLeaf, file, abs, editor, context };
+  }
+
+  handleKeydown(evt: KeyboardEvent): boolean {
+    if (evt.defaultPrevented || evt.isComposing || evt.altKey || evt.shiftKey) return false;
+    if (!(evt.metaKey || evt.ctrlKey)) return false;
+    const key = evt.key.toLowerCase();
+    if (key !== 's' && key !== 'enter') return false;
+    const target = this.activeSubmitTarget();
+    if (!target) return false;
+    const text =
+      typeof target.editor?.getValue === 'function'
+        ? target.editor.getValue()
+        : fs.existsSync(target.abs)
+          ? fs.readFileSync(target.abs, 'utf8')
+          : '';
+    const hasContent =
+      'dir' in target.context && target.context.dir
+        ? Boolean(splitAnswer(text)?.answer)
+        : Boolean(extractComposeSubmission(text));
+    if (!hasContent) {
+      // On Cmd+S with empty reply/body, allow normal Obsidian save (e.g. frontmatter edits).
+      return false;
+    }
+    evt.preventDefault();
+    evt.stopPropagation();
+    evt.stopImmediatePropagation?.();
+    void this.submitActiveEditor();
+    return true;
+  }
+
+  async submitActiveEditor(): Promise<boolean> {
+    if (this.submitting) return false;
+    const target = this.activeSubmitTarget();
+    if (!target) return false;
+    this.submitting = true;
+    try {
+      const text =
+        typeof target.editor?.getValue === 'function'
+          ? target.editor.getValue()
+          : fs.existsSync(target.abs)
+            ? fs.readFileSync(target.abs, 'utf8')
+            : '';
+      if ('dir' in target.context && target.context.dir) {
+        const split = splitAnswer(text);
+        if (!split?.answer) return false;
+        queueSavedReply(target.context, text);
+        const cleared = `${split.head.replace(/\n+$/, '')}\n\n`;
+        if (typeof target.editor?.setValue === 'function') {
+          target.editor.setValue(cleared);
+          if (typeof target.leaf.view?.save === 'function') {
+            await target.leaf.view.save();
+          }
+        }
+        new Notice('Inbox: reply sent');
+        return true;
+      }
+      const parsed = extractComposeSubmission(text);
+      if (!parsed) return false;
+      submitNew(target.context.workspace, parsed.submission);
+      const reset = parsed.frontmatter ? `${parsed.frontmatter}\n` : '';
+      if (typeof target.editor?.setValue === 'function') {
+        target.editor.setValue(reset);
+        if (typeof target.leaf.view?.save === 'function') {
+          await target.leaf.view.save();
+        } else {
+          fs.writeFileSync(target.abs, reset, 'utf8');
+        }
+      } else {
+        fs.writeFileSync(target.abs, reset, 'utf8');
+      }
+      new Notice('Inbox: task submitted');
+      return true;
+    } catch (error) {
+      new Notice(`Inbox: ${localizeError(error, 'en')}`);
+      return false;
+    } finally {
+      this.submitting = false;
     }
   }
 

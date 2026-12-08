@@ -180,11 +180,8 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 	if err != nil {
 		return err
 	}
-	answer := queued
 	fromMailbox := mailbox != ""
-	if !fromMailbox {
-		answer = directAnswer
-	}
+	answer := selectTaskAnswer(cfg, directAnswer, queued, fromMailbox)
 	if answer != "" && (fromMailbox || quiet(receiptPath, cfg.QuietSeconds)) {
 		return s.processTaskReply(ctx, cfg, t, &meta, active, answer, fromMailbox, mailbox)
 	}

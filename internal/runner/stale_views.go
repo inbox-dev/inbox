@@ -77,7 +77,7 @@ func (s *Service) reconcileStaleViewFiles(cfg settings.Config, tasks []workspace
 			if !quiet(path, cfg.QuietSeconds) {
 				continue
 			}
-			recovered, err := s.recoverStaleViewReply(path, text, task)
+			recovered, err := s.recoverStaleViewReply(cfg, path, text, task)
 			if err != nil {
 				slog.Error("failed to recover reply from stale view file; keeping file", "path", path, "task", task.ID, "error", err)
 				continue
@@ -104,9 +104,16 @@ func isLiveReceiptHardlink(info os.FileInfo, receiptInfos []os.FileInfo) bool {
 	return false
 }
 
-func (s *Service) recoverStaleViewReply(path, text string, task workspace.Task) (bool, error) {
+func (s *Service) recoverStaleViewReply(cfg settings.Config, path, text string, task workspace.Task) (bool, error) {
 	_, rawAnswer := workspace.SplitAnswer(text)
 	answer := cleanAnswer(rawAnswer)
+	if cfg.IsManualSubmit() {
+		marked, ok := stripManualSendMarker(answer)
+		if !ok {
+			return false, nil
+		}
+		answer = marked
+	}
 	if answer == "" {
 		return false, nil
 	}

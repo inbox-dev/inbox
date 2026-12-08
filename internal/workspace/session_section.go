@@ -14,12 +14,37 @@ const (
 var (
 	sessionHeadings        = buildSessionHeadings()
 	sessionAgentModelLines = buildSessionAgentModelPrefixes()
+	commandsHeadings       = buildCommandsHeadings()
+	commandsBodies         = buildCommandsBodies()
 )
 
 func buildSessionHeadings() map[string]bool {
 	m := map[string]bool{}
 	for _, heading := range i18n.AllValues("receipt.heading.session") {
 		m["## "+heading] = true
+	}
+	return m
+}
+
+func buildCommandsHeadings() map[string]bool {
+	m := map[string]bool{}
+	for _, heading := range i18n.AllValues("receipt.heading.commands") {
+		m["## "+heading] = true
+	}
+	return m
+}
+
+func buildCommandsBodies() map[string]bool {
+	m := map[string]bool{}
+	for _, list := range [][]string{
+		i18n.AllValues("receipt.commands.running"),
+		i18n.AllValues("receipt.commands.active"),
+		i18n.AllValues("receipt.commands.later"),
+		i18n.AllValues("receipt.commands.closed"),
+	} {
+		for _, val := range list {
+			m[strings.TrimSpace(val)] = true
+		}
 	}
 	return m
 }
@@ -160,14 +185,17 @@ func stripGeneratedSessionHeading(text string) (string, bool) {
 	type lineRange struct{ start, end int }
 	var remove []lineRange
 	for idx, h := range headings {
-		if !sessionHeadings[h.heading] {
+		isSession := sessionHeadings[h.heading]
+		isCommands := commandsHeadings[h.heading]
+		if !isSession && !isCommands {
 			continue
 		}
 		end := len(lines)
 		if idx+1 < len(headings) {
 			end = headings[idx+1].lineIdx
 		}
-		if isGeneratedSessionBody(lines[h.lineIdx+1 : end]) {
+		sectionLines := lines[h.lineIdx+1 : end]
+		if (isSession && isGeneratedSessionBody(sectionLines)) || (isCommands && isGeneratedCommandsBody(sectionLines)) {
 			remove = append(remove, lineRange{start: h.lineIdx, end: end})
 		}
 	}
@@ -204,6 +232,16 @@ func isGeneratedSessionBody(lines []string) bool {
 		}
 	}
 	return hasProgress && hasChat
+}
+
+func isGeneratedCommandsBody(lines []string) bool {
+	var nonEmpty []string
+	for _, line := range lines {
+		if trimmed := strings.TrimSpace(strings.TrimSuffix(line, "\r")); trimmed != "" {
+			nonEmpty = append(nonEmpty, trimmed)
+		}
+	}
+	return len(nonEmpty) == 1 && commandsBodies[nonEmpty[0]]
 }
 
 func openingFenceLine(line string) (byte, int, bool) {

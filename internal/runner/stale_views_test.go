@@ -101,10 +101,14 @@ func TestReconcileStaleViewFileRecoversReplyAfterBackgroundRename(t *testing.T) 
 		t.Fatalf("expected recovered reply in mailbox, got path=%q text=%q", mailboxPath, queued)
 	}
 
-	// Canonical symlink in 2-done must remain intact.
+	// Canonical view hardlink in 2-done must remain intact.
+	receiptInfo, err := os.Stat(filepath.Join(taskDir, "receipt.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	canonicalLink := filepath.Join(p.Root, "2-done", "vscode-copy-paste-broken.md")
-	if info, err := os.Lstat(canonicalLink); err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("canonical view symlink damaged: %v", err)
+	if info, err := os.Lstat(canonicalLink); err != nil || !info.Mode().IsRegular() || !os.SameFile(info, receiptInfo) {
+		t.Fatalf("canonical view hardlink damaged: %v", err)
 	}
 }
 
@@ -157,9 +161,13 @@ func TestReconcileStaleViewFileRestoresBlockedSymlinkAndCopiesAttachments(t *tes
 	if err := workspace.SyncViews(p, "numbered"); err != nil {
 		t.Fatalf("SyncViews failed after stale file removal: %v", err)
 	}
+	receiptInfo, err := os.Stat(filepath.Join(taskDir, "receipt.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	info, err := os.Lstat(viewPath)
-	if err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("expected symlink to be restored at %s, err=%v", viewPath, err)
+	if err != nil || !info.Mode().IsRegular() || !os.SameFile(info, receiptInfo) {
+		t.Fatalf("expected hardlink to be restored at %s, err=%v", viewPath, err)
 	}
 	_, queued, err := oldestReply(taskDir)
 	if err != nil {
@@ -355,7 +363,11 @@ func TestTickRecoversControlReplyFromStaleViewFileEndToEnd(t *testing.T) {
 	if got := workspace.Status(string(data)); got != "later" {
 		t.Fatalf("expected task status transitioned to later via recovered reply, got %q", got)
 	}
-	if info, err := os.Lstat(filepath.Join(p.Root, "3-later", "done-task.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("expected symlink in 3-later/done-task.md, err=%v", err)
+	receiptInfo, err := os.Stat(filepath.Join(taskDir, "receipt.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(filepath.Join(p.Root, "3-later", "done-task.md")); err != nil || !info.Mode().IsRegular() || !os.SameFile(info, receiptInfo) {
+		t.Fatalf("expected hardlink in 3-later/done-task.md, err=%v", err)
 	}
 }

@@ -212,7 +212,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/intake.go":              428,
 		"internal/runner/lifecycle.go":           609,
 		"internal/settings/config.go":            430,
-		"internal/workspace/projects.go":         642,
+		"internal/workspace/projects.go":         623,
 		"internal/workspace/workspace.go":        570,
 	}
 	maxFuncLines := map[string]int{
@@ -251,9 +251,9 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/schedules.go:schedule":                        110,
 		"internal/service/service.go:Execute":                          93,
 		"internal/settings/config.go:Validate":                         132,
-		"internal/workspace/projects.go:syncProjectViews":              113,
+		"internal/workspace/projects.go:syncProjectViews":              90,
 		"internal/workspace/search.go:Search":                          123,
-		"internal/workspace/views.go:syncWorkViews":                    106,
+		"internal/workspace/views.go:syncWorkViews":                    86,
 	}
 
 	fset := token.NewFileSet()
@@ -640,7 +640,6 @@ func TestArchBranchNestingRatchet(t *testing.T) {
 		"internal/runner/lifecycle.go:setStatus":                    5,
 		"internal/runner/stream.go:drain":                           7,
 		"internal/workspace/projects.go:pruneArchiveLinks":          5,
-		"internal/workspace/projects.go:syncProjectViews":           5,
 		"internal/workspace/search.go:Search":                       5,
 	}
 

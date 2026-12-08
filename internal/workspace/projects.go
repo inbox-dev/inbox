@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -98,7 +97,8 @@ func ListProjects(p Paths) ([]ProjectSummary, error) {
 }
 
 // SyncProjectViews projects closed tasks into projects/<project>/archive/YYYY-MM/
-// symlinks and maintains per-project and top-level INDEX.md dashboards.
+// hardlinks (with symlink fallback on cross-device volumes) and maintains per-project
+// and top-level INDEX.md dashboards.
 func SyncProjectViews(p Paths, style ...string) error {
 	selected := ""
 	if len(style) > 0 {
@@ -108,10 +108,26 @@ func SyncProjectViews(p Paths, style ...string) error {
 	if err != nil {
 		return err
 	}
-	return syncProjectViews(p, selected, tasks)
+	prevLinks := readViewLinks(p)
+	nextLinks := map[string]string{}
+	for k, v := range prevLinks {
+		if !strings.HasPrefix(k, "projects/") {
+			nextLinks[k] = v
+		}
+	}
+	receiptInfos := map[string]os.FileInfo{}
+	for _, task := range tasks {
+		receipt := filepath.Join(task.Path, "receipt.md")
+		if info, statErr := os.Stat(receipt); statErr == nil {
+			receiptInfos[task.ID] = info
+		}
+	}
+	err = syncProjectViews(p, selected, tasks, receiptInfos, prevLinks, nextLinks)
+	_ = writeViewLinks(p, nextLinks)
+	return err
 }
 
-func syncProjectViews(p Paths, style string, tasks []Task) error {
+func syncProjectViews(p Paths, style string, tasks []Task, receiptInfos map[string]os.FileInfo, prevLinks, nextLinks map[string]string) error {
 	if err := os.MkdirAll(p.ProjectsDir(), 0700); err != nil {
 		return err
 	}
@@ -158,48 +174,25 @@ func syncProjectViews(p Paths, style string, tasks []Task) error {
 		receipt := filepath.Join(item.task.Path, "receipt.md")
 		item.archiveAbs = linkPath
 		item.archiveRel = filepath.ToSlash(filepath.Join("archive", month, name))
-		if runtime.GOOS != "windows" {
-			rel, err := filepath.Rel(archiveDir, receipt)
-			if err != nil {
-				return err
-			}
-			wanted[linkPath] = rel
-		}
+		wanted[linkPath] = receipt
 	}
 
 	var errs []error
-	if runtime.GOOS != "windows" {
-		if err := pruneArchiveLinks(p, wanted); err != nil {
+	if err := pruneArchiveLinks(p, wanted, receiptInfos, prevLinks); err != nil {
+		errs = append(errs, err)
+	}
+	linkPaths := make([]string, 0, len(wanted))
+	for path := range wanted {
+		linkPaths = append(linkPaths, path)
+	}
+	sort.Strings(linkPaths)
+	for _, linkPath := range linkPaths {
+		if err := os.MkdirAll(filepath.Dir(linkPath), 0700); err != nil {
 			errs = append(errs, err)
+			continue
 		}
-		linkPaths := make([]string, 0, len(wanted))
-		for path := range wanted {
-			linkPaths = append(linkPaths, path)
-		}
-		sort.Strings(linkPaths)
-		for _, linkPath := range linkPaths {
-			target := wanted[linkPath]
-			if err := os.MkdirAll(filepath.Dir(linkPath), 0700); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			info, err := os.Lstat(linkPath)
-			if err == nil {
-				if info.Mode()&os.ModeSymlink != 0 {
-					if old, readErr := os.Readlink(linkPath); readErr == nil && old == target {
-						continue
-					}
-				}
-				errs = append(errs, fmt.Errorf("archive path %s already exists; preserved", linkPath))
-				continue
-			}
-			if !errors.Is(err, os.ErrNotExist) {
-				errs = append(errs, err)
-				continue
-			}
-			if err := os.Symlink(target, linkPath); err != nil {
-				errs = append(errs, err)
-			}
+		if err := ensureViewLink(p, linkPath, wanted[linkPath], prevLinks, nextLinks, "archive path"); err != nil {
+			errs = append(errs, err)
 		}
 	}
 
@@ -225,7 +218,7 @@ func syncProjectViews(p Paths, style string, tasks []Task) error {
 	return errors.Join(errs...)
 }
 
-func pruneArchiveLinks(p Paths, wanted map[string]string) error {
+func pruneArchiveLinks(p Paths, wanted map[string]string, receiptInfos map[string]os.FileInfo, prevLinks map[string]string) error {
 	projectsDir := p.ProjectsDir()
 	entries, err := os.ReadDir(projectsDir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -234,7 +227,6 @@ func pruneArchiveLinks(p Paths, wanted map[string]string) error {
 	if err != nil {
 		return err
 	}
-	tasksDir := p.TasksDir()
 	for _, entry := range entries {
 		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
@@ -265,17 +257,10 @@ func pruneArchiveLinks(p Paths, wanted map[string]string) error {
 					continue
 				}
 				info, err := os.Lstat(full)
-				if err != nil || info.Mode()&os.ModeSymlink == 0 {
+				if err != nil {
 					continue
 				}
-				target, err := os.Readlink(full)
-				if err != nil {
-					return err
-				}
-				resolved := filepath.Clean(filepath.Join(monthDir, target))
-				rel, err := filepath.Rel(tasksDir, resolved)
-				parts := strings.Split(rel, string(filepath.Separator))
-				if err == nil && len(parts) == 2 && SafeID(parts[0]) && parts[1] == "receipt.md" {
+				if isManagedViewFile(p, full, info, receiptInfos, prevLinks) {
 					if err := os.Remove(full); err != nil {
 						return err
 					}
@@ -292,7 +277,7 @@ func pruneArchiveLinks(p Paths, wanted map[string]string) error {
 	return nil
 }
 
-func findArchiveSymlink(p Paths, project, canonicalReceipt string) string {
+func findArchiveView(p Paths, project string, receiptInfo os.FileInfo, canonicalReceipt string) string {
 	archiveRoot := p.ProjectArchive(project)
 	months, err := os.ReadDir(archiveRoot)
 	if err != nil {
@@ -312,11 +297,7 @@ func findArchiveSymlink(p Paths, project, canonicalReceipt string) string {
 				continue
 			}
 			candidate := filepath.Join(monthDir, f.Name())
-			info, err := os.Lstat(candidate)
-			if err != nil || info.Mode()&os.ModeSymlink == 0 {
-				continue
-			}
-			if resolved, err := filepath.EvalSymlinks(candidate); err == nil && resolved == canonicalReceipt {
+			if matchesReceiptView(candidate, receiptInfo, canonicalReceipt) {
 				return candidate
 			}
 		}
@@ -384,7 +365,7 @@ func writeProjectIndex(p Paths, style, project string, items []projectTaskItem) 
 		b.WriteString("| Date | Task | Summary |\n|---|---|---|\n")
 		for _, item := range archived {
 			var link string
-			if runtime.GOOS != "windows" && item.archiveRel != "" {
+			if item.archiveRel != "" {
 				link = fmt.Sprintf("[%s](%s)", escapeMDLabel(item.displayName), encodeMDTarget(item.archiveRel))
 			} else {
 				link = relativeMarkdownLink(dir, filepath.Join(item.task.Path, "receipt.md"), item.displayName)
@@ -436,7 +417,7 @@ func writeRootProjectsIndex(p Paths, projects []string, byProject map[string][]p
 		b.WriteString("| Date | Project | Task | Summary |\n|---|---|---|---|\n")
 		for _, item := range allArchived[:limit] {
 			var link string
-			if runtime.GOOS != "windows" && item.archiveRel != "" {
+			if item.archiveRel != "" {
 				rel := item.project + "/" + item.archiveRel
 				link = fmt.Sprintf("[%s](%s)", escapeMDLabel(item.displayName), encodeMDTarget(rel))
 			} else {

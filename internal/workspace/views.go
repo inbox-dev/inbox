@@ -3,9 +3,9 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 )
@@ -112,17 +112,16 @@ func viewLinkStem(task Task, counts map[string]int) string {
 	return name
 }
 
-// ViewTarget returns the active navigation symlink for a task when it exists
-// and resolves to the canonical receipt, falling back to .inbox/tasks/<id>/receipt.md.
+// ViewTarget returns the active navigation view file (hardlink or legacy symlink)
+// for a task when it exists and matches the canonical receipt, falling back to
+// .inbox/tasks/<id>/receipt.md.
 func ViewTarget(p Paths, style, id, status string, meta Meta) string {
 	receipt := filepath.Join(p.Task(id), "receipt.md")
-	if runtime.GOOS == "windows" {
-		return receipt
-	}
-	canonical, err := filepath.EvalSymlinks(receipt)
+	receiptInfo, err := os.Stat(receipt)
 	if err != nil {
 		return receipt
 	}
+	canonical, _ := filepath.EvalSymlinks(receipt)
 	group := ViewsForStyle(style).groupFor(status, meta.Fault)
 	if group != "" {
 		candidates := []string{}
@@ -139,17 +138,13 @@ func ViewTarget(p Paths, style, id, status string, meta Meta) string {
 		addName(id)
 		for _, name := range candidates {
 			candidate := filepath.Join(p.Root, group, name)
-			info, statErr := os.Lstat(candidate)
-			if statErr != nil || info.Mode()&os.ModeSymlink == 0 {
-				continue
-			}
-			if resolved, resolveErr := filepath.EvalSymlinks(candidate); resolveErr == nil && resolved == canonical {
+			if matchesReceiptView(candidate, receiptInfo, canonical) {
 				return candidate
 			}
 		}
 	}
 	if status == "closed" {
-		if archived := findArchiveSymlink(p, meta.Project, canonical); archived != "" {
+		if archived := findArchiveView(p, meta.Project, receiptInfo, canonical); archived != "" {
 			return archived
 		}
 	}
@@ -161,19 +156,31 @@ func syncPortableViews(p Paths, style string) error {
 	if err != nil {
 		return err
 	}
-	var errs []error
-	if runtime.GOOS != "windows" {
-		if err := syncWorkViews(p, style, tasks); err != nil {
-			errs = append(errs, err)
+	prevLinks := readViewLinks(p)
+	nextLinks := map[string]string{}
+	receiptInfos := map[string]os.FileInfo{}
+	for _, task := range tasks {
+		receipt := filepath.Join(task.Path, "receipt.md")
+		if info, statErr := os.Stat(receipt); statErr == nil {
+			receiptInfos[task.ID] = info
 		}
 	}
-	if err := syncProjectViews(p, style, tasks); err != nil {
+	var errs []error
+	if err := syncWorkViews(p, style, tasks, receiptInfos, prevLinks, nextLinks); err != nil {
 		errs = append(errs, err)
+	}
+	if err := syncProjectViews(p, style, tasks, receiptInfos, prevLinks, nextLinks); err != nil {
+		errs = append(errs, err)
+	}
+	if !maps.Equal(prevLinks, nextLinks) {
+		if err := writeViewLinks(p, nextLinks); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	return errors.Join(errs...)
 }
 
-func syncWorkViews(p Paths, style string, tasks []Task) error {
+func syncWorkViews(p Paths, style string, tasks []Task, receiptInfos map[string]os.FileInfo, prevLinks, nextLinks map[string]string) error {
 	active := ViewsForStyle(style)
 	inactive := ViewsForStyle("numbered")
 	if style == "numbered" {
@@ -197,11 +204,7 @@ func syncWorkViews(p Paths, style string, tasks []Task) error {
 		stem := viewLinkStem(task, names)
 		view := filepath.Join(p.Root, group, stem+".md")
 		receipt := filepath.Join(task.Path, "receipt.md")
-		rel, err := filepath.Rel(filepath.Dir(view), receipt)
-		if err != nil {
-			return err
-		}
-		wanted[view] = rel
+		wanted[view] = receipt
 		groupCount[group]++
 	}
 	for _, group := range active.all() {
@@ -219,7 +222,7 @@ func syncWorkViews(p Paths, style string, tasks []Task) error {
 		} else if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("navigation path %s is not an owned directory", dir)
 		}
-		if err := pruneViewDir(p, dir, wanted); err != nil {
+		if err := pruneViewDir(p, dir, wanted, receiptInfos, prevLinks); err != nil {
 			return err
 		}
 		if active.autoHideEmpty(group) && groupCount[group] == 0 {
@@ -228,7 +231,7 @@ func syncWorkViews(p Paths, style string, tasks []Task) error {
 			}
 		}
 	}
-	// Clean stale symlinks from inactive view styles and retired names, removing empty dirs.
+	// Clean stale links from inactive view styles and retired names, removing empty dirs.
 	cleanupGroups := append([]string{"ongoing", "3-ongoing", "1-done", "2-later"}, inactive.all()...)
 	activeSet := map[string]bool{}
 	for _, g := range active.all() {
@@ -243,7 +246,7 @@ func syncWorkViews(p Paths, style string, tasks []Task) error {
 		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
-		if err := pruneViewDir(p, dir, wanted); err != nil {
+		if err := pruneViewDir(p, dir, wanted, receiptInfos, prevLinks); err != nil {
 			return err
 		}
 		if remaining, err := os.ReadDir(dir); err == nil && len(remaining) == 0 {
@@ -257,35 +260,18 @@ func syncWorkViews(p Paths, style string, tasks []Task) error {
 	}
 	sort.Strings(paths)
 	for _, path := range paths {
-		target := wanted[path]
-		info, err := os.Lstat(path)
-		if err == nil {
-			if info.Mode()&os.ModeSymlink != 0 {
-				old, err := os.Readlink(path)
-				if err == nil && old == target {
-					continue
-				}
-			}
-			errs = append(errs, fmt.Errorf("navigation path %s already exists; preserved", path))
-			continue
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, err)
-			continue
-		}
-		if err := os.Symlink(target, path); err != nil {
+		if err := ensureViewLink(p, path, wanted[path], prevLinks, nextLinks, "navigation path"); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func pruneViewDir(p Paths, dir string, wanted map[string]string) error {
+func pruneViewDir(p Paths, dir string, wanted map[string]string, receiptInfos map[string]os.FileInfo, prevLinks map[string]string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
-	tasksDir := p.TasksDir()
 	for _, entry := range entries {
 		path := filepath.Join(dir, entry.Name())
 		if _, ok := wanted[path]; ok {
@@ -295,17 +281,10 @@ func pruneViewDir(p Paths, dir string, wanted map[string]string) error {
 			continue
 		}
 		info, err := os.Lstat(path)
-		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		if err != nil {
 			continue
 		}
-		target, err := os.Readlink(path)
-		if err != nil {
-			return err
-		}
-		resolved := filepath.Clean(filepath.Join(dir, target))
-		rel, err := filepath.Rel(tasksDir, resolved)
-		parts := strings.Split(rel, string(filepath.Separator))
-		if err == nil && len(parts) == 2 && SafeID(parts[0]) && parts[1] == "receipt.md" {
+		if isManagedViewFile(p, path, info, receiptInfos, prevLinks) {
 			if err := os.Remove(path); err != nil {
 				return err
 			}

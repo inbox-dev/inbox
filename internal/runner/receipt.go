@@ -102,7 +102,7 @@ func refreshSessionReceipt(task string, cfg settings.Config, meta workspace.Meta
 		if !bytes.Equal(before, latest) {
 			continue
 		}
-		return workspace.AtomicWrite(path, []byte(next), 0644)
+		return workspace.WriteReceipt(path, []byte(next), 0644)
 	}
 	return fmt.Errorf("receipt changed while refreshing session metadata")
 }
@@ -278,7 +278,7 @@ func (s *Service) writeRunningReceiptConclusion(task string, cfg settings.Config
 		if !bytes.Equal(current, latest) {
 			continue
 		}
-		return workspace.AtomicWrite(path, []byte(next), 0644)
+		return workspace.WriteReceipt(path, []byte(next), 0644)
 	}
 	return fmt.Errorf("receipt changed while updating running state; retry")
 }

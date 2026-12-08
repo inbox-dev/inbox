@@ -25,6 +25,12 @@ func (s *Service) reconcileStaleViewFiles(cfg settings.Config, tasks []workspace
 	if len(tasks) == 0 {
 		return
 	}
+	receiptInfos := make([]os.FileInfo, 0, len(tasks))
+	for _, t := range tasks {
+		if ri, err := os.Stat(filepath.Join(t.Path, "receipt.md")); err == nil {
+			receiptInfos = append(receiptInfos, ri)
+		}
+	}
 	for _, group := range workspace.AllViewDirs() {
 		dir := filepath.Join(s.paths.Root, group)
 		dirInfo, err := os.Lstat(dir)
@@ -43,6 +49,9 @@ func (s *Service) reconcileStaleViewFiles(cfg settings.Config, tasks []workspace
 			path := filepath.Join(dir, name)
 			info, err := os.Lstat(path)
 			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			if isLiveReceiptHardlink(info, receiptInfos) {
 				continue
 			}
 			if info.Size() > 8<<20 {
@@ -84,6 +93,15 @@ func (s *Service) reconcileStaleViewFiles(cfg settings.Config, tasks []workspace
 			}
 		}
 	}
+}
+
+func isLiveReceiptHardlink(info os.FileInfo, receiptInfos []os.FileInfo) bool {
+	for _, ri := range receiptInfos {
+		if os.SameFile(info, ri) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) recoverStaleViewReply(path, text string, task workspace.Task) (bool, error) {

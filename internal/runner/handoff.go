@@ -357,7 +357,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 		if !bytes.Equal(current, latest) {
 			continue
 		}
-		if err := workspace.AtomicWrite(receiptPath, candidate, 0644); err != nil {
+		if err := workspace.WriteReceipt(receiptPath, candidate, 0644); err != nil {
 			_ = s.fail(task, cfg, err.Error())
 			return false
 		}

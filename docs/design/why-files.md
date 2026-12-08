@@ -28,11 +28,11 @@ Most task tools fail because they force one hierarchy to serve two conflicting b
     ├── INDEX.md                      # Cross-project overview + recent 30 archives
     └── <project>/
         ├── INDEX.md                  # Active tasks, asset links, and archive timeline
-        ├── archive/YYYY-MM/<DD>-*.md # Human-readable symlinks to closed receipts
+        ├── archive/YYYY-MM/<DD>-*.md # Human-readable hardlinks to closed receipts
         ├── artifacts/                # Durable deliverables
         └── knowledge/                # Dreaming consolidated notes
     ```
-  - Reclassifying a task costs zero file moves: edit `project:` in frontmatter and Inbox moves the archive symlink automatically.
+  - Reclassifying a task costs zero file moves: edit `project:` in frontmatter and Inbox moves the archive hardlink automatically.
 
 ## 3. Why Not Just a Chat UI?
 

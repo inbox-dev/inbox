@@ -94,7 +94,7 @@ inbox projects && inbox search "仓库"
 └── .inbox/             # 内部任务数据与运行状态
 ```
 
-Windows 下默认不创建软链接（无需管理员权限或开发者模式），用 `inbox list`、`inbox show`、`projects/INDEX.md` 或编辑器插件浏览即可。
+`action/`、`doing/`、`done/`、`later/` 与 `projects/*/archive/` 下的任务条目默认使用指向 `.inbox/tasks/<id>/receipt.md` 的硬链接（跨分区自动回退软链），因此 VS Code、Obsidian、Neovim 以及 Windows（无需管理员权限或开发者模式）都能直接使用原生文件目录浏览和回复。
 
 ## 支持的 Harness
 

@@ -60,6 +60,26 @@ export function workBucketFor(task: Pick<TaskRecord, 'status' | 'fault'>): WorkB
   }
 }
 
+function matchesReceiptView(candidate: string, receiptPath: string): boolean {
+  try {
+    const candidateStat = fs.lstatSync(candidate);
+    if (candidateStat.isSymbolicLink()) {
+      return fs.realpathSync(candidate) === receiptPath;
+    }
+    if (candidateStat.isFile()) {
+      const receiptStat = fs.statSync(receiptPath);
+      return (
+        candidateStat.ino !== 0 &&
+        candidateStat.ino === receiptStat.ino &&
+        candidateStat.dev === receiptStat.dev
+      );
+    }
+  } catch {
+    /* Ignore missing or broken view links. */
+  }
+  return false;
+}
+
 function findArchiveViewPath(task: TaskRecord): string | undefined {
   const archiveRoot = path.join(task.workspace.root, 'projects', task.project, 'archive');
   let months: string[];
@@ -79,12 +99,8 @@ function findArchiveViewPath(task: TaskRecord): string | undefined {
     for (const file of files) {
       if (!file.endsWith('.md')) continue;
       const candidate = path.join(monthDir, file);
-      try {
-        if (fs.lstatSync(candidate).isSymbolicLink() && fs.realpathSync(candidate) === task.receipt) {
-          return candidate;
-        }
-      } catch {
-        /* Ignore broken archive links. */
+      if (matchesReceiptView(candidate, task.receipt)) {
+        return candidate;
       }
     }
   }
@@ -106,12 +122,8 @@ export function findViewPath(task: TaskRecord | undefined): string {
   for (const dir of VIEW_DIRS) {
     for (const name of names) {
       const candidate = path.join(task.workspace.root, dir, name);
-      try {
-        if (fs.lstatSync(candidate).isSymbolicLink() && fs.realpathSync(candidate) === task.receipt) {
-          return candidate;
-        }
-      } catch {
-        /* Ignore missing view links. */
+      if (matchesReceiptView(candidate, task.receipt)) {
+        return candidate;
       }
     }
   }

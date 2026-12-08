@@ -94,7 +94,7 @@ inbox projects && inbox search "repository"
 └── .inbox/             # Internal task store and daemon state
 ```
 
-On Windows, Inbox skips symlinks by default so no Admin or Developer Mode is needed — browse tasks with `inbox list`, `inbox show`, `projects/INDEX.md`, or an editor client.
+Task entries under `action/`, `doing/`, `done/`, `later/`, and `projects/*/archive/` are hardlinks to `.inbox/tasks/<id>/receipt.md` (with automatic symlink fallback across volumes), so native file trees work out of the box in VS Code, Obsidian, Neovim, and Windows without Admin or Developer Mode.
 
 ## Supported Harnesses
 

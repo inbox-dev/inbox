@@ -8,10 +8,25 @@ import (
 	"testing"
 )
 
-func TestStatusViewsFollowStableReceipts(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows navigation uses the editor tree")
+func assertHardlinkToReceipt(t *testing.T, viewPath, receiptPath string) {
+	t.Helper()
+	viewInfo, err := os.Lstat(viewPath)
+	if err != nil {
+		t.Fatalf("stat view %s: %v", viewPath, err)
 	}
+	if !viewInfo.Mode().IsRegular() {
+		t.Fatalf("expected regular hardlink at %s, got mode %v", viewPath, viewInfo.Mode())
+	}
+	receiptInfo, err := os.Stat(receiptPath)
+	if err != nil {
+		t.Fatalf("stat receipt %s: %v", receiptPath, err)
+	}
+	if !os.SameFile(viewInfo, receiptInfo) {
+		t.Fatalf("view %s is not hard-linked to canonical receipt %s", viewPath, receiptPath)
+	}
+}
+
+func TestStatusViewsFollowStableReceipts(t *testing.T) {
 	p := New(t.TempDir())
 	if err := p.Ensure(); err != nil {
 		t.Fatal(err)
@@ -23,18 +38,12 @@ func TestStatusViewsFollowStableReceipts(t *testing.T) {
 	if err := SyncViews(p); err != nil {
 		t.Fatal(err)
 	}
-	canonicalReceipt, err := filepath.EvalSymlinks(receipt)
-	if err != nil {
-		t.Fatal(err)
-	}
 	// Empty later/ should auto-hide so the workspace root stays uncluttered.
 	if _, err := os.Lstat(filepath.Join(p.Root, "later")); !os.IsNotExist(err) {
 		t.Fatalf("empty later/ should be auto-hidden, err=%v", err)
 	}
 	old := filepath.Join(p.Root, "action", "example.md")
-	if target, err := filepath.EvalSymlinks(old); err != nil || target != canonicalReceipt {
-		t.Fatalf("navigation did not open canonical receipt: %q, %v", target, err)
-	}
+	assertHardlinkToReceipt(t, old, receipt)
 	if err := WriteMeta(p.Task("example"), Meta{Title: "review-design", Project: "inbox"}); err != nil {
 		t.Fatal(err)
 	}
@@ -45,9 +54,7 @@ func TestStatusViewsFollowStableReceipts(t *testing.T) {
 		t.Fatalf("provisional display link remained: %v", err)
 	}
 	old = filepath.Join(p.Root, "action", "review-design.md")
-	if target, err := filepath.EvalSymlinks(old); err != nil || target != canonicalReceipt {
-		t.Fatalf("named view changed the task path: %q, %v", target, err)
-	}
+	assertHardlinkToReceipt(t, old, receipt)
 	if err := AtomicWrite(receipt, []byte(Receipt("review", "en", "Done")), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -58,18 +65,13 @@ func TestStatusViewsFollowStableReceipts(t *testing.T) {
 		t.Fatalf("old status link remained: %v", err)
 	}
 	newLink := filepath.Join(p.Root, "done", "review-design.md")
-	if target, err := filepath.EvalSymlinks(newLink); err != nil || target != canonicalReceipt {
-		t.Fatalf("done navigation did not open stable receipt: %q, %v", target, err)
-	}
+	assertHardlinkToReceipt(t, newLink, receipt)
 	if _, err := os.Stat(receipt); err != nil {
 		t.Fatal("canonical receipt moved or deleted", err)
 	}
 }
 
 func TestProjectReviewViewArchiveAndReclassification(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows navigation uses the editor tree")
-	}
 	p := New(t.TempDir())
 	if err := p.Ensure(); err != nil {
 		t.Fatal(err)
@@ -97,13 +99,7 @@ func TestProjectReviewViewArchiveAndReclassification(t *testing.T) {
 
 	// Closed task is projected under projects/inbox/archive/2026-11/26-ship-dual-views.md
 	archiveLink := filepath.Join(p.Root, "projects", "inbox", "archive", "2026-11", "26-ship-dual-views.md")
-	canonical, err := filepath.EvalSymlinks(receipt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resolved, err := filepath.EvalSymlinks(archiveLink); err != nil || resolved != canonical {
-		t.Fatalf("archive symlink missing or wrong target: %q err=%v", resolved, err)
-	}
+	assertHardlinkToReceipt(t, archiveLink, receipt)
 	if got := ViewTarget(p, "", "ship-dual-views", "closed", meta); got != archiveLink {
 		t.Fatalf("ViewTarget(closed) = %q, want %q", got, archiveLink)
 	}
@@ -118,7 +114,7 @@ func TestProjectReviewViewArchiveAndReclassification(t *testing.T) {
 		t.Fatalf("root projects/INDEX.md missing project overview: err=%v content=%s", err, rootIndex)
 	}
 
-	// Reclassifying via receipt frontmatter moves the archive symlink cleanly.
+	// Reclassifying via receipt frontmatter moves the archive link cleanly.
 	reclassified := Document(map[string]string{"status": "closed", "project": "web", "updated": "2026-11-26T09:00:00Z"}, "## Conclusion\n\nMoved to web.\n\n## Your reply\n")
 	if err := AtomicWrite(receipt, []byte(reclassified), 0600); err != nil {
 		t.Fatal(err)
@@ -130,9 +126,7 @@ func TestProjectReviewViewArchiveAndReclassification(t *testing.T) {
 		t.Fatalf("old archive link should be pruned after project reclassification, err=%v", err)
 	}
 	movedLink := filepath.Join(p.Root, "projects", "web", "archive", "2026-11", "26-ship-dual-views.md")
-	if resolved, err := filepath.EvalSymlinks(movedLink); err != nil || resolved != canonical {
-		t.Fatalf("reclassified archive symlink missing: %q err=%v", resolved, err)
-	}
+	assertHardlinkToReceipt(t, movedLink, receipt)
 
 	projects, err := ListProjects(p)
 	if err != nil || len(projects) < 1 {
@@ -141,9 +135,6 @@ func TestProjectReviewViewArchiveAndReclassification(t *testing.T) {
 }
 
 func TestPortableViewsConflictDoesNotBlockOtherTasks(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows navigation uses the editor tree")
-	}
 	p := New(t.TempDir())
 	if err := p.Ensure(); err != nil {
 		t.Fatal(err)
@@ -183,9 +174,6 @@ func TestPortableViewsConflictDoesNotBlockOtherTasks(t *testing.T) {
 }
 
 func TestNumberedViewStyleAndCleanup(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows navigation uses the editor tree")
-	}
 	p := New(t.TempDir())
 	if err := p.Ensure(); err != nil {
 		t.Fatal(err)
@@ -217,5 +205,49 @@ func TestNumberedViewStyleAndCleanup(t *testing.T) {
 		if info, err := os.Stat(filepath.Join(p.Root, newDir)); err != nil || !info.IsDir() {
 			t.Fatalf("numbered view dir %s missing: %v", newDir, err)
 		}
+	}
+}
+
+func TestHardlinkViewsUpgradeLegacySymlinksAndRelinkOnWriteReceipt(t *testing.T) {
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	receipt := filepath.Join(p.Task("alpha"), "receipt.md")
+	if err := AtomicWrite(receipt, []byte(Receipt("needs-you", "en", "Initial")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	viewPath := filepath.Join(p.Root, "action", "alpha.md")
+	if runtime.GOOS != "windows" {
+		if err := os.MkdirAll(filepath.Dir(viewPath), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join("..", ".inbox", "tasks", "alpha", "receipt.md"), viewPath); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := SyncViews(p); err != nil {
+		t.Fatal(err)
+	}
+	assertHardlinkToReceipt(t, viewPath, receipt)
+
+	// In-place edit on the hard-linked view is immediately visible in canonical receipt.
+	edited := Receipt("needs-you", "en", "Initial") + "user reply\n"
+	if err := os.WriteFile(viewPath, []byte(edited), 0644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(receipt)
+	if err != nil || string(got) != edited {
+		t.Fatalf("canonical receipt did not see in-place hardlink edit: %q err=%v", got, err)
+	}
+
+	// WriteReceipt atomically replaces receipt.md and relinks action/alpha.md to the new inode.
+	updated := Receipt("needs-you", "en", "Round 2")
+	if err := WriteReceipt(receipt, []byte(updated), 0644); err != nil {
+		t.Fatal(err)
+	}
+	assertHardlinkToReceipt(t, viewPath, receipt)
+	if viewData, err := os.ReadFile(viewPath); err != nil || string(viewData) != updated {
+		t.Fatalf("hardlink view did not update after WriteReceipt: %q err=%v", viewData, err)
 	}
 }

@@ -488,7 +488,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 		if !bytes.Equal(current, latest) {
 			continue
 		}
-		if err := workspace.AtomicWrite(path, []byte(next), 0644); err != nil {
+		if err := workspace.WriteReceipt(path, []byte(next), 0644); err != nil {
 			return err
 		}
 		meta.Updated = now.Format(time.RFC3339)

@@ -8,3 +8,13 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Give blockquotes immediately following a heading breathing room in Live Preview & Reading View
+   (covers legacy receipts written as "## 结论\n> 状态：..." without an intervening blank line). */
+.markdown-source-view.mod-cm6 .HyperMD-header + .HyperMD-quote {
+  margin-top: 0.6em;
+}
+
+.markdown-preview-view :is(h1, h2, h3, h4, h5, h6) + blockquote {
+  margin-top: 0.6em;
+}

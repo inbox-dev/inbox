@@ -278,6 +278,21 @@ func TestReceiptUpdatedUsesPlainLocalFormatAcrossTransitions(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertPlainUpdated("setStatus(closed)", closedRaw)
+	if !strings.Contains(string(closedRaw), "## 结论\n\n> 状态：已归档。\n\n") {
+		t.Fatalf("expected blank lines around status note, got:\n%s", closedRaw)
+	}
+
+	// Repeated status transition replaces the note cleanly without stacking blank lines.
+	if err := svc.setStatus(taskDir, cfg, "later", "已暂缓。", true); err != nil {
+		t.Fatal(err)
+	}
+	laterRaw, err := os.ReadFile(receiptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(laterRaw), "## 结论\n\n> 状态：已暂缓。\n\n") || strings.Contains(string(laterRaw), "已归档。") {
+		t.Fatalf("expected replaced status note with clean spacing, got:\n%s", laterRaw)
+	}
 
 	// 4. setStatus (running) writes plain local updated.
 	if err := svc.setStatus(taskDir, cfg, "running", "正在执行。", true); err != nil {

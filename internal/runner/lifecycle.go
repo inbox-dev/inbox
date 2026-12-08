@@ -454,25 +454,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 				body = "## " + i18n.T(cfg.Language, "receipt.heading.conclusion") + "\n"
 			}
 			note := i18n.T(cfg.Language, "receipt.status_prefix") + conclusion
-			for _, prefix := range i18n.AllValues("receipt.status_prefix") {
-				if idx := strings.Index(body, "\n"+prefix); idx >= 0 {
-					if end := strings.Index(body[idx+1:], "\n"); end >= 0 {
-						body = body[:idx+1] + body[idx+1+end+1:]
-					}
-				}
-			}
-			inserted := false
-			for _, heading := range i18n.AllValues("receipt.heading.conclusion") {
-				marker := "## " + heading + "\n"
-				if strings.HasPrefix(body, marker) {
-					body = strings.Replace(body, marker, marker+note+"\n", 1)
-					inserted = true
-					break
-				}
-			}
-			if !inserted {
-				body = note + "\n" + body
-			}
+			body = upsertStatusNote(body, note)
 			body = strings.TrimRight(body, "\n") + "\n\n" + replyHeading + "\n"
 			next = workspace.Document(fields, body)
 		}

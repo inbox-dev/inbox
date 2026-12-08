@@ -325,3 +325,23 @@ func (s *Service) archiveRoundReceiptForQueue(task string, cfg settings.Config, 
 	slog.Info("round archived for queued continuation", "task", filepath.Base(task), "round", meta.Round, "queued_count", len(meta.QueuedReplies))
 	return true
 }
+
+func upsertStatusNote(body, note string) string {
+	for _, prefix := range i18n.AllValues("receipt.status_prefix") {
+		if idx := strings.Index(body, "\n"+prefix); idx >= 0 {
+			if end := strings.Index(body[idx+1:], "\n"); end >= 0 {
+				body = body[:idx+1] + body[idx+1+end+1:]
+			}
+		}
+	}
+	for _, heading := range i18n.AllValues("receipt.heading.conclusion") {
+		marker := "## " + heading + "\n"
+		if strings.HasPrefix(body, marker) {
+			if rest := strings.TrimLeft(body[len(marker):], "\n"); rest != "" {
+				return marker + "\n" + note + "\n\n" + rest
+			}
+			return marker + "\n" + note + "\n"
+		}
+	}
+	return note + "\n\n" + strings.TrimLeft(body, "\n")
+}

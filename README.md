@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" alt="Inbox CLI demo" width="820">
+  <img src="assets/demo.gif" alt="Inbox in Obsidian demo" width="840">
 </p>
 
 Write a task in a Markdown file and save. Inbox runs your local AI CLI (`codex`, `agy`, `grok`, or `pi`) in the background, writes the result back to the same file, and archives it by project when you're done.

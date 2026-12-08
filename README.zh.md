@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" alt="Inbox CLI 演示" width="820">
+  <img src="assets/demo.gif" alt="Inbox Obsidian 演示" width="840">
 </p>
 
 在 Markdown 文件里写下任务并保存，Inbox 在后台调用你本机的 AI CLI（`codex`、`agy`、`grok` 或 `pi`）执行，把结果写回同一个文件；要继续就直接在末尾回复，做完自动按项目归档。
@@ -124,10 +124,10 @@ inbox projects && inbox search "仓库"
 
 ## 编辑器插件（可选）
 
-不装插件也能正常使用。需要侧边栏或快捷粘贴附件时，[`clients/`](clients/) 提供了可选插件，每次 [GitHub Release](https://github.com/inbox-dev/inbox/releases) 也会附带打包好的 `inbox-vscode.vsix` 和 `inbox-obsidian.zip`：
+不装插件也能正常使用。需要自动分屏、`.inbox/` 日志预览或快捷粘贴附件时，[`clients/`](clients/) 提供了可选插件，每次 [GitHub Release](https://github.com/inbox-dev/inbox/releases) 也会附带打包好的 `inbox-vscode.vsix` 和 `inbox-obsidian.zip`：
 
-- **VS Code / Cursor 扩展**（`inbox-dev.inbox`）— 极简原生增强：自动分屏（左回执右产物）、右侧开链接与 `.inbox/` 日志预览、粘图/长文本转附件。从 Release 下载后执行 `code --install-extension inbox-vscode.vsix`（Cursor 用 `cursor`）即可安装。
-- **Obsidian 插件**（`inbox-agents`，独立发布仓 [`inbox-dev/inbox-obsidian`](https://github.com/inbox-dev/inbox-obsidian)）— 与 VS Code 扩展完全一致的 3 项轻量原生增强（无独立侧边栏），支持 BRAT（填 `inbox-dev/inbox-obsidian`）或解压 `inbox-obsidian.zip` 到 `<Vault>/.obsidian/plugins/inbox-agents/`。
+- **VS Code / Cursor 扩展**（`inbox-dev.inbox`）— 轻量原生增强：自动分屏（左回执右产物）、右侧开链接与 `.inbox/` 日志预览、粘图/长文本转附件。从 Release 下载后执行 `code --install-extension inbox-vscode.vsix`（Cursor 用 `cursor`）即可安装。
+- **Obsidian 插件**（`inbox-agents`，自动同步分发仓 [`inbox-dev/inbox-obsidian`](https://github.com/inbox-dev/inbox-obsidian)）— 同款轻量原生增强（自动分屏、日志预览、粘贴附件、工作区隐藏/排序对齐与彩色语义图标，无独立侧边栏），支持 BRAT（填 `inbox-dev/inbox-obsidian`）或解压 `inbox-obsidian.zip` 到 `<Vault>/.obsidian/plugins/inbox-agents/`。
 - **TypeScript SDK** — 基于 [`clients/sdk/`](clients/sdk/) 自建客户端
 
 ## 文档

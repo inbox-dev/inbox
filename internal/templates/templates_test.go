@@ -24,6 +24,11 @@ func TestInstallCreatesSingleInputAndUpgradesOnlyStockContract(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(p.Root, "compose.md")); !os.IsNotExist(err) {
 		t.Fatalf("unexpected legacy input: %v", err)
 	}
+	for _, extra := range []string{"contract.en.md", "contract.zh.md"} {
+		if _, err := os.Stat(filepath.Join(p.Root, "settings", extra)); !os.IsNotExist(err) {
+			t.Fatalf("unexpected duplicate contract %s: %v", extra, err)
+		}
+	}
 	contract := filepath.Join(p.Root, "settings", "contract.md")
 	legacy, err := os.ReadFile(filepath.Join("testdata", "contract.en.legacy.md"))
 	if err != nil {

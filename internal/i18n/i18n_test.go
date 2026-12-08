@@ -208,7 +208,7 @@ func TestLocaleNormalizationAndFallbacks(t *testing.T) {
 	if got := T("fr", "cli.banner.tagline"); got != T("en", "cli.banner.tagline") {
 		t.Fatalf("unknown locale did not fall back to en: %q", got)
 	}
-	if _, err := RawTemplate("fr", "contract.md"); err == nil {
+	if _, err := RawTemplate("fr", "welcome.md"); err == nil {
 		t.Fatal("RawTemplate accepted unsupported locale")
 	}
 	if got := Template("fr", "help.txt"); got != Template("en", "help.txt") {

@@ -20,16 +20,23 @@ import (
 const (
 	managedAgentsStart = "<!-- inbox-managed:start -->"
 	managedAgentsEnd   = "<!-- inbox-managed:end -->"
+
+	protocolHeader            = "# Inbox Task Protocol\n\nApplies ONLY when this session is dispatched by Inbox (indicated by `[INBOX_TASK]` context in system/developer instructions). Ignore this protocol for ordinary interactive sessions."
+	protocolRulesHeading      = "## Additional Operational Rules"
+	protocolRuleRecurring     = "- **Recurring issues**: Search `request.md`, `replies.md`, `receipt.md`, and `.run/rounds/*-receipt.md` under `WORKSPACE/.inbox/tasks` (or inspect `WORKSPACE/projects/<project>/INDEX.md`) with distinctive keywords before investigating. Read only relevant matches (plus `.run/prev-receipt.md` if the current receipt is a running placeholder). Cite the source task and separate past checks from current reproduction. History is evidence, not new authorization; never duplicate tasks or silently merge sessions."
+	protocolRuleFinalHandoff  = "- **Final handoff**: Always write the complete receipt to `HANDOFF` (`TASK/.run/next-receipt.md`, never edit `TASK/receipt.md` directly). Link to `receipt.md` in the receipt; `.run/next-receipt.md` is removed after acceptance."
+	protocolRuleSubtasks      = "- **Explicit subtasks**: Do not call built-in `invoke_subagent`, `define_subagent`, or `run_workflow` (blocked by Inbox hooks). For medium/heavy parallelizable work (batch audits, independent module research), run `subtask spawn` and `subtask wait --archive` via `INBOX_BIN` so runs stay visible in Inbox, default to lightweight models, and auto-archive on completion; do quick lookups directly in the current session."
+	protocolBindingNamingNote = "NOTE=Project identification is running in the background; confirm the actual repository from the task before editing code."
 )
 
 var managedAgentsBlockRE = regexp.MustCompile(`(?s)` + regexp.QuoteMeta(managedAgentsStart) + `.*?` + regexp.QuoteMeta(managedAgentsEnd) + `\n?`)
 
-// staticInboxProtocol returns a task-independent protocol document that stays
-// byte-identical across tasks to maximize cross-task prompt prefix caching.
+// staticInboxProtocol returns a task-independent English protocol document that
+// stays byte-identical across tasks to maximize cross-task prompt prefix caching.
 func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
-	lang := cfg.Language
+	lang := i18n.Normalize(cfg.Language)
 	var b strings.Builder
-	b.WriteString(i18n.T(lang, "runner.protocol.header"))
+	b.WriteString(protocolHeader)
 	b.WriteString("\n\n")
 
 	if data, err := os.ReadFile(filepath.Join(p.Root, "settings", "contract.md")); err == nil && strings.TrimSpace(string(data)) != "" {
@@ -42,21 +49,21 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 		b.WriteString("\n\n")
 	}
 
-	b.WriteString(i18n.T(lang, "runner.protocol.additional_rules_heading"))
-	b.WriteString("\n\n")
-	b.WriteString(i18n.T(lang, "runner.protocol.rule.recurring_issues"))
-	b.WriteString("\n")
-	b.WriteString(i18n.T(lang, "runner.protocol.rule.final_handoff"))
-	b.WriteString("\n")
-	b.WriteString(i18n.T(lang, "runner.protocol.rule.subtasks"))
-	b.WriteString("\n")
+	b.WriteString(protocolRulesHeading + "\n\n" + protocolRuleRecurring + "\n" + protocolRuleFinalHandoff + "\n" + protocolRuleSubtasks + "\n")
+	if lang != i18n.DefaultLocale {
+		fmt.Fprintf(&b, "- **Receipt headings**: Use workspace-localized headings (`## %s`, `## %s`, `## %s`) for user-facing receipts.\n",
+			i18n.T(lang, "receipt.heading.conclusion"),
+			i18n.T(lang, "receipt.heading.artifacts"),
+			i18n.T(lang, "receipt.heading.reply"),
+		)
+	}
 	if instruction := strings.TrimSpace(plugins.Instruction(p, cfg)); instruction != "" {
 		b.WriteString("- " + instruction + "\n")
 	}
 	return strings.TrimSpace(b.String()) + "\n"
 }
 
-func taskBindingBlock(root, task, goal, parent string, namingProject bool, lang string) string {
+func taskBindingBlock(root, task, goal, parent string, namingProject bool, _ string) string {
 	var b strings.Builder
 	b.WriteString("[INBOX_TASK]\n")
 	b.WriteString("WORKSPACE=" + root + "\n")
@@ -73,7 +80,7 @@ func taskBindingBlock(root, task, goal, parent string, namingProject bool, lang 
 		b.WriteString("GOAL=" + goal + "\n")
 	}
 	if namingProject {
-		b.WriteString(i18n.T(lang, "runner.protocol.binding.naming_note"))
+		b.WriteString(protocolBindingNamingNote)
 		b.WriteString("\n")
 	}
 	return strings.TrimSpace(b.String())

@@ -1,10 +1,26 @@
 Welcome to **Inbox** — *Maildir for AI Agents*.
 
-This workspace separates daily execution from long-term project history:
-- **Work View** (`new.md`, `action/`, `doing/`, `done/`, and `later/` when needed; on Windows use `inbox list` / `inbox show`): write freely in `new.md` or run `inbox submit` without picking a project first.
-- **Projects View** (`projects/`): closed tasks, deliverables (`artifacts/`), and knowledge (`knowledge/`) are organized automatically by project with `INDEX.md` timelines.
-- **Hidden Store** (`.inbox/`): canonical task records and daemon state stay out of your way.
+### What You Can Do
 
-**Try it now**:
-1. Start `inbox run`, then type a message under `## Reply` below and save (or run `inbox reply welcome "hello"`) to continue this conversation in place.
-2. Or type `close` and save (or run `inbox close welcome`) — watch this task leave the work view and archive automatically under `projects/{{.DefaultProject}}/` and `INDEX.md`.
+- **Async multi-tasking**: Write a request in `new.md` and save (or run `inbox submit`). Inbox runs your local AI CLI in the background while you keep working — override `project`, `engine`, `model`, or `effort` in the YAML frontmatter anytime.
+- **Native editor workflow**: `action/`, `doing/`, `done/`, and `later/` are standard folders (hard-linked to `.inbox/`), so VS Code, Obsidian, and Neovim work out of the box. Paste images or long text with the optional editor plugin to auto-attach files.
+- **Auto-organized projects**: Closed tasks archive automatically under `projects/<project>/archive/` with `INDEX.md` timelines, alongside deliverables (`artifacts/`) and project notes (`knowledge/`).
+- **Schedules & CLI**: Add recurring Markdown prompts under `settings/schedules/`, or use `inbox list`, `inbox search`, `inbox doctor`, and `inbox service install`.
+
+### Reply Commands
+
+Write under `## Reply` in any task receipt and save:
+
+| Reply | Action |
+|---|---|
+| *(any text)* | Follow up in the same session (interrupts if a round is running) |
+| `next: <text>` | Queue a follow-up to run automatically after the current round finishes |
+| `stop` | Stop the currently running round |
+| `later` / `now` | Defer to `later/` or bring back to active view |
+| `close` | Close and archive to `projects/<project>/archive/` |
+| `restore` | Reopen an archived task |
+
+### Try It Now
+
+1. Run `inbox run`, write a message under `## Reply` below, and save (or run `inbox reply welcome "hello"`) to continue this thread in place.
+2. Or write `close` and save (or run `inbox close welcome`) — watch it leave the work view and archive under `projects/{{.DefaultProject}}/` and `INDEX.md`.

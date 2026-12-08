@@ -3,6 +3,7 @@ package templates
 import (
 	"bytes"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,11 +15,16 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-// Hashes of the shipped 0.1.0 contracts that required a Knowledge read in
-// every task. Only these exact stock files may be upgraded automatically.
+//go:embed contract.md
+var defaultContract []byte
+
+// Hashes of previously shipped stock contracts that may be upgraded
+// automatically. User-edited contracts are never overwritten.
 var legacyContracts = map[string]bool{
 	"1d4f8168865c98c709fcbdf9ddca9ebb8bbf7b4e0872b52bac910c7f09a88e68": true,
 	"58006bea38ea530b31910053b48b5e8c2031ab49e46850b889c955acff07ee8f": true,
+	"26cc19a618747beb61f64739913207d23c51d3d5463b3ea556bf54d9f9092317": true,
+	"0f8c13b93c3407527738611bc3af97663cfda8887f1ecb5cff7e165183a05105": true,
 }
 
 func legacyContract(body []byte) bool {
@@ -26,25 +32,15 @@ func legacyContract(body []byte) bool {
 	return legacyContracts[fmt.Sprintf("%x", sum)]
 }
 
-// A language toggle must not overwrite a user-maintained contract.
+// CheckLanguageChange validates a workspace language toggle. Because the LLM
+// task contract is language-independent English, language changes never
+// conflict with local contract edits.
 func CheckLanguageChange(p workspace.Paths) error {
-	current, err := os.ReadFile(filepath.Join(p.Root, "settings", "contract.md"))
+	_, err := os.Stat(filepath.Join(p.Root, "settings", "contract.md"))
 	if os.IsNotExist(err) {
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	for _, lang := range i18n.Supported() {
-		body, _ := i18n.RawTemplate(lang, "contract.md")
-		if bytes.Equal(current, body) {
-			return nil
-		}
-	}
-	if legacyContract(current) {
-		return nil
-	}
-	return fmt.Errorf("contract.md contains local edits; move preferences to policy.md before changing its language")
+	return err
 }
 
 func formatFrontmatterLine(key, value string) string {
@@ -102,37 +98,15 @@ func ComposeForConfig(cfg settings.Config) []byte {
 
 func Install(p workspace.Paths, language string, configs ...settings.Config) error {
 	language = i18n.Normalize(language)
-	for _, lang := range i18n.Supported() {
-		body, err := i18n.RawTemplate(lang, "contract.md")
-		if err != nil {
-			return err
-		}
-		name := filepath.Join(p.Root, "settings", "contract."+lang+".md")
-		if current, readErr := os.ReadFile(name); os.IsNotExist(readErr) {
-			if err = workspace.AtomicWrite(name, body, 0600); err != nil {
-				return err
-			}
-		} else if readErr != nil {
-			return readErr
-		} else if legacyContract(current) {
-			if err = workspace.AtomicWrite(name, body, 0600); err != nil {
-				return err
-			}
-		}
-	}
-	selected, err := i18n.RawTemplate(language, "contract.md")
-	if err != nil {
-		return err
-	}
 	contract := filepath.Join(p.Root, "settings", "contract.md")
 	if current, readErr := os.ReadFile(contract); os.IsNotExist(readErr) {
-		if err = workspace.AtomicWrite(contract, selected, 0600); err != nil {
+		if err := workspace.AtomicWrite(contract, defaultContract, 0600); err != nil {
 			return err
 		}
 	} else if readErr != nil {
 		return readErr
-	} else if legacyContract(current) {
-		if err = workspace.AtomicWrite(contract, selected, 0600); err != nil {
+	} else if legacyContract(current) && !bytes.Equal(current, defaultContract) {
+		if err := workspace.AtomicWrite(contract, defaultContract, 0600); err != nil {
 			return err
 		}
 	}
@@ -157,12 +131,12 @@ func Install(p workspace.Paths, language string, configs ...settings.Config) err
 			}
 			initial = ComposeForConfig(cfg)
 		}
-		if err = workspace.AtomicWrite(newInput, initial, 0600); err != nil {
+		if err := workspace.AtomicWrite(newInput, initial, 0600); err != nil {
 			return err
 		}
 	}
 	mcp := filepath.Join(p.Root, "settings", "mcp.json")
-	if _, err = os.Lstat(mcp); os.IsNotExist(err) {
+	if _, err := os.Lstat(mcp); os.IsNotExist(err) {
 		return workspace.AtomicWrite(mcp, []byte("{}\n"), 0600)
 	} else if err != nil {
 		return err
@@ -171,9 +145,12 @@ func Install(p workspace.Paths, language string, configs ...settings.Config) err
 }
 
 func Language(p workspace.Paths, language string) error {
-	body, err := i18n.RawTemplate(language, "contract.md")
-	if err != nil {
+	if !i18n.IsSupported(language) {
 		return fmt.Errorf("unsupported language: %s", language)
 	}
-	return workspace.AtomicWrite(filepath.Join(p.Root, "settings", "contract.md"), body, 0600)
+	contract := filepath.Join(p.Root, "settings", "contract.md")
+	if current, err := os.ReadFile(contract); os.IsNotExist(err) || (err == nil && legacyContract(current) && !bytes.Equal(current, defaultContract)) {
+		return workspace.AtomicWrite(contract, defaultContract, 0600)
+	}
+	return nil
 }

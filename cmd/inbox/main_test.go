@@ -86,11 +86,14 @@ func TestInitConfigAndReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	contract, _ := os.ReadFile(filepath.Join(root, "settings", "contract.md"))
-	if !strings.Contains(string(contract), "# Inbox 委托契约") {
-		t.Fatal("language not applied")
+	if !strings.Contains(string(contract), "# Inbox task contract") {
+		t.Fatal("contract should remain unified English")
 	}
 	os.WriteFile(filepath.Join(root, "settings", "contract.md"), []byte("my local contract"), 0600)
-	if err := call("config", "set", "language", "en"); err == nil {
+	if err := call("config", "set", "language", "en"); err != nil {
+		t.Fatalf("language toggle failed with custom contract: %v", err)
+	}
+	if custom, _ := os.ReadFile(filepath.Join(root, "settings", "contract.md")); string(custom) != "my local contract" {
 		t.Fatal("overwrote custom contract")
 	}
 	if err := call("submit", "--id", "hello", "A task"); err != nil {

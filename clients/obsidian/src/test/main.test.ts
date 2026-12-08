@@ -1,257 +1,210 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ locale: 'en' }));
-
-vi.mock('obsidian', () => ({
-  Plugin: class {},
-  ItemView: class {},
-  Modal: class {},
-  PluginSettingTab: class {},
-  Setting: class {},
-  MarkdownRenderer: {},
-  Notice: class {},
-  moment: { locale: () => state.locale },
+const state = vi.hoisted(() => ({
+  notices: [] as string[],
+  externalUrls: [] as string[],
 }));
 
 vi.mock('electron', () => ({
-  shell: { openPath: async () => '', openExternal: async () => {} },
+  shell: {
+    openExternal: vi.fn(async (url: string) => {
+      state.externalUrls.push(url);
+    }),
+    openPath: vi.fn(async () => ''),
+  },
 }));
 
-import {
-  InboxObsidianPlugin,
-  NewTaskModal,
-  ReceiptView,
-  shouldHandleLink,
-  tidyRoots,
-  vaultFile,
-} from '../main.ts';
+vi.mock('obsidian', () => {
+  class Plugin {
+    app: any;
+    constructor(app: any) {
+      this.app = app;
+    }
+    registerView() {}
+    registerEvent() {}
+    registerInterval() {}
+  }
+  class ItemView {
+    leaf: any;
+    contentEl: any;
+    constructor(leaf: any) {
+      this.leaf = leaf;
+      this.contentEl = {
+        children: [] as any[],
+        empty() {
+          this.children = [];
+        },
+        addClass() {},
+        createEl(tag: string, opts?: any) {
+          const el = { tag, ...opts };
+          this.children.push(el);
+          return el;
+        },
+        createDiv(opts?: any) {
+          const el = { tag: 'div', ...opts };
+          this.children.push(el);
+          return el;
+        },
+      };
+    }
+  }
+  class Notice {
+    constructor(message: string) {
+      state.notices.push(message);
+    }
+  }
+  return {
+    Plugin,
+    ItemView,
+    Notice,
+    MarkdownRenderer: {
+      renderMarkdown: vi.fn(async () => {}),
+    },
+  };
+});
 
-const thisFile = fileURLToPath(import.meta.url);
+import { InboxObsidianPlugin, InboxPreviewView, PREVIEW_VIEW } from '../main.ts';
 
-test('vault file routing stays inside the selected vault', () => {
-  const root = path.join(process.cwd(), 'some-vault');
-  const file = { extension: 'md' };
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  state.notices.length = 0;
+  state.externalUrls.length = 0;
+  while (cleanups.length) cleanups.pop()?.();
+});
+
+function makeFixture() {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-obsidian-thin-')));
+  cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+  const taskDir = path.join(root, '.inbox', 'tasks', 'alpha');
+  fs.mkdirSync(path.join(taskDir, '.run'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'action'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'projects', 'inbox', 'artifacts'), { recursive: true });
+
+  const receipt = path.join(taskDir, 'receipt.md');
+  fs.writeFileSync(receipt, '---\nstatus: needs-you\n---\n\n## Conclusion\nReady\n\n## Your reply\n');
+  fs.writeFileSync(path.join(taskDir, '.run', 'progress.log'), 'step 1\nstep 2\n');
+  fs.writeFileSync(path.join(taskDir, '.run', 'chat.md'), '# Chat\nHello\n');
+  const hardlinkView = path.join(root, 'action', 'alpha.md');
+  fs.linkSync(receipt, hardlinkView);
+
+  const artifact = path.join(root, 'projects', 'inbox', 'artifacts', 'report.md');
+  fs.writeFileSync(artifact, '# Report\n');
+  fs.writeFileSync(path.join(root, 'new.md'), '---\nproject: auto\n---\n');
+  return { root, taskDir, receipt, hardlinkView, artifact };
+}
+
+function makeApp(root: string) {
+  const openedFiles: Array<{ leaf: string; file: any }> = [];
+  const rightLeaf: any = {
+    parent: {},
+    view: null,
+    async openFile(file: any) {
+      openedFiles.push({ leaf: 'right', file });
+    },
+    async setViewState(s: { type: string }) {
+      if (s.type === PREVIEW_VIEW) {
+        rightLeaf.view = new InboxPreviewView(rightLeaf, plugin);
+      }
+    },
+  };
+  const leftLeaf: any = {
+    parent: {},
+    view: { file: { path: 'action/alpha.md' } },
+    async openFile(file: any) {
+      openedFiles.push({ leaf: 'left', file });
+    },
+  };
   const app: any = {
     vault: {
       adapter: { getBasePath: () => root },
-      getAbstractFileByPath: (name: string) => (name === 'notes/work.md' ? file : null),
-    },
-  };
-  expect(vaultFile(app, path.join(root, 'notes/work.md'))).toBe(file);
-  expect(vaultFile(app, path.join(root, '../outside.md'))).toBeNull();
-  expect(vaultFile(app, path.join(root, 'notes/missing.md'))).toBeNull();
-});
-
-test('configured workspace roots expand home and deduplicate', () => {
-  const roots = tidyRoots(['~/inbox', '~/inbox', '', '/tmp/example']);
-  expect(roots).toHaveLength(2);
-  expect(roots[0]).toBe(path.join(os.homedir(), 'inbox'));
-});
-
-test('protocol links open within Inbox and wiki links stay with Obsidian', () => {
-  const normal = { classList: { contains: () => false } };
-  const wiki = { classList: { contains: (name: string) => name === 'internal-link' } };
-  expect(shouldHandleLink(normal, '#result')).toBe(false);
-  expect(shouldHandleLink(wiki, 'another-note')).toBe(false);
-  expect(shouldHandleLink(normal, 'file:///workspace/example/artifact.md#L10')).toBe(true);
-  expect(shouldHandleLink(normal, '../artifact.md')).toBe(true);
-  expect(
-    shouldHandleLink(wiki, 'attachments/file.txt', '/inbox/tasks/task/receipt.md', {
-      getTask: () => undefined,
-    }),
-  ).toBe(true);
-  expect(shouldHandleLink(wiki, path.basename(thisFile), thisFile, { getTask: () => undefined })).toBe(true);
-});
-
-test('task navigation remembers the previous task once and background refresh does not add history', async () => {
-  const first: any = { key: 'first' };
-  const second: any = { key: 'second' };
-  const view = Object.create(ReceiptView.prototype) as any;
-  view.taskKey = '';
-  view.history = [];
-  view.render = async () => {};
-  view.plugin = {
-    store: { getTask: (key: string) => (key === 'first' ? first : key === 'second' ? second : undefined) },
-    openTask: async (task: any, options: { rememberHistory?: boolean }) => {
-      await view.show(task, options.rememberHistory);
-      return true;
-    },
-  };
-  await view.show(first);
-  await view.show(second);
-  await view.show(second);
-  await view.refreshContent();
-  expect(view.history).toEqual(['first']);
-  await view.goBack();
-  expect(view.taskKey).toBe('first');
-  expect(view.history).toEqual([]);
-});
-
-test('native tab change cancels a pending receipt open before it can steal focus', async () => {
-  let finishOpen!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    finishOpen = resolve;
-  });
-  const task: any = { key: 'task-1', id: 'task-1', workspace: { kind: 'inbox' } };
-  const target: any = { setViewState: () => pending };
-  const unrelated: any = {};
-  const focused: any[] = [];
-  const instance = Object.create(InboxObsidianPlugin.prototype) as any;
-  instance.activeRequest = 0;
-  instance.internalNavigationDepth = 0;
-  instance.intentLeaf = null;
-  instance.store = { getTask: () => task };
-  instance.app = {
-    workspace: {
-      activeLeaf: unrelated,
-      getLeavesOfType: () => [],
-      getLeaf: () => target,
-      setActiveLeaf: (leaf: any) => focused.push(leaf),
-    },
-  };
-  const opening = instance.openTask(task);
-  instance.cancelOnLeafChange(unrelated);
-  finishOpen();
-  await opening;
-  expect(focused).toEqual([]);
-});
-
-test('native tab change during artifact open leaves the new tab active', async () => {
-  let finishOpen!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    finishOpen = resolve;
-  });
-  const source: any = { view: { taskKey: 'task-1' } };
-  const other: any = {};
-  let openOptions: any;
-  const target: any = {
-    parent: {},
-    openFile: (_file: unknown, options: any) => {
-      openOptions = options;
-      return pending;
-    },
-  };
-  const focused: any[] = [];
-  const instance = Object.create(InboxObsidianPlugin.prototype) as any;
-  instance.activeRequest = 0;
-  instance.internalNavigationDepth = 0;
-  instance.intentLeaf = null;
-  instance.store = { getTask: () => undefined };
-  instance.app = {
-    vault: {
-      adapter: { getBasePath: () => path.dirname(thisFile) },
-      getAbstractFileByPath: () => ({ extension: 'ts', path: path.basename(thisFile) }),
+      getAbstractFileByPath: (rel: string) => (fs.existsSync(path.join(root, rel)) ? { path: rel } : null),
+      cachedRead: async (file: { path: string }) => fs.readFileSync(path.join(root, file.path), 'utf8'),
+      on: () => ({}),
     },
     workspace: {
-      activeLeaf: source,
+      activeLeaf: leftLeaf,
       getLeavesOfType: () => [],
-      getLeaf: () => target,
-      setActiveLeaf: (leaf: any) => focused.push(leaf),
+      getLeaf: () => rightLeaf,
+      revealLeaf: () => {},
+      on: () => ({}),
     },
   };
-  const opening = instance.openFile(thisFile, 3, source);
-  instance.app.workspace.activeLeaf = other;
-  instance.cancelOnLeafChange(other);
-  finishOpen();
-  await opening;
-  expect(focused).toEqual([]);
-  expect(openOptions.eState).toEqual({ line: 2 });
+  const plugin = new InboxObsidianPlugin(app);
+  return { app, plugin, leftLeaf, rightLeaf, openedFiles };
+}
+
+test('split layout keeps hard-linked receipts on the left and routes secondary files to the right split', async () => {
+  const fx = makeFixture();
+  const { plugin, openedFiles } = makeApp(fx.root);
+  await plugin.onload();
+
+  await plugin.handleFileOpen({ path: 'action/alpha.md' });
+  expect(openedFiles).toEqual([]);
+
+  await plugin.handleFileOpen({ path: 'projects/inbox/artifacts/report.md' });
+  expect(openedFiles).toHaveLength(1);
+  expect(openedFiles[0]?.leaf).toBe('right');
+  expect(openedFiles[0]?.file.path).toBe('projects/inbox/artifacts/report.md');
 });
 
-test('unloading waits until the latest draft is persisted', async () => {
-  let finishSave!: () => void;
-  const saved = new Promise<void>((resolve) => {
-    finishSave = resolve;
-  });
-  const instance = Object.create(InboxObsidianPlugin.prototype) as any;
-  instance.saveQueue = Promise.resolve();
-  instance.settings = { workspaceRoots: [], drafts: { 'task-1': 'draft' } };
-  instance.saveData = () => saved;
-  let completed = false;
-  const unloading = instance.onunload().then(() => {
-    completed = true;
-  });
-  await Promise.resolve();
-  expect(completed).toBe(false);
-  finishSave();
-  await unloading;
-  expect(completed).toBe(true);
+test('openLinkBeside opens vault artifacts on the right and .inbox logs in read-only preview', async () => {
+  const fx = makeFixture();
+  const { plugin, rightLeaf, openedFiles } = makeApp(fx.root);
+  await plugin.onload();
+
+  await plugin.openLinkBeside('/projects/inbox/artifacts/report.md', fx.hardlinkView);
+  expect(openedFiles.at(-1)?.file.path).toBe('projects/inbox/artifacts/report.md');
+
+  await plugin.openLinkBeside('/.inbox/tasks/alpha/.run/progress.log', fx.hardlinkView);
+  expect(rightLeaf.view).toBeInstanceOf(InboxPreviewView);
+  expect(rightLeaf.view.contentEl.children[0]?.text).toBe('step 1\nstep 2\n');
 });
 
-test('new task keeps long pasted text in memory and submits it with that request', () => {
-  function element(tag = ''): any {
-    return {
-      tag,
-      children: [] as any[],
-      value: '',
-      events: {} as Record<string, (ev: any) => void>,
-      isConnected: true,
-      empty() {
-        this.children = [];
+test('handleEditorPaste converts pasted images and long text into Inbox attachments', async () => {
+  const fx = makeFixture();
+  const { plugin } = makeApp(fx.root);
+  await plugin.onload();
+
+  const inserted: string[] = [];
+  const editor = { replaceSelection: (s: string) => inserted.push(s) };
+  const longText = Array.from({ length: 105 }, (_, i) => `line ${i + 1}`).join('\n');
+  let prevented = false;
+  const handled = await plugin.handleEditorPaste(
+    {
+      preventDefault: () => {
+        prevented = true;
       },
-      createEl(name: string, props: any = {}) {
-        const child = element(name);
-        child.text = props.text;
-        child.value = props.value || '';
-        this.children.push(child);
-        return child;
+      clipboardData: {
+        files: [],
+        getData: () => longText,
       },
-      createDiv() {
-        return this.createEl('div');
-      },
-      createSpan(props: any) {
-        return this.createEl('span', props);
-      },
-      addEventListener(name: string, callback: (ev: any) => void) {
-        this.events[name] = callback;
-      },
-    };
-  }
-  const captured: any[] = [];
-  const fakeSubmit = ((...args: any[]) => {
-    captured.push(args);
-    return { state: 'written', path: '/inbox/inbox/request-1.md', id: '1' };
-  }) as any;
-  const workspace = { kind: 'inbox' as const, root: '/inbox', label: 'Inbox' };
-  const modal = new NewTaskModal(
-    {} as any,
-    { store: { workspaces: [workspace] } as any, refresh: async () => {} },
-    fakeSubmit,
+    } as any,
+    editor,
+    { path: 'action/alpha.md' },
   );
-  modal.contentEl = element();
-  modal.close = () => {};
-  modal.onOpen();
-  const select = (modal.contentEl as any).children.find((child: any) => child.tag === 'select');
-  select.value = workspace.root;
-  const input = (modal.contentEl as any).children.find((child: any) => child.tag === 'textarea');
-  const button = (modal.contentEl as any).children.find((child: any) => child.tag === 'button');
-  const longText = 'a'.repeat(101);
-  input.events.paste({ clipboardData: { files: [], getData: () => longText }, preventDefault() {} });
-  expect(modal.attachments).toHaveLength(1);
-  expect(modal.attachments[0]?.bytes.toString('utf8')).toBe(longText);
-  input.value = 'Please review this long text';
-  button.onclick();
-  expect(captured).toHaveLength(1);
-  expect(captured[0][0]).toBe(workspace);
-  expect(captured[0][2].attachments[0].bytes.toString('utf8')).toBe(longText);
+  expect(handled).toBe(true);
+  expect(prevented).toBe(true);
+  expect(inserted[0]).toMatch(
+    /\[pasted-text\.txt\]\(\.\.\/\.inbox\/tasks\/alpha\/attachments\/.*-pasted-text\.txt\)/,
+  );
 });
 
-test('localized view labels follow Obsidian language', () => {
-  const view = Object.create(ReceiptView.prototype) as any;
-  view.taskKey = '';
-  state.locale = 'en';
-  expect(view.getDisplayText()).toBe('Inbox receipt');
-  state.locale = 'zh-cn';
-  expect(view.getDisplayText()).toBe('Inbox 回执');
-  state.locale = 'en';
-});
+test('handleVaultModify auto-queues saved receipt replies once', async () => {
+  const fx = makeFixture();
+  const { plugin } = makeApp(fx.root);
+  await plugin.onload();
 
-test('workspace discovery includes a Vault-local path and an external configured path', () => {
-  const instance = Object.create(InboxObsidianPlugin.prototype) as any;
-  instance.settings = { workspaceRoots: ['/external/inbox'] };
-  instance.app = { vault: { adapter: { getBasePath: () => '/vault' } } };
-  expect(instance.workspaceRoots()).toEqual(['/external/inbox', '/vault', path.join(os.homedir(), 'inbox')]);
+  fs.writeFileSync(
+    fx.hardlinkView,
+    '---\nstatus: needs-you\n---\n\n## Conclusion\nReady\n\n## Your reply\nShip it\n',
+  );
+  await plugin.handleVaultModify({ path: 'action/alpha.md' });
+  const replyDir = path.join(fx.taskDir, '.run', 'reply-inbox');
+  expect(fs.readdirSync(replyDir)).toHaveLength(1);
+
+  await plugin.handleVaultModify({ path: 'action/alpha.md' });
+  expect(fs.readdirSync(replyDir)).toHaveLength(1);
 });

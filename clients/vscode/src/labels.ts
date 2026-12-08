@@ -1,37 +1,22 @@
-const labels = {
+export const LABELS = {
   en: {
     openLinkBeside: 'Open link beside receipt',
     pasteAttachment: 'Paste as Inbox attachment',
-    newTask: 'Choose an Inbox workspace',
-    openReceipt: 'Open receipt',
-    openProjectIndex: 'Open project index',
-    searchPlaceholder: 'Search active and archived tasks…',
-    noSearchResults: 'No matching tasks found',
-    activeGroup: 'active',
-    archiveGroup: 'archive',
-    projectIndex: 'INDEX.md',
-    replyQueued: 'Reply queued',
-    stop: 'Stop',
+    pasteClipboardInserted: 'Inserted attachment link into Inbox document.',
+    pasteClipboardEmpty: 'Clipboard has no image, file, or long text to attach.',
+    pasteClipboardUnsupported: 'Open new.md or a task receipt to paste Inbox attachments.',
   },
   zh: {
-    openLinkBeside: '在回执右侧打开链接',
+    openLinkBeside: '在右侧分屏打开链接',
     pasteAttachment: '粘贴为 Inbox 附件',
-    newTask: '选择 Inbox 工作区',
-    openReceipt: '打开回执',
-    openProjectIndex: '打开项目总览',
-    searchPlaceholder: '搜索活跃与归档任务…',
-    noSearchResults: '未找到匹配任务',
-    activeGroup: 'active',
-    archiveGroup: 'archive',
-    projectIndex: 'INDEX.md',
-    replyQueued: '答复已排队',
-    stop: '停止',
+    pasteClipboardInserted: '已写入附件链接到当前 Inbox 文档。',
+    pasteClipboardEmpty: '剪贴板中没有可附加的图片、文件或超长文本。',
+    pasteClipboardUnsupported: '请先打开 new.md 或任务回执再粘贴 Inbox 附件。',
   },
 } as const;
 
-export type LabelKey = keyof typeof labels.en;
+export type LabelKey = keyof typeof LABELS.en;
 
 export function label(language: string, key: LabelKey): string {
-  const table = language === 'zh' ? labels.zh : labels.en;
-  return table[key] ?? labels.en[key] ?? key;
+  return (language === 'zh' ? LABELS.zh : LABELS.en)[key];
 }

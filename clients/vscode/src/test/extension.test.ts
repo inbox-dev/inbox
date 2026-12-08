@@ -186,37 +186,18 @@ test('DocumentPasteEditProvider handles images, text/uri-list files, long text, 
   expect(outsideEdits).toBeUndefined();
 });
 
-test('sidebar task tree mirrors workspace work-view buckets (action/doing/done/later) and refreshes', async () => {
+test('openLinkBeside resolves relative links, root-relative links, and virtual runtime log URIs', async () => {
   const fx = createWorkspaceFixture(registerCleanup);
   const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'zh-cn' });
   activate({ subscriptions: [] }, vscode, { home: fx.home });
 
-  const tree = state.treeProviders.get('inbox.tasks');
-  expect(tree).toBeTruthy();
-  const groups = tree.getChildren();
-  expect(groups.map((item: any) => item.label)).toEqual(['action', 'doing', 'done', 'later']);
-  const action = groups.find((item: any) => item.bucket === 'action');
-  expect(action.label).toBe('action');
-  expect(action.description).toBe('1');
-  expect(action.collapsibleState).toBe(vscode.TreeItemCollapsibleState.Expanded);
-  const later = groups.find((item: any) => item.bucket === 'later');
-  expect(later.collapsibleState).toBe(vscode.TreeItemCollapsibleState.Collapsed);
-
-  const tasks = tree.getChildren(action);
-  expect(tasks).toHaveLength(1);
-  expect(tasks[0].label).toBe('Alpha Task');
-  expect(tasks[0].contextValue).toBe('inbox-task-needs-you');
-  expect(tasks[0].command.command).toBe('inbox.openReceipt');
-  expect(tasks[0].command.title).toBe('打开回执');
-
   const viewDir = path.join(fx.workspace, 'action');
   fs.mkdirSync(viewDir, { recursive: true });
   const viewLink = path.join(viewDir, 'Alpha Task.md');
-  fs.symlinkSync(path.relative(viewDir, fx.receiptA), viewLink);
-  await state.commands.get('inbox.openReceipt')!(fx.receiptA);
-  expect(state.shownDocs.at(-1)?.uri.fsPath).toBe(viewLink);
+  fs.linkSync(fx.receiptA, viewLink);
   const minimalStore = {
-    getTask: (p: any) => (p === fx.receiptA ? ({ receipt: fx.receiptA } as any) : undefined),
+    getTask: (p: any) =>
+      p === fx.receiptA || p === viewLink ? ({ receipt: fx.receiptA } as any) : undefined,
     workspaceFor: () => ({ root: fx.workspace, kind: 'inbox' as const, label: 'Inbox' }),
   };
   await openLinkBeside(vscode, minimalStore, { href: 'attachments/notes.md', source: viewLink });
@@ -238,33 +219,9 @@ test('sidebar task tree mirrors workspace work-view buckets (action/doing/done/l
     source: viewLink,
   });
   expect(state.shownDocs.at(-1)?.uri.scheme).toBe('inbox-view');
-
-  // Review / Governance View: inbox.projects groups tasks by project
-  const projectsTree = state.treeProviders.get('inbox.projects');
-  expect(projectsTree).toBeTruthy();
-  const projectNodes = projectsTree.getChildren();
-  expect(projectNodes).toHaveLength(1);
-  expect(projectNodes[0].label).toBe('inbox');
-  const sections = projectsTree.getChildren(projectNodes[0]);
-  const activeSection = sections.find((s: any) => s.sectionKind === 'active');
-  expect(activeSection?.label).toBe('active');
-  expect(sections.find((s: any) => s.sectionKind === 'archived')?.label).toBe('archive');
-  const activeProjectTasks = projectsTree.getChildren(activeSection);
-  expect(activeProjectTasks.map((t: any) => t.description).sort()).toEqual(['action', 'doing']);
-
-  const doing = groups.find((item: any) => item.bucket === 'doing');
-  expect(doing.description).toBe('1');
-  expect(tree.getChildren(doing)[0].contextValue).toBe('inbox-task-running');
-
-  let changed = 0;
-  tree.onDidChangeTreeData(() => {
-    changed++;
-  });
-  state.commands.get('inbox.refresh')!();
-  expect(changed).toBe(1);
 });
 
-test('save-triggered reply queueing atomically queues new replies once and supports commands', async () => {
+test('save-triggered reply queueing atomically queues new replies once', async () => {
   const fx = createWorkspaceFixture(registerCleanup);
   const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'en' });
   activate({ subscriptions: [] }, vscode, { home: fx.home });
@@ -291,20 +248,6 @@ test('save-triggered reply queueing atomically queues new replies once and suppo
 
   for (const fn of state.saveDocListeners) fn(updatedDoc);
   expect(fs.readdirSync(replyDir)).toHaveLength(1);
-
-  await state.commands.get('inbox.setStatus')!(fx.receiptA, 'later');
-  expect(fs.readdirSync(replyDir)).toHaveLength(2);
-
-  state.activeTextEditor = {
-    document: makeTextDocument(
-      vscode,
-      fx.receiptA,
-      '---\nstatus: needs-you\n---\n\n## Your reply\n\nManual submit\n',
-    ),
-  };
-  await state.commands.get('inbox.submitReply')!(fx.receiptA);
-  expect(fs.readdirSync(replyDir)).toHaveLength(3);
-  expect(state.infoMessages).toContain('Reply queued');
   expect(state.errorMessages).toEqual([]);
 });
 
@@ -315,11 +258,6 @@ test('inbox-progress virtual document provider serves live tail and refreshes on
 
   const provider = state.contentProviders.get('inbox-progress');
   expect(provider).toBeTruthy();
-
-  await state.commands.get('inbox.openProgress')!(fx.receiptB);
-  expect(state.shownDocs).toHaveLength(1);
-  expect(state.shownDocs[0]?.uri.scheme).toBe('inbox-progress');
-  expect(state.shownDocs[0]?.uri.path).toBe(fx.progressB);
 
   const uri = progressUri(vscode, fx.progressB);
   expect(provider.provideTextDocumentContent(uri)).toBe('step 1\nstep 2\n');

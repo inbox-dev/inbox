@@ -3,7 +3,7 @@
   "name": "Inbox for AI Agents",
   "version": "1.0.0",
   "minAppVersion": "1.0.0",
-  "description": "Browse, submit, and reply to local Inbox Markdown tasks for AI coding harnesses.",
+  "description": "Lightweight Obsidian companion for Inbox: split layout, beside-link & log preview, paste attachments, and reply auto-queue.",
   "author": "Novice (@Nov1c444)",
   "authorUrl": "https://github.com/inbox-dev/inbox",
   "isDesktopOnly": true

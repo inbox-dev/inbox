@@ -1,18 +1,8 @@
 {
-  "config.workspaceRoots": "Inbox workspace directories. An existing ~/inbox workspace is discovered automatically.",
-  "config.language": "Interface language. Auto follows the editor language.",
-  "config.longTextThreshold": "Plain text longer than this many characters is saved as an attachment when pasted into a receipt or new request.",
-  "view.tasks": "Tasks",
-  "view.projects": "Projects",
-  "command.openLinkBeside": "Open link beside receipt",
-  "command.pasteVisual": "Paste into Inbox editor",
-  "command.pasteClipboard": "Paste screenshot, file paths, or long text",
-  "command.refresh": "Refresh Inbox",
-  "command.newTask": "New task",
-  "command.searchTasks": "Search tasks & archive",
-  "command.openProjectIndex": "Open project index",
-  "command.openReceipt": "Open receipt",
-  "command.openProgress": "Open live progress",
-  "command.submitReply": "Submit reply",
-  "command.setStatus": "Set task status"
+  "config.workspaceRoots": "Additional Inbox workspace directories to watch.",
+  "config.language": "Interface language for Inbox prompts and notices.",
+  "config.longTextThreshold": "Convert pasted plain text with at least this many lines into an Inbox attachment.",
+  "command.openLinkBeside": "Inbox: Open Link Beside Receipt",
+  "command.pasteVisual": "Inbox: Paste into Inbox Document",
+  "command.pasteClipboard": "Inbox: Paste Clipboard as Attachment"
 }

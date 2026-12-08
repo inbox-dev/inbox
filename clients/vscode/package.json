@@ -2,7 +2,7 @@
   "name": "inbox",
   "publisher": "inbox-dev",
   "displayName": "Inbox",
-  "description": "Local Inbox tasks, receipts, attachments, and progress in VS Code.",
+  "description": "Lightweight VS Code companion for Inbox: split layout, beside-link & log preview, paste attachments, and reply auto-queue.",
   "version": "1.0.1",
   "icon": "icons/icon.png",
   "license": "MIT",
@@ -39,7 +39,6 @@
   "files": [
     "dist/extension.js",
     "icons/icon.png",
-    "icons/inbox.svg",
     "package.nls.json",
     "package.nls.zh-cn.json",
     "README.md",
@@ -78,27 +77,6 @@
         }
       }
     },
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "inbox",
-          "title": "Inbox",
-          "icon": "icons/inbox.svg"
-        }
-      ]
-    },
-    "views": {
-      "inbox": [
-        {
-          "id": "inbox.tasks",
-          "name": "%view.tasks%"
-        },
-        {
-          "id": "inbox.projects",
-          "name": "%view.projects%"
-        }
-      ]
-    },
     "commands": [
       {
         "command": "inbox.openLinkBeside",
@@ -112,41 +90,6 @@
         "command": "inbox.pasteClipboard",
         "title": "%command.pasteClipboard%",
         "icon": "$(clippy)"
-      },
-      {
-        "command": "inbox.refresh",
-        "title": "%command.refresh%",
-        "icon": "$(refresh)"
-      },
-      {
-        "command": "inbox.newTask",
-        "title": "%command.newTask%",
-        "icon": "$(add)"
-      },
-      {
-        "command": "inbox.searchTasks",
-        "title": "%command.searchTasks%",
-        "icon": "$(search)"
-      },
-      {
-        "command": "inbox.openProjectIndex",
-        "title": "%command.openProjectIndex%"
-      },
-      {
-        "command": "inbox.openReceipt",
-        "title": "%command.openReceipt%"
-      },
-      {
-        "command": "inbox.openProgress",
-        "title": "%command.openProgress%"
-      },
-      {
-        "command": "inbox.submitReply",
-        "title": "%command.submitReply%"
-      },
-      {
-        "command": "inbox.setStatus",
-        "title": "%command.setStatus%"
       }
     ],
     "keybindings": [
@@ -168,40 +111,6 @@
         {
           "command": "inbox.pasteClipboard",
           "when": "activeCustomEditorId == 'vscode.markdown.editor' && inbox.pasteEditor",
-          "group": "navigation"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "inbox.searchTasks",
-          "when": "view == inbox.tasks || view == inbox.projects",
-          "group": "navigation"
-        },
-        {
-          "command": "inbox.refresh",
-          "when": "view == inbox.tasks || view == inbox.projects",
-          "group": "navigation"
-        },
-        {
-          "command": "inbox.newTask",
-          "when": "view == inbox.tasks",
-          "group": "navigation"
-        }
-      ],
-      "view/item/context": [
-        {
-          "command": "inbox.openProgress",
-          "when": "viewItem == inbox-task-running",
-          "group": "navigation"
-        },
-        {
-          "command": "inbox.submitReply",
-          "when": "viewItem == inbox-task-needs-you || viewItem == inbox-task-your-todo",
-          "group": "navigation"
-        },
-        {
-          "command": "inbox.setStatus",
-          "when": "viewItem =~ /inbox-task-.*/",
           "group": "navigation"
         }
       ]

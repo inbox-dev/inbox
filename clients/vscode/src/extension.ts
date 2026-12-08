@@ -5,282 +5,18 @@ import {
   InboxClient,
   inside,
   localizeError,
-  type ProjectGroup,
-  performAction,
   queueSavedReply,
   readProgressTail,
   real,
   splitAnswer,
-  type TaskAction,
   type TaskRecord,
   TaskStore,
 } from '../../sdk/src/index.ts';
 import type { ClipboardSnapshot } from './clipboard.ts';
-import { label } from './labels.ts';
 import { createSplitLayout } from './layout.ts';
 import { createLinkProvider, type OpenLinkInput, openLinkBeside } from './links.ts';
 import { createPasteProvider, createVisualPaste, pasteContext } from './paste.ts';
-import type {
-  VsCodeApi,
-  VsDisposable,
-  VsExtensionContext,
-  VsTextDocument,
-  VsTreeItem,
-  VsUri,
-} from './vscode-types.ts';
-
-export type WorkBucket = 'action' | 'doing' | 'done' | 'later';
-
-const WORK_BUCKETS: readonly WorkBucket[] = ['action', 'doing', 'done', 'later'];
-const AUTO_EXPAND_BUCKETS = new Set<WorkBucket>(['action', 'doing', 'done']);
-const VIEW_DIRS = ['action', 'doing', 'done', 'later', '0-action', '1-doing', '2-done', '3-later'];
-const ACTIONS: ReadonlyArray<{ action: TaskAction; label: string }> = [
-  { action: 'now', label: 'doing' },
-  { action: 'later', label: 'later' },
-  { action: 'close', label: 'archive' },
-  { action: 'restore', label: 'action' },
-  { action: 'stop', label: 'stop' },
-];
-
-export function workBucketFor(task: Pick<TaskRecord, 'status' | 'fault'>): WorkBucket | undefined {
-  switch (task.status) {
-    case 'needs-you':
-    case 'your-todo':
-      return 'action';
-    case 'running':
-      return 'doing';
-    case 'review':
-      return 'done';
-    case 'later':
-      return 'later';
-    case 'closed':
-      return undefined;
-    default:
-      return task.fault ? 'action' : undefined;
-  }
-}
-
-function matchesReceiptView(candidate: string, receiptPath: string): boolean {
-  try {
-    const candidateStat = fs.lstatSync(candidate);
-    if (candidateStat.isSymbolicLink()) {
-      return fs.realpathSync(candidate) === receiptPath;
-    }
-    if (candidateStat.isFile()) {
-      const receiptStat = fs.statSync(receiptPath);
-      return (
-        candidateStat.ino !== 0 &&
-        candidateStat.ino === receiptStat.ino &&
-        candidateStat.dev === receiptStat.dev
-      );
-    }
-  } catch {
-    /* Ignore missing or broken view links. */
-  }
-  return false;
-}
-
-function findArchiveViewPath(task: TaskRecord): string | undefined {
-  const archiveRoot = path.join(task.workspace.root, 'projects', task.project, 'archive');
-  let months: string[];
-  try {
-    months = fs.readdirSync(archiveRoot);
-  } catch {
-    return undefined;
-  }
-  for (const month of months) {
-    const monthDir = path.join(archiveRoot, month);
-    let files: string[];
-    try {
-      files = fs.readdirSync(monthDir);
-    } catch {
-      continue;
-    }
-    for (const file of files) {
-      if (!file.endsWith('.md')) continue;
-      const candidate = path.join(monthDir, file);
-      if (matchesReceiptView(candidate, task.receipt)) {
-        return candidate;
-      }
-    }
-  }
-  return undefined;
-}
-
-export function findViewPath(task: TaskRecord | undefined): string {
-  if (!task?.workspace?.root || !task?.receipt) return task?.receipt ?? '';
-  const names: string[] = [];
-  const add = (base: string) => {
-    if (task.fault) names.push(`error-${base}.md`);
-    names.push(`${base}.md`);
-  };
-  if (task.title) {
-    add(task.title);
-    add(`${task.title}-${task.id}`);
-  }
-  if (task.id) add(task.id);
-  for (const dir of VIEW_DIRS) {
-    for (const name of names) {
-      const candidate = path.join(task.workspace.root, dir, name);
-      if (matchesReceiptView(candidate, task.receipt)) {
-        return candidate;
-      }
-    }
-  }
-  if (task.status === 'closed') {
-    const archived = findArchiveViewPath(task);
-    if (archived) return archived;
-  }
-  return task.receipt;
-}
-
-function formatDate(mtimeMs: number): string {
-  const d = new Date(mtimeMs);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toISOString().slice(0, 10);
-}
-
-export function createTaskTree(vscode: VsCodeApi, store: TaskStore, language: () => string) {
-  const changes = new vscode.EventEmitter<void>();
-  const provider = {
-    onDidChangeTreeData: changes.event,
-    refresh() {
-      store.refresh();
-      changes.fire();
-    },
-    getTreeItem(item: VsTreeItem) {
-      return item;
-    },
-    getChildren(parent?: VsTreeItem): VsTreeItem[] {
-      if (!parent) {
-        return WORK_BUCKETS.map((bucket) => {
-          const count = store.tasks.filter((task) => workBucketFor(task) === bucket).length;
-          const collapsible =
-            AUTO_EXPAND_BUCKETS.has(bucket) && count > 0
-              ? vscode.TreeItemCollapsibleState.Expanded
-              : vscode.TreeItemCollapsibleState.Collapsed;
-          const item = new vscode.TreeItem(bucket, collapsible);
-          item.bucket = bucket;
-          item.description = String(count);
-          return item;
-        });
-      }
-      return store.tasks
-        .filter((task) => workBucketFor(task) === parent.bucket)
-        .map((task) => {
-          const item = new vscode.TreeItem(task.title || task.id, vscode.TreeItemCollapsibleState.None);
-          item.description = task.fault ? `${task.project} · error` : task.project;
-          item.tooltip = `${task.project} · ${task.receipt}`;
-          item.resourceUri = vscode.Uri.file(task.receipt);
-          item.contextValue = `inbox-task-${task.status}`;
-          item.command = {
-            command: 'inbox.openReceipt',
-            title: label(language(), 'openReceipt'),
-            arguments: [task.key],
-          };
-          item.taskKey = task.key;
-          return item;
-        });
-    },
-  };
-  return { provider, changes };
-}
-
-export function createProjectsTree(vscode: VsCodeApi, store: TaskStore, language: () => string) {
-  const changes = new vscode.EventEmitter<void>();
-  const projectKey = (group: ProjectGroup) => `${group.workspace.root}::${group.name}`;
-  const findGroup = (key: string | undefined): ProjectGroup | undefined =>
-    store.projects().find((g) => projectKey(g) === key);
-
-  const taskItem = (task: TaskRecord): VsTreeItem => {
-    const item = new vscode.TreeItem(task.title || task.id, vscode.TreeItemCollapsibleState.None);
-    item.description =
-      task.status === 'closed' ? formatDate(task.updated) : (workBucketFor(task) ?? task.status);
-    item.tooltip = task.receipt;
-    item.resourceUri = vscode.Uri.file(task.receipt);
-    item.contextValue = `inbox-task-${task.status}`;
-    item.nodeKind = 'task';
-    item.taskKey = task.key;
-    item.command = {
-      command: 'inbox.openReceipt',
-      title: label(language(), 'openReceipt'),
-      arguments: [task.key],
-    };
-    return item;
-  };
-
-  const provider = {
-    onDidChangeTreeData: changes.event,
-    refresh() {
-      changes.fire();
-    },
-    getTreeItem(item: VsTreeItem) {
-      return item;
-    },
-    getChildren(parent?: VsTreeItem): VsTreeItem[] {
-      if (!parent) {
-        return store.projects().map((group) => {
-          const item = new vscode.TreeItem(group.name, vscode.TreeItemCollapsibleState.Collapsed);
-          item.nodeKind = 'project';
-          item.projectKey = projectKey(group);
-          item.description = `${group.active.length} · ${group.archived.length}`;
-          item.tooltip = group.dir;
-          item.contextValue = 'inbox-project';
-          return item;
-        });
-      }
-      const group = findGroup(parent.projectKey);
-      if (!group) return [];
-      if (parent.nodeKind === 'project') {
-        const items: VsTreeItem[] = [];
-        if (fs.existsSync(group.indexPath)) {
-          const idx = new vscode.TreeItem(
-            label(language(), 'projectIndex'),
-            vscode.TreeItemCollapsibleState.None,
-          );
-          idx.nodeKind = 'index';
-          idx.description = group.name;
-          idx.tooltip = group.indexPath;
-          idx.command = {
-            command: 'inbox.openProjectIndex',
-            title: label(language(), 'openProjectIndex'),
-            arguments: [group.indexPath],
-          };
-          items.push(idx);
-        }
-        if (group.active.length > 0) {
-          const active = new vscode.TreeItem(
-            label(language(), 'activeGroup'),
-            vscode.TreeItemCollapsibleState.Expanded,
-          );
-          active.nodeKind = 'section';
-          active.projectKey = parent.projectKey;
-          active.sectionKind = 'active';
-          active.description = String(group.active.length);
-          items.push(active);
-        }
-        const archive = new vscode.TreeItem(
-          label(language(), 'archiveGroup'),
-          group.archived.length > 0
-            ? vscode.TreeItemCollapsibleState.Collapsed
-            : vscode.TreeItemCollapsibleState.None,
-        );
-        archive.nodeKind = 'section';
-        archive.projectKey = parent.projectKey;
-        archive.sectionKind = 'archived';
-        archive.description = String(group.archived.length);
-        items.push(archive);
-        return items;
-      }
-      if (parent.nodeKind === 'section') {
-        const list = parent.sectionKind === 'active' ? group.active : group.archived;
-        return list.map(taskItem);
-      }
-      return [];
-    },
-  };
-  return { provider, changes };
-}
+import type { VsCodeApi, VsDisposable, VsExtensionContext, VsTextDocument, VsUri } from './vscode-types.ts';
 
 export function progressUri(vscode: VsCodeApi, file: string): VsUri {
   return vscode.Uri.from({ scheme: 'inbox-progress', path: file });
@@ -368,13 +104,10 @@ export function activate(
     ...(vscode.workspace.workspaceFolders || []).map((folder) => folder.uri.fsPath),
   ];
   const store = new TaskStore(configuredRoots(), options.home);
-  const tree = createTaskTree(vscode, store, language);
-  const projectsTree = createProjectsTree(vscode, store, language);
   const progress = createProgressProvider(vscode, store);
   const readOnlyView = createReadOnlyViewProvider(vscode, store);
   const refreshAll = () => {
-    tree.provider.refresh();
-    projectsTree.provider.refresh();
+    store.refresh();
   };
   const pasteProvider = createPasteProvider(vscode, store, language, () =>
     config().get('longTextThreshold', 100),
@@ -411,13 +144,6 @@ export function activate(
     }
     return enabled;
   };
-  const taskFrom = (item: unknown): TaskRecord | undefined => {
-    if (typeof item === 'string') return store.getTask(item);
-    const obj = item as { taskKey?: string; resourceUri?: VsUri } | undefined;
-    if (obj?.taskKey) return store.getTask(obj.taskKey);
-    const file = obj?.resourceUri?.fsPath || vscode.window.activeTextEditor?.document?.uri.fsPath;
-    return file ? store.getTask(file) : undefined;
-  };
   const resolveReceiptTask = (file: string): TaskRecord | undefined => {
     let task = store.getTask(file);
     if (!task && store.workspaceFor(file)) {
@@ -426,17 +152,7 @@ export function activate(
     }
     return task;
   };
-  const openDocument = async (uri: VsUri, openOptions: Record<string, unknown> = {}) => {
-    if (typeof vscode.commands?.executeCommand === 'function') {
-      return vscode.commands.executeCommand('vscode.open', uri, openOptions);
-    }
-    return vscode.window.showTextDocument(uri, openOptions);
-  };
 
-  register(vscode.window.registerTreeDataProvider('inbox.tasks', tree.provider));
-  register(tree.changes);
-  register(vscode.window.registerTreeDataProvider('inbox.projects', projectsTree.provider));
-  register(projectsTree.changes);
   register(
     vscode.languages.registerDocumentLinkProvider('markdown', createLinkProvider(vscode, store, language)),
   );
@@ -485,143 +201,6 @@ export function activate(
           return false;
         }
       },
-    ),
-  );
-  register(
-    vscode.commands.registerCommand('inbox.refresh', () => {
-      reloadWorkspaces();
-    }),
-  );
-  register(
-    vscode.commands.registerCommand(
-      'inbox.newTask',
-      run(async () => {
-        const workspaces = store.workspaces;
-        if (!workspaces.length) return;
-        const selected =
-          workspaces.length === 1
-            ? { label: '', workspace: workspaces[0] }
-            : await vscode.window.showQuickPick(
-                workspaces.map((workspace) => ({
-                  label: workspace.label || path.basename(workspace.root),
-                  workspace,
-                })),
-                { placeHolder: label(language(), 'newTask') },
-              );
-        const workspace = selected?.workspace;
-        if (!workspace) return;
-        await openDocument(vscode.Uri.file(path.join(workspace.root, 'new.md')), {
-          viewColumn: vscode.ViewColumn.One,
-          preview: false,
-        });
-      }),
-    ),
-  );
-  register(
-    vscode.commands.registerCommand(
-      'inbox.searchTasks',
-      run(async () => {
-        store.refresh();
-        if (!store.tasks.length) {
-          vscode.window.showInformationMessage(label(language(), 'noSearchResults'));
-          return;
-        }
-        const items = store.tasks.map((task) => ({
-          label: task.title || task.id,
-          description: `${task.project} · ${workBucketFor(task) ?? 'archive'} · ${formatDate(task.updated)}`,
-          detail: task.id,
-          task,
-        }));
-        const picked = await vscode.window.showQuickPick(items, {
-          placeHolder: label(language(), 'searchPlaceholder'),
-        });
-        if (!picked?.task) return;
-        await openDocument(vscode.Uri.file(findViewPath(picked.task)), {
-          viewColumn: vscode.ViewColumn.One,
-          preview: false,
-        });
-      }),
-    ),
-  );
-  register(
-    vscode.commands.registerCommand(
-      'inbox.openProjectIndex',
-      run(async (indexPath: unknown) => {
-        if (typeof indexPath !== 'string' || !indexPath) return;
-        await openDocument(vscode.Uri.file(indexPath), {
-          viewColumn: vscode.ViewColumn.One,
-          preview: false,
-        });
-      }),
-    ),
-  );
-  register(
-    vscode.commands.registerCommand(
-      'inbox.openReceipt',
-      run(async (item: unknown) => {
-        const task = taskFrom(item);
-        if (task) {
-          await openDocument(vscode.Uri.file(findViewPath(task)), {
-            viewColumn: vscode.ViewColumn.One,
-            preview: false,
-          });
-        }
-      }),
-    ),
-  );
-  register(
-    vscode.commands.registerCommand(
-      'inbox.openProgress',
-      run(async (item: unknown) => {
-        const task = taskFrom(item);
-        if (task) {
-          await vscode.window.showTextDocument(progressUri(vscode, task.progress), {
-            viewColumn: vscode.ViewColumn.Two,
-            preserveFocus: true,
-            preview: true,
-          });
-        }
-      }),
-    ),
-  );
-  register(
-    vscode.commands.registerCommand(
-      'inbox.submitReply',
-      run(async (item: unknown) => {
-        const task = taskFrom(item);
-        if (!task) return;
-        const active = vscode.window.activeTextEditor?.document;
-        const activeTask = active?.uri.scheme === 'file' ? store.getTask(active.uri.fsPath) : undefined;
-        const text =
-          active && activeTask?.receipt === task.receipt
-            ? active.getText()
-            : fs.readFileSync(task.receipt, 'utf8');
-        const result = queueSavedReply(task, text);
-        if (result) {
-          lastAnswer.set(task.receipt, splitAnswer(text)?.answer || '');
-          vscode.window.showInformationMessage(label(language(), 'replyQueued'));
-        }
-      }),
-    ),
-  );
-  register(
-    vscode.commands.registerCommand(
-      'inbox.setStatus',
-      run(async (item: unknown, selectedAction?: TaskAction) => {
-        const task = taskFrom(item);
-        if (!task) return;
-        let action: TaskAction | undefined = selectedAction;
-        if (!action) {
-          const choice = await vscode.window.showQuickPick(
-            ACTIONS.map((entry) => ({
-              label: entry.action === 'stop' ? label(language(), 'stop') : entry.label,
-              action: entry.action,
-            })),
-          );
-          action = choice?.action;
-        }
-        if (action) performAction(task, action);
-      }),
     ),
   );
 
@@ -774,5 +353,5 @@ export function activate(
   register(createSplitLayout(vscode, store));
   updatePasteContext();
   syncWorkspaceListeners();
-  return { store, tree, projectsTree, progress, readOnlyView };
+  return { store, progress, readOnlyView };
 }

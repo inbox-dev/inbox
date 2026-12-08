@@ -1,37 +1,17 @@
 # Inbox for AI Agents (Obsidian)
 
-Desktop Obsidian plugin for [Inbox](https://github.com/inbox-dev/inbox) — Maildir for local AI coding agents (`codex`, `agy`, `grok`, `pi`).
+Lightweight desktop Obsidian companion for [Inbox](https://github.com/inbox-dev/inbox) — Maildir for local AI coding agents (`codex`, `agy`, `grok`, `pi`).
 
-> Source code lives in [`inbox-dev/inbox/clients/obsidian`](https://github.com/inbox-dev/inbox/tree/main/clients/obsidian). This repository (`inbox-dev/inbox-obsidian`) publishes Obsidian-compatible release artifacts (`main.js`, `manifest.json`, `styles.css`).
+Inbox uses hard-linked task and archive views, so Obsidian's native file explorer works out of the box with zero custom sidebars or modals. This optional plugin adds the same four native enhancements as the VS Code extension:
 
-## Features
-
-- **Task sidebar**: Browse local Inbox workspaces (`~/inbox` plus custom `workspaceRoots`) grouped by status (`action`, `doing`, `done`, `later`, `closed`).
-- **New task modal**: Submit Markdown requests with attachments directly from Obsidian without copying tasks into your vault.
-- **Receipt reader & atomic reply**: Inspect receipts, preview linked artifacts side by side, and queue replies or actions (`later` / `close` / `stop` / `restore`) safely to `.run/reply-inbox/`.
-- **Zero symlinks required**: Reads canonical task files directly on macOS, Linux, and Windows.
+- **Split layout**: Keep receipts and `new.md` on the left while secondary workspace files open in the right split.
+- **Beside-link & log preview**: Click links inside receipts to open artifacts on the right, including read-only previews for `.inbox/tasks/<id>/.run/progress.log` and `chat.md`.
+- **Paste attachments**: Pasting images or long plain text (>= 100 lines) in `new.md` or a receipt automatically saves them as Inbox attachments.
+- **Reply auto-queue**: Saving a receipt mirrors new replies under `## Your reply` into `.run/reply-inbox/`.
 
 ## Installation
 
-### Community Plugins (once approved)
-
-Search for **Inbox for AI Agents** in **Settings → Community plugins → Browse**.
-
-### Via BRAT (Beta / Early Access)
-
-1. Install [BRAT](https://github.com/TfTHacker/obsidian42-brat) from Community plugins.
-2. Open **Settings → BRAT → Add Beta plugin** and enter `inbox-dev/inbox-obsidian`.
-3. Enable **Inbox for AI Agents** in **Settings → Community plugins**.
-
-### Manual Installation
-
-1. Download `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Release](https://github.com/inbox-dev/inbox-obsidian/releases/latest).
-2. Place them in `<vault>/.obsidian/plugins/inbox-agents/`.
-3. Reload Obsidian and enable **Inbox for AI Agents** in **Settings → Community plugins**.
-
-## Configuration
-
-Open **Settings → Inbox for AI Agents** to add extra Inbox workspace roots (`~/inbox` is discovered automatically).
+Place `main.js`, `manifest.json`, and `styles.css` in `<vault>/.obsidian/plugins/inbox-agents/`, reload Obsidian, and enable **Inbox for AI Agents** in **Settings → Community plugins**.
 
 ## License
 

@@ -2,336 +2,345 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { shell } from 'electron';
-import { addIcon, Plugin, type WorkspaceLeaf } from 'obsidian';
 import {
+  ItemView,
+  MarkdownRenderer,
+  Notice,
+  type ObsidianEditor,
+  Plugin,
+  type VaultFile,
+  type WorkspaceLeaf,
+} from 'obsidian';
+import {
+  createAttachment,
   discoverWorkspaces,
+  inside,
+  localizeError,
   parseLink,
-  performAction,
-  submitReply,
-  type TaskAction,
+  queueSavedReply,
+  readProgressTail,
+  real,
+  splitAnswer,
   type TaskRecord,
   TaskStore,
   type WorkspaceRef,
 } from '../../sdk/src/index.ts';
-import {
-  errorText,
-  INBOX_ICON_ID,
-  INBOX_ICON_SVG,
-  logBoundary,
-  notice,
-  PREVIEW_VIEW,
-  RECEIPT_VIEW,
-  shouldHandleLink,
-  TASKS_VIEW,
-  t,
-  tidyRoots,
-  vaultFile,
-} from './helpers.ts';
-import { InboxSettings, NewTaskModal } from './modal.ts';
-import { type ObsidianPluginHost, PreviewView, ReceiptView, TasksView } from './views.ts';
 
-export class InboxObsidianPlugin extends Plugin implements ObsidianPluginHost {
-  settings: { workspaceRoots: string[]; drafts: Record<string, string> } = { workspaceRoots: [], drafts: {} };
-  saveQueue: Promise<void> = Promise.resolve();
-  draftTimer: ReturnType<typeof setTimeout> | null = null;
-  activeRequest = 0;
-  intentLeaf: WorkspaceLeaf | null = null;
-  internalNavigationDepth = 0;
-  intentFile: string | null = null;
-  previewLeaf?: WorkspaceLeaf;
-  store!: TaskStore;
+export const PREVIEW_VIEW = 'inbox-preview';
+const LONG_TEXT_THRESHOLD = 100;
+const MAX_PREVIEW_BYTES = 4 * 1024 * 1024;
+const IMAGE_MIME_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+};
 
-  workspaceRoots(): string[] {
-    const vault = this.app.vault.adapter.getBasePath?.();
-    return [...this.settings.workspaceRoots, ...(vault ? [vault] : []), path.join(os.homedir(), 'inbox')];
+function normalizeHref(href: string): string {
+  if (/^vscode:\/\/file\//i.test(href)) return `file:///${href.slice('vscode://file/'.length)}`;
+  return href;
+}
+
+function vaultAbsPath(app: { vault: { adapter: { getBasePath?: () => string } } }, rel?: string): string {
+  const base = app.vault.adapter.getBasePath?.();
+  if (!base || !rel) return '';
+  return path.join(base, rel);
+}
+
+function vaultFileForAbs(
+  app: {
+    vault: {
+      adapter: { getBasePath?: () => string };
+      getAbstractFileByPath(p: string): VaultFile | null;
+    };
+  },
+  absFile: string,
+): VaultFile | null {
+  const base = app.vault.adapter.getBasePath?.();
+  if (!base) return null;
+  const root = real(base) || path.resolve(base);
+  const target = real(absFile) || path.resolve(absFile);
+  if (!inside(target, root)) return null;
+  const rel = path.relative(root, target).split(path.sep).join('/');
+  return rel && !rel.startsWith('..') && !rel.split('/').some((part) => part.startsWith('.'))
+    ? app.vault.getAbstractFileByPath(rel)
+    : null;
+}
+
+function isRuntimeLog(file: string): boolean {
+  const normalized = file.split(path.sep).join('/');
+  return /\/\.inbox\/tasks\/[^/]+\/\.run\/(?:progress\.log|chat\.md)$/i.test(normalized);
+}
+
+function formatAttachmentForFile(docFile: string, storedPath: string, markdown: string): string {
+  const docDir = path.dirname(path.resolve(docFile));
+  const rel = encodeURI(path.relative(docDir, storedPath).split(path.sep).join('/'));
+  const open = markdown.lastIndexOf('](');
+  if (open < 0) return markdown;
+  return `${markdown.slice(0, open + 2)}${rel})`;
+}
+
+export class InboxPreviewView extends ItemView {
+  plugin: InboxObsidianPlugin;
+  file = '';
+  title = 'Preview';
+
+  constructor(leaf: WorkspaceLeaf, plugin: InboxObsidianPlugin) {
+    super(leaf);
+    this.plugin = plugin;
   }
 
-  async onload(): Promise<void> {
-    const saved = (await this.loadData()) as {
-      workspaceRoots?: unknown;
-      drafts?: Record<string, string>;
-    } | null;
-    this.settings = { workspaceRoots: tidyRoots(saved?.workspaceRoots), drafts: saved?.drafts || {} };
-    this.saveQueue = Promise.resolve();
-    this.draftTimer = null;
-    this.activeRequest = 0;
-    this.intentLeaf = null;
-    this.internalNavigationDepth = 0;
-    this.intentFile = null;
-    this.store = new TaskStore(discoverWorkspaces(this.workspaceRoots()));
-    this.store.refresh();
-    if (typeof addIcon === 'function') addIcon(INBOX_ICON_ID, INBOX_ICON_SVG);
-    this.registerView(TASKS_VIEW, (leaf) => new TasksView(leaf, this));
-    this.registerView(RECEIPT_VIEW, (leaf) => new ReceiptView(leaf, this));
-    this.registerView(PREVIEW_VIEW, (leaf) => new PreviewView(leaf, this));
-    this.addSettingTab(new InboxSettings(this.app, this));
-    this.addRibbonIcon(INBOX_ICON_ID, t('Open Inbox tasks', '打开 Inbox 任务'), () => void this.showTasks());
-    this.addCommand({
-      id: 'open-tasks',
-      name: t('Open task list', '打开任务列表'),
-      callback: () => void this.showTasks(),
-    });
-    this.addCommand({
-      id: 'new-task',
-      name: t('New task', '新建任务'),
-      callback: () => new NewTaskModal(this.app, this).open(),
-    });
-    this.addCommand({
-      id: 'back-task',
-      name: t('Previous task', '返回上一任务'),
-      callback: () => {
-        const view = this.app.workspace.activeLeaf?.view;
-        if (view instanceof ReceiptView) void view.goBack();
-      },
-    });
-    this.registerEvent(
-      this.app.workspace.on('active-leaf-change', (leaf: WorkspaceLeaf | null) =>
-        this.cancelOnLeafChange(leaf),
-      ),
-    );
-    this.registerEvent(
-      this.app.workspace.on('file-open', (file: { path?: string } | null) => {
-        if (this.internalNavigationDepth || !this.intentLeaf) return;
-        if (file?.path && file.path === this.intentFile) return;
-        this.activeRequest++;
-        this.intentLeaf = null;
-      }),
-    );
-    this.registerInterval(window.setInterval(() => void this.refresh(false), 3000));
-    logBoundary('activate', null, 'ready');
+  override getViewType(): string {
+    return PREVIEW_VIEW;
   }
 
-  async onunload(): Promise<void> {
-    if (this.draftTimer) clearTimeout(this.draftTimer);
-    await this.persist();
+  override getDisplayText(): string {
+    return this.title;
   }
 
-  cancelOnLeafChange(leaf: WorkspaceLeaf | null): void {
-    if (this.internalNavigationDepth || leaf === this.intentLeaf) return;
-    this.activeRequest++;
-    this.intentLeaf = null;
+  override getIcon(): string {
+    return 'file-text';
   }
 
-  internalNavigate<T>(callback: () => T): T {
-    this.internalNavigationDepth++;
+  async showFile(file: string): Promise<void> {
+    this.file = file;
+    this.title = path.basename(file) || 'Preview';
+    this.contentEl.empty();
+    this.contentEl.addClass('inbox-preview-view');
+    const normalized = file.split(path.sep).join('/');
+    if (/\/\.inbox\/tasks\/[^/]+\/\.run\/progress\.log$/i.test(normalized)) {
+      const task = this.plugin.store.tasks.find((t) => t.progress === file);
+      const text = task ? readProgressTail(task, 500) : '';
+      this.contentEl.createEl('pre', { text: text || '(empty)', cls: 'inbox-log-body' });
+      return;
+    }
     try {
-      return callback();
-    } finally {
-      this.internalNavigationDepth--;
-    }
-  }
-
-  finishNavigation(request: number): void {
-    if (request === this.activeRequest) {
-      this.intentLeaf = null;
-      this.intentFile = null;
-    }
-  }
-
-  persist(): Promise<void> {
-    this.saveQueue = this.saveQueue.catch(() => {}).then(() => this.saveData(this.settings));
-    return this.saveQueue;
-  }
-
-  setDraft(key: string, text: string): void {
-    if (text) this.settings.drafts[key] = text;
-    else delete this.settings.drafts[key];
-    if (this.draftTimer) clearTimeout(this.draftTimer);
-    this.draftTimer = setTimeout(() => {
-      this.draftTimer = null;
-      void this.persist();
-    }, 250);
-  }
-
-  async refresh(showError: boolean): Promise<void> {
-    try {
-      const roots = discoverWorkspaces(this.workspaceRoots());
-      const signature = (list: WorkspaceRef[]) => list.map((w) => `${w.kind}:${w.root}`).join('|');
-      if (signature(this.store.workspaces) !== signature(roots)) this.store = new TaskStore(roots);
-      const before = this.store.tasks.map((task) => `${task.key}:${task.status}:${task.updated}`).join('|');
-      this.store.refresh();
-      const after = this.store.tasks.map((task) => `${task.key}:${task.status}:${task.updated}`).join('|');
-      if (showError || before !== after) {
-        for (const leaf of this.app.workspace.getLeavesOfType(TASKS_VIEW)) leaf.view.render();
-        for (const leaf of this.app.workspace.getLeavesOfType(RECEIPT_VIEW)) await leaf.view.refreshContent();
-        logBoundary('refresh', null, 'changed');
-      }
-      for (const leaf of this.app.workspace.getLeavesOfType(PREVIEW_VIEW)) await leaf.view.refreshProgress();
-    } catch (error) {
-      logBoundary('refresh', null, 'failed', error);
-      if (showError) notice(`${t('Refresh failed', '刷新失败')}：${errorText(error)}`);
-    }
-  }
-
-  async showTasks(): Promise<void> {
-    const leaf = this.app.workspace.getLeavesOfType(TASKS_VIEW)[0] || this.app.workspace.getLeftLeaf(false);
-    if (!leaf) {
-      notice(t('Could not open task panel', '无法创建任务面板'));
-      return;
-    }
-    await leaf.setViewState({ type: TASKS_VIEW, active: true });
-    this.app.workspace.revealLeaf(leaf);
-  }
-
-  async openTask(
-    original: TaskRecord,
-    { rememberHistory = true }: { rememberHistory?: boolean } = {},
-  ): Promise<boolean> {
-    const request = ++this.activeRequest;
-    const task = this.store.getTask(original.key) || original;
-    this.intentLeaf = null;
-    this.intentFile = null;
-    logBoundary('open-task', task, 'start');
-    try {
-      const existing = this.app.workspace.getLeavesOfType(RECEIPT_VIEW)[0];
-      const leaf = existing || this.internalNavigate(() => this.app.workspace.getLeaf('split', 'vertical'));
-      this.intentLeaf = leaf;
-      if (request !== this.activeRequest) return false;
-      if (!existing) await leaf.setViewState({ type: RECEIPT_VIEW, active: true });
-      if (request !== this.activeRequest) return false;
-      this.internalNavigate(() => this.app.workspace.setActiveLeaf(leaf, { focus: true }));
-      await leaf.view.show(task, rememberHistory);
-      if (request !== this.activeRequest || this.app.workspace.activeLeaf !== leaf) return false;
-      logBoundary('open-task', task, 'done');
-      return true;
-    } catch (error) {
-      logBoundary('open-task', task, 'failed', error);
-      notice(`${t('Could not open receipt', '打开回执失败')}：${errorText(error)}`);
-      return false;
-    } finally {
-      this.finishNavigation(request);
-    }
-  }
-
-  async showProgress(task: TaskRecord): Promise<void> {
-    if (!task.progress || !fs.existsSync(task.progress)) {
-      notice(t('This task has no progress log yet', '这条任务还没有进度记录'));
-      return;
-    }
-    await this.openFile(task.progress, undefined, this.app.workspace.activeLeaf ?? undefined);
-  }
-
-  async openTarget(href: string, source: string, sourceLeaf: WorkspaceLeaf): Promise<void> {
-    const request = ++this.activeRequest;
-    let target: ReturnType<typeof parseLink>;
-    try {
-      target = parseLink(href, source, this.store);
-    } catch (error) {
-      logBoundary('open-target', this.store.getTask(source), 'failed', error);
-      notice(`${t('Could not open link', '链接无法打开')}：${errorText(error)}`);
-      return;
-    }
-    if (!target) {
-      notice(t('Could not open link', '链接无法打开'));
-      return;
-    }
-    if (target.kind === 'web') {
-      await shell.openExternal(target.target);
-      return;
-    }
-    if (request !== this.activeRequest || this.app.workspace.activeLeaf !== sourceLeaf) return;
-    if (target.kind === 'task') {
-      const found = target.task || this.store.getTask(target.target);
-      if (found) await this.openTask(found);
-      return;
-    }
-    await this.openFile(target.target, target.line, sourceLeaf, request);
-  }
-
-  async openFile(
-    file: string,
-    line?: number,
-    sourceLeaf?: WorkspaceLeaf,
-    request = ++this.activeRequest,
-  ): Promise<void> {
-    try {
-      if (!file || !fs.existsSync(file)) {
-        notice(t('Target file was not found', '找不到目标文件'));
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size > MAX_PREVIEW_BYTES) {
+        this.contentEl.createEl('p', { text: 'File is too large to preview inline.' });
         return;
       }
-      if (request !== this.activeRequest || (sourceLeaf && this.app.workspace.activeLeaf !== sourceLeaf))
-        return;
-      const existing = this.previewLeaf?.parent
-        ? this.previewLeaf
-        : this.app.workspace.getLeavesOfType(PREVIEW_VIEW)[0];
-      const leaf = existing || this.internalNavigate(() => this.app.workspace.getLeaf('split', 'vertical'));
-      this.previewLeaf = leaf;
-      this.intentLeaf = leaf;
-      if (request !== this.activeRequest) return;
-      const native = vaultFile(this.app, file);
-      this.intentFile = native?.path || null;
-      if (native) {
-        await leaf.openFile(native, {
-          active: false,
-          ...(line ? { eState: { line: Math.max(0, line - 1) } } : {}),
-        });
+      const text = fs.readFileSync(file, 'utf8');
+      if (/\.(md|markdown)$/i.test(file)) {
+        const box = this.contentEl.createDiv({ cls: 'inbox-markdown' });
+        await MarkdownRenderer.renderMarkdown(text, box, file, this.plugin);
       } else {
-        await leaf.setViewState({ type: PREVIEW_VIEW, active: false });
-        if (request !== this.activeRequest) return;
-        await leaf.view.show(file, line);
+        this.contentEl.createEl('pre', { text, cls: 'inbox-log-body' });
       }
-      if (request !== this.activeRequest) return;
-      if (sourceLeaf && this.app.workspace.activeLeaf === leaf) {
-        this.internalNavigate(() => this.app.workspace.setActiveLeaf(sourceLeaf, { focus: true }));
-      }
-      logBoundary('open-file', this.store.getTask(sourceLeaf?.view?.taskKey), 'done');
-    } finally {
-      this.finishNavigation(request);
-    }
-  }
-
-  async submit(
-    task: TaskRecord,
-    version: string,
-    textarea: HTMLTextAreaElement,
-    button: HTMLButtonElement,
-    view: ReceiptView,
-  ): Promise<void> {
-    if (view.sending) return;
-    const text = textarea.value.trim();
-    if (!text) {
-      notice(t('Write a reply first', '请先写答复'));
-      return;
-    }
-    view.sending = true;
-    button.disabled = true;
-    logBoundary('submit-reply', task, 'start');
-    try {
-      this.store.refresh();
-      const current = this.store.getTask(task.key);
-      if (!current)
-        throw new Error(t('Task moved. Refresh the list and retry.', '任务已移走，请刷新列表后重试'));
-      const result = submitReply(current, text, { expectedVersion: version });
-      this.setDraft(task.key, '');
-      await this.persist();
-      textarea.value = '';
-      logBoundary('submit-reply', task, result.state || 'queued');
-      notice(t('Reply queued for Inbox', '答复已提交，等待后台处理'));
     } catch (error) {
-      logBoundary('submit-reply', task, 'failed', error);
-      notice(`${t('Reply kept. Review and retry', '答复仍保留，请检查后重试')}：${errorText(error)}`);
-    } finally {
-      view.sending = false;
-      button.disabled = false;
-    }
-  }
-
-  async action(task: TaskRecord, action: TaskAction): Promise<void> {
-    try {
-      this.store.refresh();
-      const current = this.store.getTask(task.key);
-      if (!current)
-        throw new Error(t('Task moved. Refresh the list and retry.', '任务已移走，请刷新列表后重试'));
-      const result = performAction(current, action);
-      logBoundary('task-action', task, result.state || 'submitted');
-      notice(t('Action queued for Inbox', '操作已提交，等待后台处理'));
-      await this.refresh(true);
-    } catch (error) {
-      logBoundary('task-action', task, 'failed', error);
-      notice(`${t('Action failed', '操作失败')}：${errorText(error)}`);
+      this.contentEl.createEl('p', { text: localizeError(error, 'en') });
     }
   }
 }
 
+export class InboxObsidianPlugin extends Plugin {
+  store!: TaskStore;
+  lastAnswer = new Map<string, string>();
+  previewLeaf?: WorkspaceLeaf;
+  primaryLeaf?: WorkspaceLeaf;
+  routing = false;
+
+  workspaceRoots(): string[] {
+    const vault = this.app.vault.adapter.getBasePath?.();
+    return [...(vault ? [vault] : []), path.join(os.homedir(), 'inbox')];
+  }
+
+  primaryContext(absFile: string): TaskRecord | { workspace: WorkspaceRef; dir?: undefined } | undefined {
+    if (!absFile) return undefined;
+    const workspace = this.store.workspaceFor(absFile);
+    if (!workspace) return undefined;
+    const physical = real(absFile) || path.resolve(absFile);
+    if (
+      physical === path.join(workspace.root, 'new.md') ||
+      physical === path.join(workspace.root, 'compose.md')
+    ) {
+      return { workspace };
+    }
+    let task = this.store.getTask(physical);
+    if (!task) {
+      this.store.refresh();
+      task = this.store.getTask(physical);
+    }
+    return task;
+  }
+
+  async onload(): Promise<void> {
+    this.store = new TaskStore(discoverWorkspaces(this.workspaceRoots()));
+    this.registerView(PREVIEW_VIEW, (leaf) => new InboxPreviewView(leaf, this));
+
+    // 1. Split layout: track the primary Inbox leaf and route secondary files opened in it to the right split.
+    this.registerEvent(
+      this.app.workspace.on('file-open', (file: VaultFile | null) => {
+        void this.handleFileOpen(file);
+      }),
+    );
+
+    // 2. Beside-link & .inbox/ log preview: intercept link clicks inside Inbox documents.
+    if (typeof this.registerDomEvent === 'function' && typeof document !== 'undefined') {
+      this.registerDomEvent(document, 'click', (evt: MouseEvent) => {
+        void this.handleLinkClick(evt);
+      });
+    }
+
+    // 3. Paste enhancement: images and long plain text become Inbox attachments.
+    this.registerEvent(
+      this.app.workspace.on(
+        'editor-paste',
+        (evt: ClipboardEvent, editor: ObsidianEditor, info: { file?: VaultFile | null }) => {
+          void this.handleEditorPaste(evt, editor, info?.file);
+        },
+      ),
+    );
+
+    // 4. Save auto-queue: mirror saved receipt replies into .run/reply-inbox/.
+    if (typeof this.app.vault.on === 'function') {
+      this.registerEvent(
+        this.app.vault.on('modify', (file: VaultFile) => {
+          void this.handleVaultModify(file);
+        }),
+      );
+    }
+
+    if (typeof window !== 'undefined') {
+      this.registerInterval(window.setInterval(() => this.store.refresh(), 5000));
+    }
+  }
+
+  async handleFileOpen(file: VaultFile | null): Promise<void> {
+    if (this.routing || !file?.path) return;
+    const abs = vaultAbsPath(this.app, file.path);
+    const activeLeaf = this.app.workspace.activeLeaf || undefined;
+    if (!abs || !activeLeaf) return;
+    if (this.primaryContext(abs)) {
+      this.primaryLeaf = activeLeaf;
+      return;
+    }
+    if (this.primaryLeaf && activeLeaf === this.primaryLeaf && this.store.workspaceFor(abs)) {
+      this.routing = true;
+      try {
+        const right = this.rightLeaf();
+        await right.openFile(file, { active: false });
+        this.app.workspace.revealLeaf(right);
+      } finally {
+        this.routing = false;
+      }
+    }
+  }
+
+  async handleLinkClick(evt: MouseEvent): Promise<void> {
+    const target = evt.target as HTMLElement | null;
+    const anchor = target?.closest?.('a') as HTMLAnchorElement | null;
+    if (!anchor) return;
+    const href = anchor.getAttribute('data-href') || anchor.getAttribute('href') || '';
+    if (!href || href.startsWith('#') || /^https?:\/\//i.test(href)) return;
+    const activeFile = this.app.workspace.activeLeaf?.view?.file as VaultFile | undefined;
+    const source = vaultAbsPath(this.app, activeFile?.path);
+    if (!source || !this.store.workspaceFor(source)) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    await this.openLinkBeside(href, source);
+  }
+
+  async openLinkBeside(href: string, source: string): Promise<void> {
+    try {
+      const link = parseLink(normalizeHref(href), source, this.store);
+      if (link.kind === 'web') {
+        await shell.openExternal(link.target);
+        return;
+      }
+      if (link.kind === 'task') {
+        const vf = vaultFileForAbs(this.app, link.target);
+        if (vf && this.primaryLeaf) {
+          await this.primaryLeaf.openFile(vf, { active: true });
+          return;
+        }
+      }
+      const right = this.rightLeaf();
+      const vf = !isRuntimeLog(link.target) ? vaultFileForAbs(this.app, link.target) : null;
+      if (vf) {
+        await right.openFile(vf, { active: false });
+        this.app.workspace.revealLeaf(right);
+        return;
+      }
+      await right.setViewState({ type: PREVIEW_VIEW, active: false });
+      const view = right.view as InboxPreviewView;
+      if (view && typeof view.showFile === 'function') {
+        await view.showFile(link.target);
+      }
+      this.app.workspace.revealLeaf(right);
+    } catch (error) {
+      new Notice(`Inbox: ${localizeError(error, 'en')}`);
+    }
+  }
+
+  async handleEditorPaste(
+    evt: ClipboardEvent,
+    editor: ObsidianEditor,
+    file: VaultFile | null | undefined,
+  ): Promise<boolean> {
+    if (!file?.path || !evt.clipboardData) return false;
+    const abs = vaultAbsPath(this.app, file.path);
+    const context = this.primaryContext(abs);
+    if (!context) return false;
+
+    const files = Array.from(evt.clipboardData.files || []);
+    const images = files.filter((f) => Boolean(IMAGE_MIME_EXT[f.type]));
+    if (images.length > 0) {
+      evt.preventDefault();
+      const links: string[] = [];
+      for (const img of images) {
+        const ext = IMAGE_MIME_EXT[img.type] || 'png';
+        const bytes = new Uint8Array(await img.arrayBuffer());
+        const stored = createAttachment(context, bytes, img.name || `image.${ext}`);
+        links.push(formatAttachmentForFile(abs, stored.path, stored.markdown));
+      }
+      editor.replaceSelection(links.join('\n'));
+      return true;
+    }
+
+    const text = evt.clipboardData.getData('text/plain');
+    if (text && text.split(/\r?\n/).length >= LONG_TEXT_THRESHOLD) {
+      evt.preventDefault();
+      const stored = createAttachment(context, Buffer.from(text, 'utf8'), 'pasted-text.txt');
+      editor.replaceSelection(formatAttachmentForFile(abs, stored.path, stored.markdown));
+      return true;
+    }
+    return false;
+  }
+
+  async handleVaultModify(file: VaultFile): Promise<void> {
+    if (!file?.path) return;
+    const abs = vaultAbsPath(this.app, file.path);
+    if (!abs) return;
+    let task = this.store.getTask(abs);
+    if (!task && this.store.workspaceFor(abs)) {
+      this.store.refresh();
+      task = this.store.getTask(abs);
+    }
+    if (!task) return;
+    try {
+      const text = this.app.vault.cachedRead
+        ? await this.app.vault.cachedRead(file)
+        : fs.readFileSync(task.receipt, 'utf8');
+      const answer = splitAnswer(text)?.answer || '';
+      if (!answer) {
+        this.lastAnswer.set(task.receipt, '');
+        return;
+      }
+      if (answer === this.lastAnswer.get(task.receipt)) return;
+      queueSavedReply(task, text);
+      this.lastAnswer.set(task.receipt, answer);
+    } catch {
+      /* Ignore transient read races while saving. */
+    }
+  }
+
+  rightLeaf(): WorkspaceLeaf {
+    if (this.previewLeaf?.parent) return this.previewLeaf;
+    const existing = this.app.workspace.getLeavesOfType(PREVIEW_VIEW)[0];
+    this.previewLeaf = existing || this.app.workspace.getLeaf('split', 'vertical');
+    return this.previewLeaf;
+  }
+}
+
 export default InboxObsidianPlugin;
-export { NewTaskModal, ReceiptView, shouldHandleLink, tidyRoots, vaultFile };

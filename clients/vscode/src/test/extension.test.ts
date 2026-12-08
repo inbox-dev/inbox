@@ -221,36 +221,6 @@ test('openLinkBeside resolves relative links, root-relative links, and virtual r
   expect(state.shownDocs.at(-1)?.uri.scheme).toBe('inbox-view');
 });
 
-test('save-triggered reply queueing atomically queues new replies once', async () => {
-  const fx = createWorkspaceFixture(registerCleanup);
-  const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'en' });
-  activate({ subscriptions: [] }, vscode, { home: fx.home });
-
-  const replyDir = path.join(path.dirname(fx.receiptA), '.run', 'reply-inbox');
-  const initialDoc = makeTextDocument(
-    vscode,
-    fx.receiptA,
-    '---\nstatus: needs-you\n---\n\n## Your reply\n\nExisting\n',
-  );
-  for (const fn of state.openDocListeners) fn(initialDoc);
-  for (const fn of state.saveDocListeners) fn(initialDoc);
-  expect(fs.existsSync(replyDir)).toBe(false);
-
-  const updatedDoc = makeTextDocument(
-    vscode,
-    fx.receiptA,
-    '---\nstatus: needs-you\n---\n\n## Your reply\n\nShip it now\n',
-  );
-  for (const fn of state.saveDocListeners) fn(updatedDoc);
-  const queued = fs.readdirSync(replyDir);
-  expect(queued).toHaveLength(1);
-  expect(fs.readFileSync(path.join(replyDir, queued[0]!), 'utf8')).toBe('Ship it now');
-
-  for (const fn of state.saveDocListeners) fn(updatedDoc);
-  expect(fs.readdirSync(replyDir)).toHaveLength(1);
-  expect(state.errorMessages).toEqual([]);
-});
-
 test('inbox-progress virtual document provider serves live tail and refreshes on watcher events', async () => {
   const fx = createWorkspaceFixture(registerCleanup);
   const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'en' });
@@ -278,30 +248,10 @@ test('inbox-progress virtual document provider serves live tail and refreshes on
   expect(provider.provideTextDocumentContent(uri)).toBe('step 1\nstep 2\nstep 3\n');
 });
 
-test('symlinked view saves queue replies, session.json refreshes titles, and vscode://file links open beside', async () => {
+test('watchers register cleanly and vscode://file links open beside', async () => {
   const fx = createWorkspaceFixture(registerCleanup);
   const { vscode, state } = createMockVscode({ roots: [fx.workspace], language: 'zh-cn' });
   activate({ subscriptions: [] }, vscode, { home: fx.home });
-
-  const freshDir = path.join(fx.workspace, '.inbox', 'tasks', 'pending-fresh01');
-  fs.mkdirSync(path.join(freshDir, '.run'), { recursive: true });
-  const freshReceipt = path.join(freshDir, 'receipt.md');
-  fs.writeFileSync(freshReceipt, '---\nstatus: review\n---\n\n## 你的答复\n');
-  fs.writeFileSync(path.join(freshDir, '.run', 'session.json'), JSON.stringify({ title: 'fresh-title' }));
-  fs.mkdirSync(path.join(fx.workspace, 'done'), { recursive: true });
-  const viewLink = path.join(fx.workspace, 'done', 'fresh-title.md');
-  fs.symlinkSync(path.join('..', '.inbox', 'tasks', 'pending-fresh01', 'receipt.md'), viewLink);
-
-  const savedDoc = makeTextDocument(
-    vscode,
-    viewLink,
-    '---\nstatus: review\n---\n\n## 你的答复\n\nFollow up\n',
-  );
-  for (const fn of state.saveDocListeners) fn(savedDoc);
-  const replyDir = path.join(freshDir, '.run', 'reply-inbox');
-  const queued = fs.readdirSync(replyDir);
-  expect(queued).toHaveLength(1);
-  expect(fs.readFileSync(path.join(replyDir, queued[0]!), 'utf8')).toBe('Follow up');
 
   const taskWatcher = state.watchers.find(
     (w) => w.pattern.pattern === '.inbox/tasks/*/{receipt.md,.run/session.json}',

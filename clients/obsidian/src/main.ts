@@ -17,10 +17,8 @@ import {
   inside,
   localizeError,
   parseLink,
-  queueSavedReply,
   readProgressTail,
   real,
-  splitAnswer,
   type TaskRecord,
   TaskStore,
   type WorkspaceRef,
@@ -135,7 +133,6 @@ export class InboxPreviewView extends ItemView {
 
 export class InboxObsidianPlugin extends Plugin {
   store!: TaskStore;
-  lastAnswer = new Map<string, string>();
   previewLeaf?: WorkspaceLeaf;
   primaryLeaf?: WorkspaceLeaf;
   routing = false;
@@ -191,15 +188,6 @@ export class InboxObsidianPlugin extends Plugin {
         },
       ),
     );
-
-    // 4. Save auto-queue: mirror saved receipt replies into .run/reply-inbox/.
-    if (typeof this.app.vault.on === 'function') {
-      this.registerEvent(
-        this.app.vault.on('modify', (file: VaultFile) => {
-          void this.handleVaultModify(file);
-        }),
-      );
-    }
 
     if (typeof window !== 'undefined') {
       this.registerInterval(window.setInterval(() => this.store.refresh(), 5000));
@@ -306,33 +294,6 @@ export class InboxObsidianPlugin extends Plugin {
       return true;
     }
     return false;
-  }
-
-  async handleVaultModify(file: VaultFile): Promise<void> {
-    if (!file?.path) return;
-    const abs = vaultAbsPath(this.app, file.path);
-    if (!abs) return;
-    let task = this.store.getTask(abs);
-    if (!task && this.store.workspaceFor(abs)) {
-      this.store.refresh();
-      task = this.store.getTask(abs);
-    }
-    if (!task) return;
-    try {
-      const text = this.app.vault.cachedRead
-        ? await this.app.vault.cachedRead(file)
-        : fs.readFileSync(task.receipt, 'utf8');
-      const answer = splitAnswer(text)?.answer || '';
-      if (!answer) {
-        this.lastAnswer.set(task.receipt, '');
-        return;
-      }
-      if (answer === this.lastAnswer.get(task.receipt)) return;
-      queueSavedReply(task, text);
-      this.lastAnswer.set(task.receipt, answer);
-    } catch {
-      /* Ignore transient read races while saving. */
-    }
   }
 
   rightLeaf(): WorkspaceLeaf {

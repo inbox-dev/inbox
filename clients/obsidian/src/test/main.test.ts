@@ -191,20 +191,3 @@ test('handleEditorPaste converts pasted images and long text into Inbox attachme
     /\[pasted-text\.txt\]\(\.\.\/\.inbox\/tasks\/alpha\/attachments\/.*-pasted-text\.txt\)/,
   );
 });
-
-test('handleVaultModify auto-queues saved receipt replies once', async () => {
-  const fx = makeFixture();
-  const { plugin } = makeApp(fx.root);
-  await plugin.onload();
-
-  fs.writeFileSync(
-    fx.hardlinkView,
-    '---\nstatus: needs-you\n---\n\n## Conclusion\nReady\n\n## Your reply\nShip it\n',
-  );
-  await plugin.handleVaultModify({ path: 'action/alpha.md' });
-  const replyDir = path.join(fx.taskDir, '.run', 'reply-inbox');
-  expect(fs.readdirSync(replyDir)).toHaveLength(1);
-
-  await plugin.handleVaultModify({ path: 'action/alpha.md' });
-  expect(fs.readdirSync(replyDir)).toHaveLength(1);
-});

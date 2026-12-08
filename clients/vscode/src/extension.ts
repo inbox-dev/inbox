@@ -5,18 +5,15 @@ import {
   InboxClient,
   inside,
   localizeError,
-  queueSavedReply,
   readProgressTail,
   real,
-  splitAnswer,
-  type TaskRecord,
   TaskStore,
 } from '../../sdk/src/index.ts';
 import type { ClipboardSnapshot } from './clipboard.ts';
 import { createSplitLayout } from './layout.ts';
 import { createLinkProvider, type OpenLinkInput, openLinkBeside } from './links.ts';
 import { createPasteProvider, createVisualPaste, pasteContext } from './paste.ts';
-import type { VsCodeApi, VsDisposable, VsExtensionContext, VsTextDocument, VsUri } from './vscode-types.ts';
+import type { VsCodeApi, VsDisposable, VsExtensionContext, VsUri } from './vscode-types.ts';
 
 export function progressUri(vscode: VsCodeApi, file: string): VsUri {
   return vscode.Uri.from({ scheme: 'inbox-progress', path: file });
@@ -119,7 +116,6 @@ export function activate(
     () => config().get('longTextThreshold', 100),
     options.clipboard ? { readClipboard: options.clipboard.readClipboard } : {},
   );
-  const lastAnswer = new Map<string, string>();
   const register = (disposable: VsDisposable) => context.subscriptions.push(disposable);
   const report = (error: unknown) => vscode.window.showErrorMessage(localizeError(error, language()));
   const run =
@@ -143,14 +139,6 @@ export function activate(
       );
     }
     return enabled;
-  };
-  const resolveReceiptTask = (file: string): TaskRecord | undefined => {
-    let task = store.getTask(file);
-    if (!task && store.workspaceFor(file)) {
-      store.refresh();
-      task = store.getTask(file);
-    }
-    return task;
   };
 
   register(
@@ -202,34 +190,6 @@ export function activate(
         }
       },
     ),
-  );
-
-  const remember = (document: VsTextDocument) => {
-    if (document.uri.scheme !== 'file') return;
-    const task = resolveReceiptTask(document.uri.fsPath);
-    if (task) lastAnswer.set(task.receipt, splitAnswer(document.getText())?.answer || '');
-  };
-  for (const document of vscode.workspace.textDocuments || []) remember(document);
-  register(vscode.workspace.onDidOpenTextDocument(remember));
-  register(
-    vscode.workspace.onDidSaveTextDocument((document) => {
-      if (document.uri.scheme !== 'file') return;
-      const task = resolveReceiptTask(document.uri.fsPath);
-      if (!task) return;
-      const text = document.getText();
-      const answer = splitAnswer(text)?.answer || '';
-      if (!answer) {
-        lastAnswer.set(task.receipt, '');
-        return;
-      }
-      if (answer === lastAnswer.get(task.receipt)) return;
-      try {
-        queueSavedReply(task, text);
-        lastAnswer.set(task.receipt, answer);
-      } catch (error) {
-        report(error);
-      }
-    }),
   );
 
   const workspaceListeners = new Map<string, VsDisposable>();

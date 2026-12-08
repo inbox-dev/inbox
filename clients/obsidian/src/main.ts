@@ -135,6 +135,7 @@ export class InboxObsidianPlugin extends Plugin {
   store!: TaskStore;
   previewLeaf?: WorkspaceLeaf;
   primaryLeaf?: WorkspaceLeaf;
+  primaryFile?: VaultFile;
   routing = false;
   originalOpenLinkText?: (
     linktext: string,
@@ -172,6 +173,7 @@ export class InboxObsidianPlugin extends Plugin {
     this.registerView(PREVIEW_VIEW, (leaf) => new InboxPreviewView(leaf, this));
 
     // 1. Split layout: track the primary Inbox leaf and route secondary files opened in it to the right split.
+    this.syncInitialPrimaryLeaf();
     this.registerEvent(
       this.app.workspace.on('file-open', (file: VaultFile | null) => {
         void this.handleFileOpen(file);
@@ -226,6 +228,17 @@ export class InboxObsidianPlugin extends Plugin {
     }
   }
 
+  syncInitialPrimaryLeaf(): void {
+    const activeLeaf = this.app.workspace.activeLeaf || undefined;
+    const activeFile = activeLeaf?.view?.file as VaultFile | undefined;
+    if (!activeLeaf || !activeFile?.path) return;
+    const abs = vaultAbsPath(this.app, activeFile.path);
+    if (abs && this.primaryContext(abs)) {
+      this.primaryLeaf = activeLeaf;
+      this.primaryFile = activeFile;
+    }
+  }
+
   async handleFileOpen(file: VaultFile | null): Promise<void> {
     if (this.routing || !file?.path) return;
     const abs = vaultAbsPath(this.app, file.path);
@@ -233,14 +246,19 @@ export class InboxObsidianPlugin extends Plugin {
     if (!abs || !activeLeaf) return;
     if (this.primaryContext(abs)) {
       this.primaryLeaf = activeLeaf;
+      this.primaryFile = file;
       return;
     }
     if (this.primaryLeaf && activeLeaf === this.primaryLeaf && this.store.workspaceFor(abs)) {
       this.routing = true;
       try {
+        const restore = this.primaryFile;
         const right = this.rightLeaf();
         await right.openFile(file, { active: false });
         this.app.workspace.revealLeaf(right);
+        if (restore?.path && restore.path !== file.path) {
+          await this.primaryLeaf.openFile(restore, { active: false });
+        }
       } finally {
         this.routing = false;
       }
@@ -306,17 +324,22 @@ export class InboxObsidianPlugin extends Plugin {
       }
       const right = this.rightLeaf();
       const vf = !isRuntimeLog(link.target) ? vaultFileForAbs(this.app, link.target) : null;
-      if (vf) {
-        await right.openFile(vf, { active: false });
+      this.routing = true;
+      try {
+        if (vf) {
+          await right.openFile(vf, { active: false });
+          this.app.workspace.revealLeaf(right);
+          return;
+        }
+        await right.setViewState({ type: PREVIEW_VIEW, active: false });
+        const view = right.view as InboxPreviewView;
+        if (view && typeof view.showFile === 'function') {
+          await view.showFile(link.target);
+        }
         this.app.workspace.revealLeaf(right);
-        return;
+      } finally {
+        this.routing = false;
       }
-      await right.setViewState({ type: PREVIEW_VIEW, active: false });
-      const view = right.view as InboxPreviewView;
-      if (view && typeof view.showFile === 'function') {
-        await view.showFile(link.target);
-      }
-      this.app.workspace.revealLeaf(right);
     } catch (error) {
       new Notice(`Inbox: ${localizeError(error, 'en')}`);
     }
@@ -358,9 +381,17 @@ export class InboxObsidianPlugin extends Plugin {
   }
 
   rightLeaf(): WorkspaceLeaf {
-    if (this.previewLeaf?.parent) return this.previewLeaf;
-    const existing = this.app.workspace.getLeavesOfType(PREVIEW_VIEW)[0];
-    this.previewLeaf = existing || this.app.workspace.getLeaf('split', 'vertical');
+    const primary = this.primaryLeaf || this.app.workspace.activeLeaf || undefined;
+    const isDistinctSplit = (leaf: WorkspaceLeaf | undefined): leaf is WorkspaceLeaf =>
+      Boolean(leaf?.parent && (!primary?.parent || leaf.parent !== primary.parent));
+
+    if (isDistinctSplit(this.previewLeaf)) return this.previewLeaf;
+    const existing = this.app.workspace.getLeavesOfType(PREVIEW_VIEW).find(isDistinctSplit);
+    if (existing) {
+      this.previewLeaf = existing;
+      return existing;
+    }
+    this.previewLeaf = this.app.workspace.getLeaf('split', 'vertical');
     return this.previewLeaf;
   }
 }

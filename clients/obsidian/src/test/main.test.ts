@@ -158,9 +158,20 @@ test('split layout keeps hard-linked receipts on the left and routes secondary f
   expect(openedFiles).toEqual([]);
 
   await plugin.handleFileOpen({ path: 'projects/inbox/artifacts/report.md' });
-  expect(openedFiles).toHaveLength(1);
-  expect(openedFiles[0]?.leaf).toBe('right');
-  expect(openedFiles[0]?.file.path).toBe('projects/inbox/artifacts/report.md');
+  expect(openedFiles).toEqual([
+    { leaf: 'right', file: { path: 'projects/inbox/artifacts/report.md' } },
+    { leaf: 'left', file: { path: 'action/alpha.md' } },
+  ]);
+});
+
+test('rightLeaf ignores an existing preview tab in the same split group as the receipt', async () => {
+  const fx = makeFixture();
+  const { app, plugin, leftLeaf, rightLeaf } = makeApp(fx.root);
+  const sameGroupPreview = { parent: leftLeaf.parent, view: null };
+  app.workspace.getLeavesOfType = () => [sameGroupPreview];
+  await plugin.onload();
+
+  expect(plugin.rightLeaf()).toBe(rightLeaf);
 });
 
 test('openLinkBeside opens vault artifacts on the right and .inbox logs in read-only preview', async () => {

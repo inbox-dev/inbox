@@ -205,3 +205,60 @@ func TestAcceptReceiptPreservesPreviousArtifactsEndToEnd(t *testing.T) {
 		t.Fatalf("expected both MR !57 and carried MR !50 in published receipt:\n%s", got)
 	}
 }
+
+func TestMergePreviousReceiptArtifactsSkipsExternalRepoSourceFiles(t *testing.T) {
+	wsRoot := t.TempDir()
+	repoRoot := t.TempDir()
+	taskDir := filepath.Join(wsRoot, ".inbox", "tasks", "task-4")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(taskDir, "scratch"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repoRoot, "internal", "runner"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repoRoot, "docs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	goFile := filepath.Join(repoRoot, "internal", "runner", "handoff.go")
+	docFile := filepath.Join(repoRoot, "docs", "architecture.md")
+	scratchScript := filepath.Join(taskDir, "scratch", "helper.py")
+	for _, p := range []string{goFile, docFile, scratchScript} {
+		if err := os.WriteFile(p, []byte("ok\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	prev := fmt.Sprintf(`---
+status: review
+---
+## 摘要
+
+上一轮。
+
+## 产物
+
+- 源码：[handoff.go](file://%s)
+- 同事文档：[architecture.md](file://%s)
+- 任务脚本：[helper.py](/.inbox/tasks/task-4/scratch/helper.py)
+- 外部 MR：[!57](https://gitlab.example.com/repo/-/merge_requests/57)
+
+## 回复
+`, goFile, docFile)
+	if err := os.WriteFile(filepath.Join(taskDir, ".run", "prev-receipt.md"), []byte(prev), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	merged := mergePreviousReceiptArtifacts("## 摘要\n\n本轮完成。\n", taskDir, wsRoot, "zh")
+	if strings.Contains(merged, "handoff.go") {
+		t.Fatalf("expected external repo source file to be excluded from carried artifacts:\n%s", merged)
+	}
+	for _, want := range []string{"architecture.md", "helper.py", "merge_requests/57"} {
+		if !strings.Contains(merged, want) {
+			t.Fatalf("expected %q to be carried forward:\n%s", want, merged)
+		}
+	}
+}

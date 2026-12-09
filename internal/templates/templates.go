@@ -25,6 +25,7 @@ var legacyContracts = map[string]bool{
 	"58006bea38ea530b31910053b48b5e8c2031ab49e46850b889c955acff07ee8f": true,
 	"26cc19a618747beb61f64739913207d23c51d3d5463b3ea556bf54d9f9092317": true,
 	"0f8c13b93c3407527738611bc3af97663cfda8887f1ecb5cff7e165183a05105": true,
+	"f31e71c15eb73debaa7d54abcf070ff00e9248f226fd2dd935065da9f2f9237c": true,
 }
 
 func legacyContract(body []byte) bool {

@@ -25,7 +25,7 @@ State the outcome in one or two complete sentences, followed by key takeaways, w
 
 ## Artifacts
 
-Include whenever there are deliverables or drill-down documents; link to structured files in `TASK/scratch/` (working notes, evidence, large tables) or `WORKSPACE/projects/<project>/artifacts/` (durable deliverables) with a short one-line description for each.
+Include whenever there are deliverables, drill-down documents (`TASK/scratch/`, `WORKSPACE/projects/<project>/artifacts/`), or external links (MR/PR, CI, docs) with a short one-line description for each. Do not list individual project repository source files here; link the MR/PR or cite the commit in `## Summary` instead.
 
 ## Reply
 

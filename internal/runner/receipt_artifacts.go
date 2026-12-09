@@ -52,7 +52,6 @@ func mergePreviousReceiptArtifacts(body, taskDir, wsRoot, lang string) string {
 	if len(prevEntries) == 0 {
 		return body
 	}
-
 	normBody := strings.ReplaceAll(body, "\r\n", "\n")
 	curSec := findArtifactsSection(normBody)
 	var curEntries []artifactEntry
@@ -65,16 +64,9 @@ func mergePreviousReceiptArtifacts(body, taskDir, wsRoot, lang string) string {
 			seen[normalizeArtifactTarget(link)] = struct{}{}
 		}
 	}
-
 	var carried []artifactEntry
 	for _, entry := range prevEntries {
-		if len(entry.links) == 0 {
-			continue
-		}
-		if allArtifactTargetsSeen(entry.links, seen) {
-			continue
-		}
-		if !hasLiveArtifactLink(entry.links, taskDir, wsRoot) {
+		if len(entry.links) == 0 || allArtifactTargetsSeen(entry.links, seen) || !hasLiveArtifactLink(entry.links, taskDir, wsRoot) {
 			continue
 		}
 		carried = append(carried, entry)
@@ -85,20 +77,14 @@ func mergePreviousReceiptArtifacts(body, taskDir, wsRoot, lang string) string {
 	if len(carried) == 0 {
 		return body
 	}
-
 	rendered := renderMergedArtifacts(curEntries, carried, lang)
 	if curSec.found {
-		prefix := normBody[:curSec.bodyStart]
-		suffix := normBody[curSec.end:]
-		out := strings.TrimRight(prefix, "\n") + "\n\n" + rendered
-		if strings.TrimSpace(suffix) != "" {
-			out += "\n\n" + strings.TrimLeft(suffix, "\n")
-		} else {
-			out += "\n"
+		out := strings.TrimRight(normBody[:curSec.bodyStart], "\n") + "\n\n" + rendered
+		if suffix := strings.TrimLeft(normBody[curSec.end:], "\n"); strings.TrimSpace(suffix) != "" {
+			return out + "\n\n" + suffix
 		}
-		return out
+		return out + "\n"
 	}
-
 	heading := "## " + i18n.T(lang, "receipt.heading.artifacts")
 	return strings.TrimRight(normBody, "\n") + "\n\n" + heading + "\n\n" + rendered + "\n"
 }
@@ -240,8 +226,30 @@ func isArtifactLinkLive(raw, taskDir, wsRoot string) bool {
 	if !ok {
 		return true
 	}
+	if isExternalRepoSourceFile(localPath, wsRoot) {
+		return false
+	}
 	_, err := os.Stat(localPath)
 	return err == nil
+}
+
+var externalDocArtifactExts = map[string]bool{
+	".md": true, ".html": true, ".htm": true, ".pdf": true, ".png": true, ".jpg": true, ".jpeg": true, ".webp": true,
+	".svg": true, ".csv": true, ".xlsx": true, ".docx": true, ".pptx": true, ".txt": true, ".log": true,
+}
+
+func isExternalRepoSourceFile(localPath, wsRoot string) bool {
+	cleanPath := filepath.Clean(localPath)
+	if wsRoot != "" {
+		cleanRoot := filepath.Clean(wsRoot)
+		if cleanPath == cleanRoot || strings.HasPrefix(cleanPath, cleanRoot+string(filepath.Separator)) {
+			return false
+		}
+	}
+	if strings.Contains(strings.ToLower(filepath.ToSlash(cleanPath)), "/docs/") {
+		return false
+	}
+	return !externalDocArtifactExts[strings.ToLower(filepath.Ext(cleanPath))]
 }
 
 func resolveArtifactLocalPath(target, taskDir, wsRoot string) (string, bool) {

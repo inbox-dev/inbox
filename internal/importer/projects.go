@@ -53,12 +53,13 @@ func DiscoverProjects(opts DiscoverOptions) []ProjectCandidate {
 			raw = append(raw, discoverEditorProjects(editorStoragePath(home, "Cursor"), "cursor")...)
 		}
 	}
-	return filterCandidates(raw, home, opts.WorkspaceRoot, opts.Existing)
+	return filterCandidates(raw, home, opts.WorkspaceRoot, opts.ScanDir, opts.Existing)
 }
 
-func filterCandidates(raw []rawCandidate, home, wsRoot string, existing map[string]string) []ProjectCandidate {
+func filterCandidates(raw []rawCandidate, home, wsRoot, scanDir string, existing map[string]string) []ProjectCandidate {
 	canonHome := cleanCanonical(home)
 	canonWS := cleanCanonical(wsRoot)
+	canonScan := cleanCanonical(scanDir)
 	registered := map[string]bool{}
 	usedNames := map[string]bool{}
 	for name, dir := range existing {
@@ -74,7 +75,7 @@ func filterCandidates(raw []rawCandidate, home, wsRoot string, existing map[stri
 		if canon == "" || seen[canon] || registered[canon] {
 			continue
 		}
-		if isNoisyProjectPath(canon, canonHome, canonWS) {
+		if isNoisyProjectPath(canon, canonHome, canonWS, canonScan) {
 			continue
 		}
 		st, err := os.Stat(canon)
@@ -141,7 +142,7 @@ func hasAgentsFile(dir string) bool {
 	return false
 }
 
-func isNoisyProjectPath(canon, canonHome, canonWS string) bool {
+func isNoisyProjectPath(canon, canonHome, canonWS, canonScan string) bool {
 	if canon == "/" || canon == canonHome || (canonWS != "" && canon == canonWS) {
 		return true
 	}
@@ -157,6 +158,12 @@ func isNoisyProjectPath(canon, canonHome, canonWS string) bool {
 		if strings.Contains(slash, marker) {
 			return true
 		}
+	}
+	if canonScan != "" && (canon == canonScan || strings.HasPrefix(canon, canonScan+string(filepath.Separator))) {
+		return false
+	}
+	if canonHome != "" && strings.HasPrefix(canon, canonHome+string(filepath.Separator)) {
+		return false
 	}
 	return strings.HasPrefix(slash, "/tmp/") || strings.HasPrefix(slash, "/private/tmp/") || strings.HasPrefix(slash, "/var/")
 }

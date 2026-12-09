@@ -23,4 +23,5 @@ Write under `## Reply` in any task receipt and save:
 ### Try It Now
 
 1. Run `inbox run`, write a message under `## Reply` below, and save (or run `inbox reply welcome "hello"`) to continue this thread in place.
-2. Or write `close` and save (or run `inbox close welcome`) — watch it leave the work view and archive under `projects/{{.DefaultProject}}/` and `INDEX.md`.
+2. When you want tasks to run inside a local repo (with its `AGENTS.md` loaded on Turn 1), run `inbox projects import` (migrates from Codex / VS Code / Cursor) or `inbox projects add <repo-path>`.
+3. Or write `close` and save (or run `inbox close welcome`) — watch it leave the work view and archive under `projects/{{.DefaultProject}}/` and `INDEX.md`.

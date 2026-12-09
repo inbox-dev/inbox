@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/inbox-dev/inbox/internal/i18n"
+	"github.com/inbox-dev/inbox/internal/importer"
 	"github.com/inbox-dev/inbox/internal/plugins"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/templates"
@@ -149,13 +150,7 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	if !explicitEngine || strings.TrimSpace(*engine) == "" {
 		*engine = defaultEngine
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	if *project == "" {
-		*project = cwd
-	}
+	var err error
 	scanner := bufio.NewScanner(in)
 	if !*yes {
 		printBanner(out, *lang)
@@ -168,21 +163,20 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 			return err
 		}
 		*engine = strings.ToLower(strings.TrimSpace(*engine))
-		if *project, err = ask(scanner, out, i18n.T(*lang, "cli.init.prompt.project"), *project); err != nil {
-			return err
-		}
 	}
 	enableDreaming := *knowledge || *dreaming
 	cfg := settings.Defaults()
 	cfg.Language = *lang
 	cfg.Plugins[plugins.Dreaming] = settings.PluginConfig{Enabled: enableDreaming}
 	cfg.DefaultExecutor = *engine
-	cfg.DefaultProject = "default"
-	absolute, err := filepath.Abs(*project)
-	if err != nil {
-		return err
+	cfg.Projects = map[string]string{}
+	if strings.TrimSpace(*project) != "" {
+		absolute, absErr := filepath.Abs(*project)
+		if absErr != nil {
+			return absErr
+		}
+		cfg.Projects[importer.SuggestProjectName(absolute, nil)] = absolute
 	}
-	cfg.Projects = map[string]string{"default": absolute}
 	if *model != "" {
 		e, ok := cfg.Engines[*engine]
 		if !ok {
@@ -223,7 +217,7 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 		return err
 	}
 	if enableDreaming {
-		if err = os.MkdirAll(p.ProjectKnowledge(cfg.DefaultProject), 0700); err != nil {
+		if err = os.MkdirAll(p.ProjectKnowledge(workspace.DefaultProjectDir), 0700); err != nil {
 			return err
 		}
 	}
@@ -284,6 +278,10 @@ func printInitSummary(out io.Writer, p workspace.Paths, cfg settings.Config, det
 	} else {
 		fmt.Fprintf(out, "  %d. %s\n", step, i18n.Tf(lang, "cli.init.summary.step.welcome_unix", prefix))
 	}
+	step++
+	if len(cfg.Projects) == 0 {
+		fmt.Fprintf(out, "  %d. %s projects import   (or: %s projects add <repo-path>)\n", step, prefix, prefix)
+	}
 }
 
 func installWelcomeTask(p workspace.Paths, cfg settings.Config) error {
@@ -297,7 +295,6 @@ func installWelcomeTask(p workspace.Paths, cfg settings.Config) error {
 	now := time.Now().Format(time.RFC3339)
 	meta := workspace.Meta{
 		Title:   "welcome",
-		Project: cfg.DefaultProject,
 		Engine:  cfg.DefaultExecutor,
 		Started: now,
 		Updated: now,
@@ -308,11 +305,11 @@ func installWelcomeTask(p workspace.Paths, cfg settings.Config) error {
 	requestBody := i18n.T(cfg.Language, "cli.init.welcome.request") + "\n"
 	conclusion, err := i18n.RenderTemplate(cfg.Language, "welcome.md", struct {
 		DefaultProject string
-	}{DefaultProject: cfg.DefaultProject})
+	}{DefaultProject: workspace.DefaultProjectDir})
 	if err != nil {
 		return err
 	}
-	if err := workspace.AtomicWrite(filepath.Join(taskDir, "request.md"), []byte(workspace.Document(map[string]string{"project": cfg.DefaultProject}, requestBody)), 0644); err != nil {
+	if err := workspace.AtomicWrite(filepath.Join(taskDir, "request.md"), []byte(workspace.Document(map[string]string{}, requestBody)), 0644); err != nil {
 		return err
 	}
 	receipt := workspace.Receipt("needs-you", cfg.Language, conclusion)

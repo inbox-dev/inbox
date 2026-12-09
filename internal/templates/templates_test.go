@@ -80,7 +80,7 @@ func TestComposeMatchesFreshInputAndHasNoTaskBody(t *testing.T) {
 		if _, hasGoal := fields["goal"]; hasGoal {
 			t.Fatalf("%s: goal field must be removed", language)
 		}
-		if fields["project"] != "auto" || fields["engine"] != "codex" || fields["model"] != "" || fields["effort"] != "" {
+		if fields["project"] != "" || fields["engine"] != "codex" || fields["model"] != "" || fields["effort"] != "" {
 			t.Fatalf("%s: unexpected default fields: %v", language, fields)
 		}
 		if len(fields) != 4 {

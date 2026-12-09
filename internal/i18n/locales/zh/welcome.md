@@ -23,4 +23,5 @@
 ### 30 秒上手
 
 1. 启动 `inbox run`，在下方 `## 回复` 随便写一句话并保存（或运行 `inbox reply welcome "你好"`），体验原位续聊。
-2. 或者直接写 `close` 保存（或运行 `inbox close welcome`）——看它立刻离开工作视图，自动归档到 `projects/{{.DefaultProject}}/` 与 `INDEX.md`。
+2. 需要让 Agent 操作本地代码仓库时，随时运行 `inbox projects import`（从 Codex / VS Code / Cursor 一键迁移）或 `inbox projects add <仓库路径>`，之后发任务会自动路由到对应仓库并加载它的 `AGENTS.md`。
+3. 或者直接写 `close` 保存（或运行 `inbox close welcome`）——看它立刻离开工作视图，自动归档到 `projects/{{.DefaultProject}}/` 与 `INDEX.md`。

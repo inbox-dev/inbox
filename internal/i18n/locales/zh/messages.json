@@ -40,7 +40,6 @@
   "cli.init.prompt.harness": "Harness（codex/agy/grok/pi）",
   "cli.init.prompt.language": "Language / 语言 (%s)",
   "cli.init.prompt.model": "模型（留空直接回车使用默认）",
-  "cli.init.prompt.project": "默认项目目录",
   "cli.init.prompt.unattended": "允许后台自动执行（yes/no）",
   "cli.init.summary.next_steps": "下一步：",
   "cli.init.summary.ready": "工作区已就绪：%s",

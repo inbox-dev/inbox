@@ -85,11 +85,9 @@ func setupE2EWorkspace(t *testing.T, fakeCLI string) (string, workspace.Paths) {
 	cfg.Language = "en"
 	cfg.Unattended = true
 	cfg.Notifications = false
-	cfg.AutoClassify = false
 	cfg.PollSeconds = 1
 	cfg.QuietSeconds = 1
 	cfg.DefaultExecutor = "codex"
-	cfg.DefaultProject = "demo"
 	cfg.Projects = map[string]string{"demo": projDir}
 	cfg.Engines["codex"] = settings.Engine{Command: fakeCLI, Model: "test-model", ReasoningEffort: "high"}
 	cfg.Subtask = settings.SubtaskConfig{Engine: "codex", Model: "test-light", Effort: "medium", MaxConcurrent: 2}

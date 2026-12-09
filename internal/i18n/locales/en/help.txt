@@ -6,7 +6,7 @@ inbox [--workspace PATH] COMMAND
   run [--once]                   Watch this workspace
   list [--all] [--project NAME] [--json]  Work view: active tasks (or all with --all)
   show [--path] ID               Print a task's current receipt (or its file path)
-  projects [--json]              Review view: projects overview & asset counts
+  projects [add|import|rm] [--json]  Manage registered repos & project hubs
   archive [--project NAME] [--json]       Review view: archived tasks by project/date
   search [--json] [--project NAME] WORDS  Search active and archived tasks
   submit [--id NAME] [--plugin dreaming] [TEXT]

@@ -118,7 +118,8 @@ Task entries under `action/`, `doing/`, `done/`, `later/`, and `projects/*/archi
 | `inbox show [--path] ID` | Print a task's current receipt (`--path` prints its path) |
 | `inbox reply ID [TEXT]` | Follow up or send a control action (`stop` / `later` / `now` / `close` / `restore`) |
 | `inbox close ID` | Close and archive a task |
-| `inbox projects` / `archive` / `search` | Browse projects, monthly archives, and full-text history |
+| `inbox projects [add\|import\|rm]` | Manage registered repos (import from Codex / VS Code / Cursor or scan a folder) & project hubs |
+| `inbox archive` / `search` | Browse monthly archives and full-text history |
 | `inbox service plan\|install\|uninstall` | Manage background service (`launchd` / `systemd` / Task Scheduler) |
 | `inbox api <subcommand>` | JSON commands for Client Interface v1 (`internal/api/types.go`) |
 

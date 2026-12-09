@@ -117,8 +117,13 @@ func (Executor) ResumeHint(command, projectDir, sessionID string) string {
 }
 
 func (Executor) BuildClassificationCommand(cfg executor.Config, prompt, _ string) (executor.ClassificationCommand, error) {
+	args := []string{"--print"}
+	if cfg.Model != "" {
+		args = append(args, "--model", cfg.Model)
+	}
+	args = append(args, prompt)
 	return executor.ClassificationCommand{
-		Args: []string{"--print", "--model", cfg.Model, prompt},
+		Args: args,
 	}, nil
 }
 

@@ -1,0 +1,213 @@
+package runner
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/inbox-dev/inbox/internal/settings"
+	"github.com/inbox-dev/inbox/internal/workspace"
+)
+
+func TestMatchDeterministicProjectAndTemporaryPath(t *testing.T) {
+	ws := t.TempDir()
+	parentDir := filepath.Join(t.TempDir(), "justco")
+	childDir := filepath.Join(parentDir, "j-ai")
+	inboxDir := filepath.Join(t.TempDir(), "inbox-repo")
+	tempDir := t.TempDir()
+	for _, d := range []string{parentDir, childDir, inboxDir} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := settings.Defaults()
+	cfg.Projects = map[string]string{
+		"justco": parentDir,
+		"j-ai":   childDir,
+		"inbox":  inboxDir,
+	}
+
+	// Path mention with nested projects picks deepest.
+	if got := matchDeterministicProject(cfg, "Inspect "+filepath.Join(childDir, "README.md")); got != "j-ai" {
+		t.Fatalf("nested path match: got %q, want j-ai", got)
+	}
+	// Unique token match.
+	if got := matchDeterministicProject(cfg, "Fix bug in j-ai email flow"); got != "j-ai" {
+		t.Fatalf("token match: got %q, want j-ai", got)
+	}
+	// Ambiguous token match returns empty to defer to L2 classifier.
+	if got := matchDeterministicProject(cfg, "Compare j-ai and inbox routing"); got != "" {
+		t.Fatalf("ambiguous match should return empty, got %q", got)
+	}
+
+	// resolveProjectDir: empty -> workspace root, absolute path -> temp dir.
+	if dir, err := resolveProjectDir(ws, cfg, ""); err != nil || dir != ws {
+		t.Fatalf("empty project should resolve to workspace root, got %q err=%v", dir, err)
+	}
+	if dir, err := resolveProjectDir(ws, cfg, tempDir); err != nil || dir != tempDir {
+		t.Fatalf("temp abs path should resolve directly, got %q err=%v", dir, err)
+	}
+	if workspace.NormalizeProject(tempDir) != workspace.DefaultProjectDir {
+		t.Fatalf("temp abs path should archive to _general")
+	}
+}
+
+func TestPreStartRoutingWaitsAndDispatchesInTargetCWD(t *testing.T) {
+	p, _ := setup(t)
+	cfg, err := settings.Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetDir := t.TempDir()
+	cfg.Projects = map[string]string{
+		"alpha": t.TempDir(),
+		"beta":  targetDir,
+	}
+	// Build a fast classifier that routes to "beta" once released.
+	src := filepath.Join(p.Root, "router.go")
+	bin := filepath.Join(p.Root, "router")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	const program = `package main
+import("fmt";"os";"path/filepath";"time")
+func main(){
+  for { if _, e := os.Stat(filepath.Join(os.Getenv("INBOX_ROUTE_GATE"), "go")); e == nil { break }; time.Sleep(10*time.Millisecond) }
+  fmt.Print("{\"response\":\"{\\\"slug\\\":\\\"fix-beta-flow\\\",\\\"project\\\":\\\"beta\\\"}\"}")
+}`
+	if err := os.WriteFile(src, []byte(program), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("go", "build", "-o", bin, src).CombinedOutput(); err != nil {
+		t.Fatalf("build router: %v %s", err, out)
+	}
+	t.Setenv("INBOX_ROUTE_GATE", p.Root)
+	cfg.DefaultExecutor = "agy"
+	cfg.Engines["agy"] = settings.Engine{Command: bin}
+	if err := settings.Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	input := filepath.Join(p.Root, "new.md")
+	if err := os.WriteFile(input, []byte("---\nproject: auto\nengine: codex\n---\nInvestigate the customer webhook failure\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-3 * time.Second)
+	_ = os.Chtimes(input, old, old)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	s := instance(p)
+	defer func() { cancel(); s.stopAndDrain() }()
+
+	if err := s.tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := workspace.List(p)
+	if err != nil || len(tasks) != 1 {
+		t.Fatalf("expected 1 task, got %d err=%v", len(tasks), err)
+	}
+	// Must stay queued and NOT dispatch Round 1 before routing completes.
+	meta, _ := workspace.ReadMeta(tasks[0].Path)
+	if meta.Round != 0 || !meta.Queued || meta.Naming == nil || !meta.Naming.Project {
+		t.Fatalf("task should wait for pre-start routing before round 1: %+v", meta)
+	}
+
+	// Release router -> next tick applies "beta" and dispatches Round 1 in targetDir.
+	if err := os.WriteFile(filepath.Join(p.Root, "go"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(4 * time.Second)
+	for {
+		if err := s.tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		meta, _ = workspace.ReadMeta(tasks[0].Path)
+		if meta.Round >= 1 && meta.Project == "beta" && meta.ActiveProject == "beta" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for routed round 1: %+v", meta)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestActiveProjectSwitchResetsSessionOnResume(t *testing.T) {
+	p, _ := setup(t)
+	cfg, err := settings.Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherDir := t.TempDir()
+	cfg.Projects["other"] = otherDir
+	if err := settings.Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	taskDir := p.Task("switch-proj")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	meta := workspace.Meta{
+		Project:       "other",
+		ActiveProject: "demo",
+		Engine:        "codex",
+		SessionID:     "old-session-123",
+		Round:         1,
+	}
+	if err := workspace.WriteMeta(taskDir, meta); err != nil {
+		t.Fatal(err)
+	}
+	s := instance(p)
+	target, err := s.resolveDispatchTarget(cfg, taskDir, "follow up", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.resume || target.meta.SessionID != "" || !target.projectSwitched {
+		t.Fatalf("expected session reset on project switch, got resume=%v session=%q switched=%v", target.resume, target.meta.SessionID, target.projectSwitched)
+	}
+	if target.project != otherDir {
+		t.Fatalf("expected target dir %q, got %q", otherDir, target.project)
+	}
+}
+
+func TestPreRouteTimeoutFallsBackToWorkspaceRoot(t *testing.T) {
+	prev := preRouteTimeout
+	preRouteTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { preRouteTimeout = prev })
+
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	taskDir := p.Task("timeout-task")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	meta := workspace.Meta{
+		Queued: true,
+		Naming: &workspace.PendingNaming{
+			Project:   true,
+			StartedAt: time.Now().Add(-200 * time.Millisecond).Format(time.RFC3339Nano),
+		},
+	}
+	if err := workspace.WriteMeta(taskDir, meta); err != nil {
+		t.Fatal(err)
+	}
+	s := instance(p)
+	if err := s.handlePreRouteTimeout(workspace.Task{ID: "timeout-task", Path: taskDir}, &meta, filepath.Join(taskDir, "request.md"), ""); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := workspace.ReadMeta(taskDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Naming != nil || updated.Project != "" {
+		t.Fatalf("expected timeout fallback to clear project naming and stay general, got %+v", updated)
+	}
+	_ = strings.TrimSpace("")
+}

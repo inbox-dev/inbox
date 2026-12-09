@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -45,10 +44,12 @@ type classificationJob struct {
 	err    error
 }
 
-var classificationJobs sync.Map
+var (
+	classificationJobs sync.Map
+	preRouteTimeout    = 6 * time.Second
+)
 
-// nameTask updates presentation and future routing while the active command
-// keeps its original directory and task path. Failed naming never blocks work.
+// nameTask resolves pre-start project routing and asynchronous slug naming.
 func (s *Service) nameTask(ctx context.Context, cfg settings.Config, task workspace.Task) error {
 	meta, err := workspace.ReadMeta(task.Path)
 	if err != nil || meta.Naming == nil {
@@ -62,11 +63,12 @@ func (s *Service) nameTask(ctx context.Context, cfg settings.Config, task worksp
 	fields, body := workspace.ReadDocument(string(data))
 	body = commentsRE.ReplaceAllString(body, "")
 	raw := workspace.Document(fields, strings.TrimSpace(body)+"\n")
-	// Naming uses the workspace's configured default executor independently of
-	// any per-task engine override.
 	chosen, ready, err := s.classifyIntake(ctx, cfg, source, raw, meta.Naming.Slug, meta.Naming.Project)
-	if err != nil || !ready {
+	if err != nil {
 		return err
+	}
+	if !ready {
+		return s.handlePreRouteTimeout(task, &meta, source, raw)
 	}
 	if meta.Naming.Slug {
 		meta.Title = chosen.Slug
@@ -157,11 +159,11 @@ func (s *Service) classifyIntake(ctx context.Context, cfg settings.Config, sourc
 		cancel()
 		return classification{}, false, nil
 	}
-	slog.Info("intake classification started", "source", filepath.Base(source), "attempt", record.Attempt+1)
 	go func() {
 		job.result, job.err = classifyOnce(jobCtx, s.paths, cfg, namingText(source, raw), needSlug, needProject)
 		cancel()
 		close(job.done)
+		s.signalWake()
 	}()
 	return classification{}, false, nil
 }
@@ -301,7 +303,7 @@ func validateClassification(value classification, cfg settings.Config, needSlug,
 	if needSlug && (!workspace.SafeID(value.Slug) || value.Slug == "task") {
 		return errors.New("classification returned no usable name")
 	}
-	if needProject && cfg.Projects[value.Project] == "" {
+	if needProject && value.Project != "" && cfg.Projects[value.Project] == "" {
 		return errors.New("classification returned no configured project")
 	}
 	return nil
@@ -320,15 +322,11 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 	if err != nil {
 		return classification{}, fmt.Errorf("classification command: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(parent, 120*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
-	projects := make([]string, 0, len(cfg.Projects))
-	for project := range cfg.Projects {
-		projects = append(projects, project)
-	}
-	sort.Strings(projects)
+	projects := sortedProjectNames(cfg.Projects)
 	taskText := cleanRequestForPrompt([]byte(raw))
-	prompt := fmt.Sprintf("Name and route this task. Return only one JSON object with keys slug and project. slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q; when no project applies, return an empty string so the configured default project can be used. Do not call tools or read files. Need slug: %t. Need project: %t. Task:\n<<<\n%s\n>>>", projects, needSlug, needProject, taskText[:min(len(taskText), 4000)])
+	prompt := fmt.Sprintf("Name and route this task. Return only one JSON object with keys slug and project. slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q, or \"\" (empty string) when the task is a general question or does not belong to any listed project. Do not call tools or read files. Need slug: %t. Need project: %t. Task:\n<<<\n%s\n>>>", projects, needSlug, needProject, taskText[:min(len(taskText), 4000)])
 	adapter, ok := executors.Get(cfg.DefaultExecutor)
 	if !ok {
 		return classification{}, fmt.Errorf("classification executor %q is not supported", cfg.DefaultExecutor)
@@ -337,7 +335,7 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 	if !ok {
 		return classification{}, fmt.Errorf("classification executor %q is not supported", cfg.DefaultExecutor)
 	}
-	spec, err := classifier.BuildClassificationCommand(engine.ExecutorConfig(cfg.Language), prompt, paths.State())
+	spec, err := classifier.BuildClassificationCommand(cfg.ResolveClassifierConfig(), prompt, paths.State())
 	if err != nil {
 		return classification{}, err
 	}
@@ -349,6 +347,7 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 	cmd.Cancel = func() error { stopCommand(cmd); return nil }
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = paths.Root
+	cmd.Env = cleanInboxEnv(os.Environ())
 	if spec.Stdin != "" {
 		cmd.Stdin = strings.NewReader(spec.Stdin)
 	}
@@ -385,9 +384,6 @@ func parseClassification(output []byte, cfg settings.Config, needSlug, needProje
 		if json.NewDecoder(bytes.NewReader(output[i:])).Decode(&result) == nil {
 			result.Slug = strings.TrimSpace(strings.ToLower(result.Slug))
 			result.Project = strings.TrimSpace(result.Project)
-			if needProject && result.Project == "" && cfg.Projects[cfg.DefaultProject] != "" {
-				result.Project = cfg.DefaultProject
-			}
 			if err := validateClassification(result, cfg, needSlug, needProject); err == nil {
 				return result, nil
 			} else {

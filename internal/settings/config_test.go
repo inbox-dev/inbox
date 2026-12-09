@@ -16,7 +16,6 @@ func TestConfigRoundTripAndRejectsBadData(t *testing.T) {
 	}
 	c := Defaults()
 	c.Language = "en"
-	c.DefaultProject = "sample"
 	c.Projects["sample"] = root.Root
 	c.NotificationSound["review"] = "Glass"
 	c.NotificationSound["error"] = "settings/sounds/error.wav"
@@ -87,7 +86,6 @@ func TestValidateParallelExecutionModes(t *testing.T) {
 func TestValidateProjectAndCapabilityBoundary(t *testing.T) {
 	c := Defaults()
 	c.Projects["good"] = t.TempDir()
-	c.DefaultProject = "good"
 	if err := Validate(c); err != nil {
 		t.Fatal(err)
 	}

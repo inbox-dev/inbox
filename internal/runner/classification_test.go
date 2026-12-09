@@ -61,9 +61,7 @@ func TestClassificationFailureKeepsSourceAndSchedulesRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := settings.Defaults()
-	cfg.AutoClassify = true
 	cfg.Projects["demo"] = p.Root
-	cfg.DefaultProject = "demo"
 	engine := cfg.Engines["codex"]
 	engine.Command = filepath.Join(p.Root, "missing-agent")
 	cfg.Engines["codex"] = engine
@@ -130,7 +128,6 @@ func TestIntakeDispatchesBeforeIndependentNaming(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.AutoClassify = true
 	cfg.NativeConfigMode = "inherit"
 	cfg.Projects["design"] = p.Root
 	// This executable is used only for agy naming; the work stays on fake Codex.
@@ -171,7 +168,7 @@ func main(){time.AfterFunc(30*time.Second, func(){ os.Exit(2) }); for {if _,e:=o
 	s := instance(p)
 	defer func() { cancel(); s.stopAndDrain() }()
 	request := "请审查我们的新设计\n"
-	put("---\nengine: codex\n---\n" + request)
+	put("---\nproject: design\nengine: codex\n---\n" + request)
 	if err := s.tick(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -236,13 +233,12 @@ func main(){time.AfterFunc(30*time.Second, func(){ os.Exit(2) }); for {if _,e:=o
 	}
 }
 
-func TestClassificationEmptyProjectUsesDefault(t *testing.T) {
+func TestClassificationEmptyProjectStaysGeneral(t *testing.T) {
 	cfg := settings.Defaults()
 	cfg.Projects = map[string]string{"demo": "/tmp"}
-	cfg.DefaultProject = "demo"
 	got, err := parseClassification([]byte(`{"slug":"say-hello","project":""}`), cfg, true, true)
-	if err != nil || got.Project != "demo" {
-		t.Fatalf("default not used: %+v %v", got, err)
+	if err != nil || got.Project != "" {
+		t.Fatalf("empty project should stay general: %+v %v", got, err)
 	}
 	if _, err := parseClassification([]byte(`{"slug":"say-hello","project":"unknown"}`), cfg, true, true); err == nil {
 		t.Fatal("unknown project accepted")

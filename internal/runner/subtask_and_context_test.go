@@ -649,7 +649,6 @@ func main() {
 	cfg.Unattended = true
 	cfg.Notifications = false
 	cfg.DefaultExecutor = "agy"
-	cfg.DefaultProject = "demo"
 	cfg.Projects = map[string]string{"demo": projDir}
 	cfg.Engines["agy"] = settings.Engine{Command: fakeBin, Model: "gemini-4-neon", ReasoningEffort: "xhigh"}
 	cfg.Subtask = settings.SubtaskConfig{
@@ -813,7 +812,7 @@ func TestSyncTaskModelResetClearsStaleSessionMetrics(t *testing.T) {
 
 func TestTaskBindingBlockIncludesParentWithoutProcessEnv(t *testing.T) {
 	t.Setenv("INBOX_PARENT_TASK_ID", "")
-	block := taskBindingBlock("/tmp/ws", "/tmp/ws/.inbox/tasks/child-1", "goal-a", "parent-9", false, "en")
+	block := taskBindingBlock("/tmp/ws", "/tmp/ws/.inbox/tasks/child-1", "goal-a", "parent-9", "en")
 	if !strings.Contains(block, "PARENT=parent-9\n") || !strings.Contains(block, "GOAL=goal-a") {
 		t.Fatalf("taskBindingBlock missing explicit PARENT or GOAL:\n%s", block)
 	}
@@ -828,7 +827,6 @@ func TestDirectFrontmatterCloseHaltsNestedSubtasks(t *testing.T) {
 	cfg.Language = "en"
 	cfg.Notifications = false
 	cfg.Projects = map[string]string{"demo": t.TempDir()}
-	cfg.DefaultProject = "demo"
 	if err := settings.Save(p, cfg); err != nil {
 		t.Fatal(err)
 	}

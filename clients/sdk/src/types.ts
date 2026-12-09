@@ -140,7 +140,6 @@ export interface ApiWorkspaceInfo {
   config_message?: string;
   config_updated?: string;
   default_executor: string;
-  default_project: string;
   projects: Record<string, string>;
   engines: string[];
 }

@@ -39,7 +39,10 @@ func (e Executor) BuildCommand(ctx context.Context, c executor.Config, s executo
 	if err := e.ValidateConfig(c); err != nil {
 		return executor.Command{}, err
 	}
-	args := []string{"-p", s.Prompt, "--output-format", "stream-json", "--add-dir", s.WorkspaceRoot}
+	args := []string{"-p", s.Prompt, "--output-format", "stream-json"}
+	if s.WorkspaceRoot != "" && s.WorkspaceRoot != s.ProjectDir {
+		args = append(args, "--add-dir", s.WorkspaceRoot)
+	}
 	model := s.Model
 	if model == "" {
 		model = c.Model
@@ -251,8 +254,16 @@ func (Executor) FormatQuota(raw json.RawMessage, model, lang string) string {
 }
 
 func (Executor) BuildClassificationCommand(cfg executor.Config, prompt, _ string) (executor.ClassificationCommand, error) {
+	effort := cfg.Effort
+	if effort == "" {
+		effort = "low"
+	}
+	args := []string{"-p", prompt, "--output-format", "json", "--mode", "plan", "--sandbox", "--effort", effort, "--print-timeout", "15s"}
+	if cfg.Model != "" {
+		args = append(args, "--model", cfg.Model)
+	}
 	return executor.ClassificationCommand{
-		Args: []string{"-p", prompt, "--output-format", "json", "--mode", "plan", "--sandbox", "--model", cfg.Model, "--effort", "high", "--print-timeout", "60s"},
+		Args: args,
 		UnwrapOutput: func(raw []byte) []byte {
 			var outer struct {
 				Response string `json:"response"`

@@ -38,42 +38,40 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		effort = meta.Effort
 	}
 	isRunning := fm["status"] == "running"
-	section := "## " + i18n.T(cfg.Language, "receipt.heading.session") + "\n\n"
-	section += fmt.Sprintf("- %s: `%s` · `%s`", i18n.T(cfg.Language, "receipt.session.agent_model"), cleanInlineCode(meta.Engine), cleanInlineCode(model))
+	modelPart := fmt.Sprintf("%s: `%s` · `%s`", i18n.T(cfg.Language, "receipt.session.agent_model"), cleanInlineCode(meta.Engine), cleanInlineCode(model))
 	if effort != "" {
-		section += " · " + i18n.Tf(cfg.Language, "receipt.session.reasoning", cleanInlineCode(effort))
+		modelPart += " · " + i18n.Tf(cfg.Language, "receipt.session.reasoning", cleanInlineCode(effort))
 	}
 	if meta.ServiceTier != "" && !strings.EqualFold(meta.ServiceTier, "default") {
-		section += " · " + i18n.Tf(cfg.Language, "receipt.session.service", cleanInlineCode(meta.ServiceTier))
+		modelPart += " · " + i18n.Tf(cfg.Language, "receipt.session.service", cleanInlineCode(meta.ServiceTier))
 	}
-	section += "\n"
+	metaParts := []string{modelPart}
 	if quota := formatQuotaText(meta.Engine, meta.Quota, model, cfg.Language); quota != "" {
-		section += "- " + i18n.Tf(cfg.Language, "receipt.session.quota", quota) + "\n"
+		metaParts = append(metaParts, i18n.Tf(cfg.Language, "receipt.session.quota", quota))
 	}
 	if ctxWindow := formatContextWindowLine(meta, cfg.Language); ctxWindow != "" {
-		section += "- " + i18n.Tf(cfg.Language, "receipt.session.context_window", ctxWindow) + "\n"
+		metaParts = append(metaParts, i18n.Tf(cfg.Language, "receipt.session.context_window", ctxWindow))
 	}
 	if usage := usageText(meta.Usage); usage != "" {
-		section += "- " + i18n.Tf(cfg.Language, "receipt.session.usage", usage) + "\n"
+		metaParts = append(metaParts, i18n.Tf(cfg.Language, "receipt.session.usage", usage))
 	}
-	if parentLine := formatParentTaskLine(task, meta.Parent, cfg.Language); parentLine != "" {
-		section += parentLine
-	}
-	if subtasks := formatSubtasksSection(task, cfg.Language); subtasks != "" {
-		section += subtasks
-	}
-	section += "\n" + i18n.Tf(cfg.Language, "receipt.session.progress", workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task)) +
-		" · " + i18n.Tf(cfg.Language, "receipt.session.conversation", workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task)) + "\n"
+	section := "## " + i18n.T(cfg.Language, "receipt.heading.session") + "\n\n- " + strings.Join(metaParts, " · ") + "\n"
+	section += formatParentTaskLine(task, meta.Parent, cfg.Language) + formatSubtasksSection(task, cfg.Language)
+	linksLine := i18n.Tf(cfg.Language, "receipt.session.progress", workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task)) +
+		" · " + i18n.Tf(cfg.Language, "receipt.session.conversation", workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task))
 	if !isRunning && meta.SessionID != "" {
-		section += "\n" + i18n.Tf(cfg.Language, "receipt.session.id", "`"+cleanInlineCode(meta.SessionID)+"`") + "\n"
-		command := cfg.Engines[meta.Engine].Command
-		if command == "" {
-			command = meta.Engine
+		linksLine += " · " + i18n.Tf(cfg.Language, "receipt.session.id", "`"+cleanInlineCode(meta.SessionID)+"`")
+	}
+	section += linksLine + "\n"
+	if !isRunning && meta.SessionID != "" {
+		cmd := cfg.Engines[meta.Engine].Command
+		if cmd == "" {
+			cmd = meta.Engine
 		}
 		if project := cfg.Projects[meta.Project]; project != "" {
 			if adapter, ok := executors.Get(meta.Engine); ok {
-				if resumeCmd := strings.TrimSpace(adapter.ResumeHint(cleanInlineCode(command), cleanInlineCode(project), cleanInlineCode(meta.SessionID))); resumeCmd != "" {
-					section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\n" + resumeCmd + "\n```\n"
+				if resumeCmd := strings.TrimSpace(adapter.ResumeHint(cleanInlineCode(cmd), cleanInlineCode(project), cleanInlineCode(meta.SessionID))); resumeCmd != "" {
+					section += i18n.T(cfg.Language, "receipt.session.terminal_resume") + " `" + cleanInlineCode(resumeCmd) + "`\n"
 				}
 			}
 		}

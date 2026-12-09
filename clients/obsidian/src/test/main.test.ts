@@ -60,6 +60,19 @@ vi.mock('obsidian', () => {
   class FuzzySuggestModal {
     app: any;
     placeholder = '';
+    handlers: Array<{ modifiers: string[]; key: string; cb: (evt: any) => any }> = [];
+    scope = {
+      register: (modifiers: string[], key: string, cb: (evt: any) => any) => {
+        this.handlers.push({ modifiers, key, cb });
+      },
+    };
+    chooser = {
+      selectedItem: 0,
+      values: [] as unknown[],
+      setSelectedItem: (idx: number) => {
+        this.chooser.selectedItem = idx;
+      },
+    };
     constructor(app: any) {
       this.app = app;
     }
@@ -510,4 +523,16 @@ test('openTaskSwitcher lists all non-closed statuses across action/done/doing/la
     leaf: 'left',
     file: { path: 'later/t-later.md' },
   });
+
+  // Home-row Ctrl+J / Ctrl+K navigation moves selection without arrow keys.
+  state.lastModal.chooser.values = items;
+  state.lastModal.chooser.selectedItem = 0;
+  const ctrlJ = state.lastModal.handlers.find((h: any) => h.key === 'j');
+  const ctrlK = state.lastModal.handlers.find((h: any) => h.key === 'k');
+  expect(ctrlJ).toBeTruthy();
+  expect(ctrlK).toBeTruthy();
+  ctrlJ.cb({ preventDefault: () => {} });
+  expect(state.lastModal.chooser.selectedItem).toBe(1);
+  ctrlK.cb({ preventDefault: () => {} });
+  expect(state.lastModal.chooser.selectedItem).toBe(0);
 });

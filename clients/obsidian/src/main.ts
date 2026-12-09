@@ -172,6 +172,43 @@ export class InboxPreviewView extends ItemView {
   }
 }
 
+function bindHomeRowModalKeys(modal: {
+  scope?: {
+    register(modifiers: string[], key: string, cb: (evt: KeyboardEvent) => boolean | undefined): void;
+  };
+  inputEl?: HTMLInputElement;
+  chooser?: {
+    selectedItem: number;
+    values?: unknown[];
+    setSelectedItem(idx: number, scroll?: boolean): void;
+  };
+}): void {
+  const move = (delta: number, evt?: KeyboardEvent): boolean => {
+    evt?.preventDefault();
+    if (modal.chooser && typeof modal.chooser.setSelectedItem === 'function') {
+      const len = modal.chooser.values?.length ?? 0;
+      if (len > 0) {
+        const next = (modal.chooser.selectedItem + delta + len) % len;
+        modal.chooser.setSelectedItem(next, true);
+      }
+      return false;
+    }
+    if (modal.inputEl && typeof KeyboardEvent !== 'undefined') {
+      const key = delta > 0 ? 'ArrowDown' : 'ArrowUp';
+      modal.inputEl.dispatchEvent(
+        new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }),
+      );
+    }
+    return false;
+  };
+  if (modal.scope && typeof modal.scope.register === 'function') {
+    modal.scope.register(['Ctrl'], 'j', (evt) => move(1, evt));
+    modal.scope.register(['Ctrl'], 'n', (evt) => move(1, evt));
+    modal.scope.register(['Ctrl'], 'k', (evt) => move(-1, evt));
+    modal.scope.register(['Ctrl'], 'p', (evt) => move(-1, evt));
+  }
+}
+
 class ReceiptLinkModal extends FuzzySuggestModal<ReceiptLinkItem> {
   items: ReceiptLinkItem[];
   onPick: (item: ReceiptLinkItem) => void;
@@ -180,9 +217,8 @@ class ReceiptLinkModal extends FuzzySuggestModal<ReceiptLinkItem> {
     super(app);
     this.items = items;
     this.onPick = onPick;
-    this.setPlaceholder(
-      'Open receipt artifact, subtask, or log in split (Enter = #1, or type 1-9 / filter)...',
-    );
+    this.setPlaceholder('Open receipt artifact, subtask, or log (Enter = #1, Ctrl+J/K = move, or filter)...');
+    bindHomeRowModalKeys(this);
   }
 
   override getItems(): ReceiptLinkItem[] {
@@ -208,8 +244,9 @@ class TaskSwitcherModal extends FuzzySuggestModal<TaskSwitchItem> {
     this.items = items;
     this.onPick = onPick;
     this.setPlaceholder(
-      'Switch Inbox task across all statuses (Enter = next, or type action/done/doing/later/new)...',
+      'Switch Inbox task (Enter = next, Ctrl+J/K = move, or type action/done/doing/later/new)...',
     );
+    bindHomeRowModalKeys(this);
   }
 
   override getItems(): TaskSwitchItem[] {
@@ -317,6 +354,14 @@ export class InboxObsidianPlugin extends Plugin {
         hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'J' }],
         callback: () => {
           this.openTaskSwitcher();
+        },
+      });
+      this.addCommand({
+        id: 'inbox-toggle-pane',
+        name: 'Toggle focus between Inbox receipt and preview pane',
+        hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'L' }],
+        callback: () => {
+          this.toggleReceiptPreviewPane();
         },
       });
     }
@@ -792,6 +837,24 @@ export class InboxObsidianPlugin extends Plugin {
     }
     await this.openLinkBeside(next.receipt, next.receipt);
     return next;
+  }
+
+  toggleReceiptPreviewPane(): boolean {
+    const livePrimary = this.primaryLeaf?.parent ? this.primaryLeaf : undefined;
+    const livePreview = this.previewLeaf?.parent
+      ? this.previewLeaf
+      : this.app.workspace.getLeavesOfType(PREVIEW_VIEW).find((l) => Boolean(l.parent));
+    const active = this.app.workspace.activeLeaf || undefined;
+    const target = active === livePrimary && livePreview ? livePreview : livePrimary || livePreview;
+    if (!target) {
+      new Notice('Inbox: no split pane to switch');
+      return false;
+    }
+    if (typeof this.app.workspace.setActiveLeaf === 'function') {
+      this.app.workspace.setActiveLeaf(target, { focus: true });
+    }
+    this.app.workspace.revealLeaf(target);
+    return true;
   }
 
   rightLeaf(): WorkspaceLeaf {

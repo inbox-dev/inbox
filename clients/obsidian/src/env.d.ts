@@ -51,6 +51,7 @@ declare module 'obsidian' {
       getLeavesOfType(type: string): WorkspaceLeaf[];
       getLeaf(split: string, direction?: string): WorkspaceLeaf;
       revealLeaf(leaf: WorkspaceLeaf): void;
+      setActiveLeaf?(leaf: WorkspaceLeaf, params?: { focus?: boolean }): void;
       on(event: string, callback: (...args: any[]) => unknown): unknown;
       openLinkText?(
         linktext: string,
@@ -111,6 +112,15 @@ declare module 'obsidian' {
 
   export abstract class FuzzySuggestModal<T> {
     app: App;
+    inputEl?: HTMLInputElement;
+    scope?: {
+      register(modifiers: string[], key: string, cb: (evt: KeyboardEvent) => boolean | undefined): void;
+    };
+    chooser?: {
+      selectedItem: number;
+      values?: unknown[];
+      setSelectedItem(idx: number, scroll?: boolean): void;
+    };
     constructor(app: App);
     setPlaceholder(placeholder: string): void;
     abstract getItems(): T[];

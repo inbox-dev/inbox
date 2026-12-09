@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { shell } from 'electron';
 import {
+  type App,
+  FuzzySuggestModal,
   ItemView,
   MarkdownRenderer,
   Notice,
@@ -32,6 +34,12 @@ import {
   TaskStore,
   type WorkspaceRef,
 } from '../../sdk/src/index.ts';
+import {
+  extractReceiptLinks,
+  findVisibleTaskRelPath,
+  pickNextPendingTask,
+  type ReceiptLinkItem,
+} from './keyboard.ts';
 
 export const PREVIEW_VIEW = 'inbox-preview';
 export const VISIBILITY_STYLE_ID = 'inbox-workspace-visibility';
@@ -162,6 +170,33 @@ export class InboxPreviewView extends ItemView {
   }
 }
 
+class ReceiptLinkModal extends FuzzySuggestModal<ReceiptLinkItem> {
+  items: ReceiptLinkItem[];
+  onPick: (item: ReceiptLinkItem) => void;
+
+  constructor(app: App, items: ReceiptLinkItem[], onPick: (item: ReceiptLinkItem) => void) {
+    super(app);
+    this.items = items;
+    this.onPick = onPick;
+    this.setPlaceholder(
+      'Open receipt artifact, subtask, or log in split (Enter = #1, or type 1-9 / filter)...',
+    );
+  }
+
+  override getItems(): ReceiptLinkItem[] {
+    return this.items;
+  }
+
+  override getItemText(item: ReceiptLinkItem): string {
+    const idx = this.items.indexOf(item) + 1;
+    return `${idx}. [${item.group}] ${item.label}`;
+  }
+
+  override onChooseItem(item: ReceiptLinkItem): void {
+    this.onPick(item);
+  }
+}
+
 export class InboxObsidianPlugin extends Plugin {
   store!: TaskStore;
   previewLeaf?: WorkspaceLeaf;
@@ -238,6 +273,22 @@ export class InboxObsidianPlugin extends Plugin {
             void this.submitActiveEditor();
           }
           return true;
+        },
+      });
+      this.addCommand({
+        id: 'inbox-open-link',
+        name: 'Open receipt artifact or link in split',
+        hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'O' }],
+        callback: () => {
+          this.openReceiptLinkPicker();
+        },
+      });
+      this.addCommand({
+        id: 'inbox-next-task',
+        name: 'Open next pending Inbox task',
+        hotkeys: [{ modifiers: ['Mod', 'Shift'], key: ']' }],
+        callback: () => {
+          void this.openNextPendingTask();
         },
       });
     }
@@ -591,6 +642,78 @@ export class InboxObsidianPlugin extends Plugin {
       return true;
     }
     return false;
+  }
+
+  activeReceiptSource(): { abs: string; task: TaskRecord; editor?: ObsidianEditor } | null {
+    const activeLeaf = this.app.workspace.activeLeaf || undefined;
+    const activeFile = activeLeaf?.view?.file as VaultFile | undefined;
+    if (activeFile?.path) {
+      const abs = vaultAbsPath(this.app, activeFile.path);
+      const ctx = this.primaryContext(abs);
+      if (ctx && 'dir' in ctx && ctx.dir) {
+        return { abs, task: ctx, editor: activeLeaf?.view?.editor as ObsidianEditor | undefined };
+      }
+    }
+    if (this.primaryFile?.path) {
+      const abs = vaultAbsPath(this.app, this.primaryFile.path);
+      const ctx = this.primaryContext(abs);
+      if (ctx && 'dir' in ctx && ctx.dir) {
+        return { abs, task: ctx, editor: this.primaryLeaf?.view?.editor as ObsidianEditor | undefined };
+      }
+    }
+    return null;
+  }
+
+  openReceiptLinkPicker(): boolean {
+    const source = this.activeReceiptSource();
+    if (!source) {
+      new Notice('Inbox: open a task receipt first');
+      return false;
+    }
+    const text =
+      typeof source.editor?.getValue === 'function'
+        ? source.editor.getValue()
+        : fs.existsSync(source.abs)
+          ? fs.readFileSync(source.abs, 'utf8')
+          : '';
+    const items = extractReceiptLinks(text);
+    if (items.length === 0) {
+      new Notice('Inbox: no links in current receipt');
+      return false;
+    }
+    const modal = new ReceiptLinkModal(this.app, items, (item) => {
+      void this.openLinkBeside(item.href, source.abs);
+    });
+    modal.open();
+    return true;
+  }
+
+  async openNextPendingTask(): Promise<TaskRecord | null> {
+    this.store.refresh();
+    const base = this.app.vault.adapter.getBasePath?.();
+    const vaultWs = base ? this.store.workspaceFor(base) : undefined;
+    const candidates = vaultWs
+      ? this.store.tasks.filter((t) => t.workspace.root === vaultWs.root)
+      : this.store.tasks;
+    const current = this.activeReceiptSource()?.task;
+    const next = pickNextPendingTask(candidates, current?.id);
+    if (!next) {
+      new Notice('Inbox: no pending tasks');
+      return null;
+    }
+    const rel = base ? findVisibleTaskRelPath(next, base) : '';
+    const vf = rel ? this.app.vault.getAbstractFileByPath(rel) : null;
+    if (vf) {
+      const targetLeaf =
+        this.primaryLeaf || this.app.workspace.activeLeaf || this.app.workspace.getLeaf('tab');
+      this.primaryLeaf = targetLeaf;
+      this.primaryFile = vf;
+      await targetLeaf.openFile(vf, { active: true });
+      this.app.workspace.revealLeaf(targetLeaf);
+      return next;
+    }
+    await this.openLinkBeside(next.receipt, next.receipt);
+    return next;
   }
 
   rightLeaf(): WorkspaceLeaf {

@@ -1,0 +1,156 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { real, type TaskRecord } from '../../sdk/src/index.ts';
+
+export type ReceiptLinkGroup = 'artifact' | 'task' | 'other' | 'log';
+
+export interface ReceiptLinkItem {
+  label: string;
+  href: string;
+  group: ReceiptLinkGroup;
+}
+
+const GROUP_RANK: Record<ReceiptLinkGroup, number> = {
+  artifact: 0,
+  task: 1,
+  other: 2,
+  log: 3,
+};
+
+const PENDING_RANK: Record<string, number> = {
+  'needs-you': 0,
+  'your-todo': 1,
+  review: 2,
+};
+
+const SKIP_TOP_DIRS = new Set(['projects', 'settings', 'attach', 'library', 'node_modules']);
+const MD_LINK_RE = /(!?)\[([^\]]+)\]\(([^)\s]+)\)/g;
+
+export function extractReceiptLinks(markdown: string): ReceiptLinkItem[] {
+  const normalized = markdown.replace(/\r\n/g, '\n');
+  let body = normalized;
+  if (normalized.startsWith('---\n')) {
+    const end = normalized.indexOf('\n---\n', 4);
+    if (end >= 0) {
+      body = normalized.slice(end + 5);
+    }
+  }
+
+  const items: ReceiptLinkItem[] = [];
+  const seen = new Set<string>();
+  let section: 'summary' | 'artifact' | 'session' | 'other' = 'summary';
+  let inFence = false;
+
+  for (const line of body.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+
+    if (trimmed.startsWith('## ')) {
+      const heading = trimmed.slice(3).trim().toLowerCase();
+      if (heading === 'reply' || heading === 'your reply' || heading === '回复' || heading === '你的答复') {
+        break;
+      }
+      if (heading === 'artifacts' || heading === '产物') {
+        section = 'artifact';
+      } else if (heading === 'session' || heading === '会话') {
+        section = 'session';
+      } else {
+        section = 'other';
+      }
+      continue;
+    }
+
+    MD_LINK_RE.lastIndex = 0;
+    for (let match = MD_LINK_RE.exec(line); match; match = MD_LINK_RE.exec(line)) {
+      if (match[1] === '!') continue;
+      const label = (match[2] ?? '').trim();
+      const href = (match[3] ?? '').trim().replace(/^<|>$/g, '');
+      if (!label || !href || href.startsWith('#') || seen.has(href)) continue;
+      seen.add(href);
+      items.push({
+        label,
+        href,
+        group: classifyLink(href, section),
+      });
+    }
+  }
+
+  return items.sort((a, b) => GROUP_RANK[a.group] - GROUP_RANK[b.group]);
+}
+
+function classifyLink(href: string, section: 'summary' | 'artifact' | 'session' | 'other'): ReceiptLinkGroup {
+  if (section === 'artifact') return 'artifact';
+  if (/\/\.inbox\/tasks\/[^/]+\/\.run\/(?:progress\.log|chat\.md)$/i.test(href)) return 'log';
+  if (/\/\.inbox\/tasks\/[^/]+\/receipt\.md$/i.test(href)) return 'task';
+  return 'other';
+}
+
+export function pickNextPendingTask(tasks: TaskRecord[], currentTaskId?: string): TaskRecord | null {
+  const pending = tasks
+    .filter((t) => Object.hasOwn(PENDING_RANK, t.status))
+    .sort((a, b) => {
+      const rankDiff = (PENDING_RANK[a.status] ?? 99) - (PENDING_RANK[b.status] ?? 99);
+      if (rankDiff !== 0) return rankDiff;
+      if (b.updated !== a.updated) return b.updated - a.updated;
+      return a.id.localeCompare(b.id);
+    });
+  if (pending.length === 0) return null;
+  if (!currentTaskId) return pending[0] ?? null;
+  const idx = pending.findIndex((t) => t.id === currentTaskId);
+  if (idx < 0) return pending[0] ?? null;
+  return pending[(idx + 1) % pending.length] ?? null;
+}
+
+export function findVisibleTaskRelPath(task: TaskRecord, vaultRoot: string): string {
+  const base = path.resolve(vaultRoot);
+  const wsRoot = path.resolve(task.workspace.root);
+  let receiptStat: fs.Stats | null = null;
+  try {
+    receiptStat = fs.statSync(task.receipt);
+  } catch {
+    receiptStat = null;
+  }
+  const receiptReal = real(task.receipt) || path.resolve(task.receipt);
+
+  let dirs: fs.Dirent[];
+  try {
+    dirs = fs.readdirSync(wsRoot, { withFileTypes: true });
+  } catch {
+    return '';
+  }
+
+  for (const dir of dirs) {
+    if (!dir.isDirectory() || dir.name.startsWith('.') || SKIP_TOP_DIRS.has(dir.name)) continue;
+    const dirAbs = path.join(wsRoot, dir.name);
+    const direct = path.join(dirAbs, `${task.id}.md`);
+    if (fs.existsSync(direct)) {
+      const rel = path.relative(base, direct).split(path.sep).join('/');
+      if (rel && !rel.startsWith('..')) return rel;
+    }
+    if (!receiptStat) continue;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dirAbs, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.name.endsWith('.md')) continue;
+      const candidate = path.join(dirAbs, entry.name);
+      try {
+        const st = fs.statSync(candidate);
+        if ((st.ino === receiptStat.ino && st.dev === receiptStat.dev) || real(candidate) === receiptReal) {
+          const rel = path.relative(base, candidate).split(path.sep).join('/');
+          if (rel && !rel.startsWith('..')) return rel;
+        }
+      } catch {
+        // ignore broken links
+      }
+    }
+  }
+  return '';
+}

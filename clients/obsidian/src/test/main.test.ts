@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   notices: [] as string[],
   externalUrls: [] as string[],
+  lastModal: null as any,
 }));
 
 vi.mock('electron', () => ({
@@ -56,10 +57,25 @@ vi.mock('obsidian', () => {
       state.notices.push(message);
     }
   }
+  class FuzzySuggestModal {
+    app: any;
+    placeholder = '';
+    constructor(app: any) {
+      this.app = app;
+    }
+    setPlaceholder(p: string) {
+      this.placeholder = p;
+    }
+    open() {
+      state.lastModal = this;
+    }
+    close() {}
+  }
   return {
     Plugin,
     ItemView,
     Notice,
+    FuzzySuggestModal,
     MarkdownRenderer: {
       renderMarkdown: vi.fn(async () => {}),
     },
@@ -379,4 +395,68 @@ test('handleFileOpen does not reopen a vanished primaryFile', async () => {
 
   expect(openedFiles.map((e) => e.leaf)).toEqual(['right']);
   expect(plugin.primaryFile).toBeUndefined();
+});
+
+test('openReceiptLinkPicker lists artifacts first and opens selection in right split', async () => {
+  const fx = makeFixture();
+  fs.writeFileSync(
+    fx.receipt,
+    [
+      '---',
+      'status: needs-you',
+      '---',
+      '## 摘要',
+      '',
+      '见 [子任务](/.inbox/tasks/child-1/receipt.md) 和 [说明](/.inbox/tasks/demo/scratch/note.md)。',
+      '',
+      '## 产物',
+      '',
+      '- [完整报告](/projects/inbox/artifacts/report.md)',
+      '',
+      '## 会话',
+      '',
+      '- [progress.log](/.inbox/tasks/demo/.run/progress.log) · [chat.md](/.inbox/tasks/demo/.run/chat.md)',
+      '',
+      '## 回复',
+      '',
+      '- [draft-ignored](/projects/inbox/artifacts/ignored.md)',
+    ].join('\n'),
+  );
+  const { plugin, openedFiles } = makeApp(fx.root);
+  await plugin.onload();
+
+  state.lastModal = null;
+  expect(plugin.openReceiptLinkPicker()).toBe(true);
+  expect(state.lastModal).toBeTruthy();
+  const items = state.lastModal.getItems();
+  expect(items.map((i: any) => i.group)).toEqual(['artifact', 'task', 'other', 'log', 'log']);
+  expect(state.lastModal.getItemText(items[0])).toBe('1. [artifact] 完整报告');
+
+  state.lastModal.onChooseItem(items[0]);
+  await new Promise((r) => setTimeout(r, 10));
+  expect(openedFiles).toContainEqual({
+    leaf: 'right',
+    file: { path: 'projects/inbox/artifacts/report.md' },
+  });
+});
+
+test('openNextPendingTask cycles needs-you -> your-todo -> review and opens visible hardlink', async () => {
+  const fx = makeFixture();
+  const task2Dir = path.join(fx.root, '.inbox', 'tasks', 'task-review');
+  fs.mkdirSync(path.join(task2Dir, '.run'), { recursive: true });
+  const task2Receipt = path.join(task2Dir, 'receipt.md');
+  fs.writeFileSync(task2Receipt, '---\nstatus: review\n---\n## 摘要\n\n完成\n\n## 回复\n');
+  fs.mkdirSync(path.join(fx.root, 'done'), { recursive: true });
+  fs.linkSync(task2Receipt, path.join(fx.root, 'done', 'task-review.md'));
+
+  const { plugin, openedFiles } = makeApp(fx.root);
+  await plugin.onload();
+
+  // Current active task is `demo` (needs-you), so next pending should jump to `task-review` (done/task-review.md).
+  const next = await plugin.openNextPendingTask();
+  expect(next?.id).toBe('task-review');
+  expect(openedFiles).toContainEqual({
+    leaf: 'left',
+    file: { path: 'done/task-review.md' },
+  });
 });

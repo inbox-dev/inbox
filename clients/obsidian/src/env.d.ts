@@ -108,4 +108,15 @@ declare module 'obsidian' {
   export class Notice {
     constructor(message: string);
   }
+
+  export abstract class FuzzySuggestModal<T> {
+    app: App;
+    constructor(app: App);
+    setPlaceholder(placeholder: string): void;
+    abstract getItems(): T[];
+    abstract getItemText(item: T): string;
+    abstract onChooseItem(item: T, evt: MouseEvent | KeyboardEvent): void;
+    open(): void;
+    close(): void;
+  }
 }

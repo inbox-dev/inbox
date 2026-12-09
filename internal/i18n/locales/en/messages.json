@@ -121,6 +121,7 @@
   "receipt.session.conversation": "Chat: %s",
   "receipt.session.id": "Session ID: %s",
   "receipt.session.id_label": "Session ID",
+  "receipt.session.parent_task": "Parent task: %s",
   "receipt.session.progress": "Progress: %s",
   "receipt.session.quota": "Quota: %s",
   "receipt.session.reasoning": "reasoning %s",

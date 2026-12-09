@@ -136,3 +136,49 @@ func TestStopHookRejectsInvalidHandoffLinks(t *testing.T) {
 		t.Fatalf("expected empty pass-through on valid links, got %s", out.String())
 	}
 }
+
+func TestDaemonProvenanceBidirectionalLinks(t *testing.T) {
+	ws := t.TempDir()
+	parentDir := filepath.Join(ws, ".inbox", "tasks", "parent-1")
+	childDir := filepath.Join(ws, ".inbox", "tasks", "child-1")
+	if err := os.MkdirAll(filepath.Join(parentDir, ".run"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(childDir, ".run"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(childDir, "request.md"), []byte("---\nproject: inbox\n---\nAudit hook guardrails and progressive disclosure\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(childDir, "receipt.md"), []byte("---\nstatus: closed\n---\n## 摘要\n\n完成\n\n## 回复\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(childDir, ".run", "chat.md"), []byte("# chat\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.RecordSubtask(parentDir, "child-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Parent -> Child includes receipt link, chat.md link, and request excerpt.
+	parentSubtasks := formatSubtasksSection(parentDir, "zh")
+	for _, want := range []string{
+		"[child-1](/.inbox/tasks/child-1/receipt.md)",
+		"[chat.md](/.inbox/tasks/child-1/.run/chat.md)",
+		"Audit hook guardrails and progressive disclosure",
+	} {
+		if !strings.Contains(parentSubtasks, want) {
+			t.Fatalf("expected parent subtasks section to contain %q, got:\n%s", want, parentSubtasks)
+		}
+	}
+
+	// Child -> Parent includes automatic back-link in ## Session.
+	parentLineZH := formatParentTaskLine(childDir, "parent-1", "zh")
+	if parentLineZH != "- 父任务：[parent-1](/.inbox/tasks/parent-1/receipt.md)\n" {
+		t.Fatalf("unexpected zh parent link: %q", parentLineZH)
+	}
+	parentLineEN := formatParentTaskLine(childDir, "parent-1", "en")
+	if parentLineEN != "- Parent task: [parent-1](/.inbox/tasks/parent-1/receipt.md)\n" {
+		t.Fatalf("unexpected en parent link: %q", parentLineEN)
+	}
+}

@@ -121,6 +121,7 @@
   "receipt.session.conversation": "对话：%s",
   "receipt.session.id": "会话 ID：%s",
   "receipt.session.id_label": "会话 ID",
+  "receipt.session.parent_task": "父任务：%s",
   "receipt.session.progress": "进度：%s",
   "receipt.session.quota": "额度：%s",
   "receipt.session.reasoning": "推理 %s",

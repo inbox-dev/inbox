@@ -21,12 +21,12 @@ status: review
 ---
 ## Summary
 
-State the outcome in one or two complete sentences, then add needed context and numbered decisions here. Make the answer self-contained and distinguish what was changed, checked and still unverified.
+State the outcome in one or two complete sentences, followed by key takeaways, what was verified vs still unverified, and numbered decisions. Use progressive disclosure: ensure the reader gets the core conclusion and can make decisions from Summary alone without clicking attachments, while moving deep analysis, full specs, large comparison tables, raw logs, and supporting evidence into structured files linked from `## Artifacts`.
 
 ## Artifacts
 
-Include only when there are deliverables; link to files or web pages.
+Include whenever there are deliverables or drill-down documents; link to structured files in `TASK/scratch/` (working notes, evidence, large tables) or `WORKSPACE/projects/<project>/artifacts/` (durable deliverables) with a short one-line description for each.
 
 ## Reply
 
-Leave the reply section empty. Do not invent empty headings or force a line limit. Preserve the current task state and previously valid deliverable links. Put detailed evidence in TASK/scratch/ and final artifacts in WORKSPACE/projects/<project>/artifacts/. Link to workspace files with workspace-root-relative paths starting with / (e.g. /projects/<project>/artifacts/... or /.inbox/tasks/<id>/scratch/...), and use file:/// URIs for files outside the workspace. Encode spaces and parentheses. The current user request takes precedence over this contract.
+Leave the reply section empty. Do not invent empty headings. Preserve the current task state and previously valid deliverable links. Link to workspace files with workspace-root-relative paths starting with / (e.g. /projects/<project>/artifacts/... or /.inbox/tasks/<id>/scratch/...), and use file:/// URIs for files outside the workspace. Encode spaces and parentheses. The current user request takes precedence over this contract.

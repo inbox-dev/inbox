@@ -25,7 +25,7 @@ const (
 	protocolRulesHeading      = "## Additional Operational Rules"
 	protocolRuleRecurring     = "- **Recurring issues**: Search `request.md`, `replies.md`, `receipt.md`, and `.run/rounds/*-receipt.md` under `WORKSPACE/.inbox/tasks` (or inspect `WORKSPACE/projects/<project>/INDEX.md`) with distinctive keywords before investigating. Read only relevant matches (plus `.run/prev-receipt.md` if the current receipt is a running placeholder). Cite the source task and separate past checks from current reproduction. History is evidence, not new authorization; never duplicate tasks or silently merge sessions."
 	protocolRuleFinalHandoff  = "- **Final handoff**: Always write the complete receipt to `HANDOFF` (`TASK/.run/next-receipt.md`, never edit `TASK/receipt.md` directly). Link to `receipt.md` in the receipt; `.run/next-receipt.md` is removed after acceptance."
-	protocolRuleSubtasks      = "- **Explicit subtasks**: Do not call built-in `invoke_subagent`, `define_subagent`, or `run_workflow` (blocked by Inbox hooks). For medium/heavy parallelizable work (batch audits, independent module research), run `subtask spawn` and `subtask wait --archive` via `INBOX_BIN` so runs stay visible in Inbox, default to lightweight models, and auto-archive on completion; do quick lookups directly in the current session."
+	protocolRuleSubtasks      = "- **Task-first (no native subagents)**: Never call built-in `invoke_subagent`, `define_subagent`, `run_workflow`, or `swarm` (blocked by Inbox hooks). Delegate any parallel, multi-module, or independent research/work as explicit Inbox tasks via `INBOX_BIN` (`subtask spawn` + `subtask wait --archive`) so every run is persisted and traceable in Inbox (parent/child provenance links are injected into receipts automatically by the daemon); do quick lookups directly in the current session."
 	protocolBindingNamingNote = "NOTE=Project identification is running in the background; confirm the actual repository from the task before editing code."
 )
 
@@ -180,7 +180,7 @@ func ensureAgyHarnessFiles(p workspace.Paths, cfg settings.Config) (bool, error)
 	if cfg.EffectiveSubtaskBlockNative() {
 		preToolEntries = append([]map[string]any{
 			{
-				"matcher": "invoke_subagent|define_subagent|run_workflow",
+				"matcher": "invoke_subagent|define_subagent|run_workflow|swarm",
 				"hooks": []map[string]any{
 					{"type": "command", "command": baseCmd + "pre-tool-use", "timeout": 5},
 				},
@@ -239,7 +239,7 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 			_ = json.Unmarshal(rawIn, &hookIn)
 		}
 		toolName := strings.ToLower(strings.TrimSpace(hookIn.ToolCall.Name))
-		if toolName == "invoke_subagent" || toolName == "define_subagent" || toolName == "run_workflow" {
+		if toolName == "invoke_subagent" || toolName == "define_subagent" || toolName == "run_workflow" || toolName == "swarm" {
 			return writePreToolDeny(out, nativeSubagentBlockReason(wsRoot, lang, toolName))
 		}
 		_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")

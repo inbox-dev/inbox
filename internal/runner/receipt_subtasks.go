@@ -6,10 +6,23 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
+
+const childRequestExcerptMaxRunes = 60
+
+func formatParentTaskLine(taskDir, parentID, lang string) string {
+	parentID = strings.TrimSpace(parentID)
+	if parentID == "" {
+		return ""
+	}
+	parentReceipt := filepath.Join(filepath.Dir(taskDir), parentID, "receipt.md")
+	link := labeledTaskLink(parentID, parentReceipt, taskDir)
+	return "- " + i18n.Tf(lang, "receipt.session.parent_task", link) + "\n"
+}
 
 func formatSubtasksSection(parentTaskDir, lang string) string {
 	refs, err := workspace.ReadSubtasks(parentTaskDir)
@@ -33,7 +46,7 @@ func formatSubtasksSection(parentTaskDir, lang string) string {
 		if addSubtaskUsage(meta.Usage, &sumIn, &sumCache, &sumOut) {
 			hasUsage = true
 		}
-		items = append(items, formatSubtaskItem(ref.ID, receiptPath, parentTaskDir, status, meta))
+		items = append(items, formatSubtaskItem(ref.ID, childDir, receiptPath, parentTaskDir, status, meta))
 	}
 	var b strings.Builder
 	b.WriteString("- " + i18n.Tf(lang, "receipt.session.subtasks", len(refs)) + "\n")
@@ -75,7 +88,7 @@ func addSubtaskUsage(raw json.RawMessage, sumIn, sumCache, sumOut *float64) bool
 	return hasUsage
 }
 
-func formatSubtaskItem(id, receiptPath, parentTaskDir, status string, meta workspace.Meta) string {
+func formatSubtaskItem(id, childDir, receiptPath, parentTaskDir, status string, meta workspace.Meta) string {
 	model := meta.ActiveModel
 	if model == "" {
 		model = meta.Model
@@ -92,10 +105,42 @@ func formatSubtaskItem(id, receiptPath, parentTaskDir, status string, meta works
 			badge += " · `" + cleanModel + "`"
 		}
 	}
-	link := workspace.ReceiptFileLink(receiptPath, parentTaskDir)
-	// Show the child task ID instead of generic "receipt.md" as link label.
-	if idx := strings.Index(link, "]("); idx > 0 {
-		link = "[" + id + link[idx:]
+	link := labeledTaskLink(id, receiptPath, parentTaskDir)
+	item := fmt.Sprintf("%s (%s)", link, badge)
+	chatPath := filepath.Join(childDir, ".run", "chat.md")
+	if info, err := os.Stat(chatPath); err == nil && info.Mode().IsRegular() {
+		item += " · " + workspace.ReceiptFileLink(chatPath, parentTaskDir)
 	}
-	return fmt.Sprintf("%s (%s)", link, badge)
+	if excerpt := childRequestExcerpt(childDir); excerpt != "" {
+		item += " — " + excerpt
+	}
+	return item
+}
+
+func labeledTaskLink(label, targetPath, fromTaskDir string) string {
+	link := workspace.ReceiptFileLink(targetPath, fromTaskDir)
+	if idx := strings.Index(link, "]("); idx > 0 {
+		return "[" + label + link[idx:]
+	}
+	return link
+}
+
+func childRequestExcerpt(childDir string) string {
+	raw, err := os.ReadFile(filepath.Join(childDir, "request.md"))
+	if err != nil {
+		return ""
+	}
+	_, body := workspace.ReadDocument(string(raw))
+	for _, line := range strings.Split(body, "\n") {
+		text := strings.Join(strings.Fields(strings.TrimLeft(strings.TrimSpace(line), "#>-* ")), " ")
+		if text == "" {
+			continue
+		}
+		if utf8.RuneCountInString(text) > childRequestExcerptMaxRunes {
+			runes := []rune(text)
+			return string(runes[:childRequestExcerptMaxRunes]) + "…"
+		}
+		return text
+	}
+	return ""
 }

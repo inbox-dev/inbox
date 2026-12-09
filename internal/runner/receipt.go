@@ -56,6 +56,9 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if usage := usageText(meta.Usage); usage != "" {
 		section += "- " + i18n.Tf(cfg.Language, "receipt.session.usage", usage) + "\n"
 	}
+	if parentLine := formatParentTaskLine(task, meta.Parent, cfg.Language); parentLine != "" {
+		section += parentLine
+	}
 	if subtasks := formatSubtasksSection(task, cfg.Language); subtasks != "" {
 		section += subtasks
 	}

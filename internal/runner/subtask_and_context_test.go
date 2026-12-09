@@ -541,11 +541,11 @@ func TestPreToolUseHookBlocksNativeSubagentsOnlyInsideInbox(t *testing.T) {
 		t.Fatalf("non-inbox session should allow invoke_subagent, got %s", out.String())
 	}
 
-	// 2. Inside Inbox: deny invoke_subagent, define_subagent, run_workflow; allow run_command.
+	// 2. Inside Inbox: deny invoke_subagent, define_subagent, run_workflow, swarm; allow run_command.
 	t.Setenv("INBOX_WORKSPACE", p.Root)
 	t.Setenv("INBOX_TASK_DIR", p.Task("demo-parent"))
 	t.Setenv("INBOX_LANGUAGE", "zh")
-	for _, blocked := range []string{"invoke_subagent", "define_subagent", "run_workflow"} {
+	for _, blocked := range []string{"invoke_subagent", "define_subagent", "run_workflow", "swarm"} {
 		out.Reset()
 		if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"toolCall":{"name":"`+blocked+`"}}`), &out); err != nil {
 			t.Fatal(err)

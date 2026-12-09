@@ -278,8 +278,8 @@ func TestSessionReceiptContextWindowAndSubtaskLinks(t *testing.T) {
 	if strings.Contains(agyDoc, "长会话提醒") || strings.Contains(agyDoc, "⚠️") {
 		t.Fatalf("unexpected nagging warning in receipt:\n%s", agyDoc)
 	}
-	if !strings.Contains(agyDoc, "上下文窗口：452K · 第 11 轮 · 271 步") {
-		t.Fatalf("missing compact context window metric:\n%s", agyDoc)
+	if !strings.Contains(agyDoc, "- 上下文窗口：452K\n") || strings.Contains(agyDoc, "第 11 轮") || strings.Contains(agyDoc, "271 步") {
+		t.Fatalf("unexpected context window line:\n%s", agyDoc)
 	}
 	wantZHSubtasks := "- 子任务（1）：\n  1. [audit-batch-1](/.inbox/tasks/audit-batch-1/receipt.md) (`closed` · `gemini-4-hydrogen/medium`)\n- 子任务汇总：input 120K · cache 2.5M · output 18K\n"
 	if !strings.Contains(agyDoc, wantZHSubtasks) {
@@ -297,13 +297,13 @@ func TestSessionReceiptContextWindowAndSubtaskLinks(t *testing.T) {
 		Usage:         json.RawMessage(`{"input_tokens":114000,"output_tokens":1200}`),
 	}
 	codexDocZH := sessionReceipt(workspace.Receipt("needs-you", "zh", "待确认。"), parentDir, cfg, codexMeta)
-	if !strings.Contains(codexDocZH, "上下文窗口：114K / 258K (44%) · 第 3 轮") {
-		t.Fatalf("unexpected codex zh context window metric:\n%s", codexDocZH)
+	if !strings.Contains(codexDocZH, "- 上下文窗口：114K / 258K (44%)\n") || strings.Contains(codexDocZH, "第 3 轮") {
+		t.Fatalf("unexpected codex zh context window line:\n%s", codexDocZH)
 	}
 	cfg.Language = "en"
 	codexDocEN := sessionReceipt(workspace.Receipt("needs-you", "en", "Confirm."), parentDir, cfg, codexMeta)
-	if !strings.Contains(codexDocEN, "Context window: 114K / 258K (44%) · round 3") {
-		t.Fatalf("unexpected codex en context window metric:\n%s", codexDocEN)
+	if !strings.Contains(codexDocEN, "- Context window: 114K / 258K (44%)\n") || strings.Contains(codexDocEN, "round 3") {
+		t.Fatalf("unexpected codex en context window line:\n%s", codexDocEN)
 	}
 	wantENSubtasks := "- Subtasks (1):\n  1. [audit-batch-1](/.inbox/tasks/audit-batch-1/receipt.md) (`closed` · `gemini-4-hydrogen/medium`)\n- Subtasks total: input 120K · cache 2.5M · output 18K\n"
 	if !strings.Contains(codexDocEN, wantENSubtasks) {
@@ -473,10 +473,10 @@ func TestPublishReadyReceiptIncludesCodexMetricsOnSingleWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	published := string(publishedRaw)
-	if !strings.Contains(published, "额度：5h 剩 75%") {
+	if !strings.Contains(published, "- 额度：5h 剩 75%") {
 		t.Fatalf("early codex handoff receipt missing quota:\n%s", published)
 	}
-	if !strings.Contains(published, "上下文窗口：114K / 258K (44%) · 第 2 轮") {
+	if !strings.Contains(published, "- 上下文窗口：114K / 258K (44%)\n") {
 		t.Fatalf("early codex handoff receipt missing context window:\n%s", published)
 	}
 	if strings.Contains(published, "session.svg") {

@@ -20,7 +20,7 @@ func TestSessionReceiptReplacesStaleInfoAndPreservesReply(t *testing.T) {
 	input := workspace.Receipt("review", "en", "Done\n\n## Session\n\nUser authored context") + "unsent reply\n"
 	got := sessionReceipt(input, t.TempDir(), cfg, meta)
 	got = sessionReceipt(got, t.TempDir(), cfg, meta)
-	if strings.Contains(got, "<!-- inbox-session:") || strings.Count(got, "\n## Session\n") != 2 || !strings.Contains(got, "User authored context") || !strings.Contains(got, "active-model") || !strings.Contains(got, "75%") || !strings.Contains(got, "input_tokens 3") || !strings.Contains(got, "Progress: [progress.log]") || strings.Index(got, "[progress.log]") > strings.Index(got, "[chat.md]") {
+	if strings.Contains(got, "<!-- inbox-session:") || strings.Count(got, "\n## Session\n") != 2 || !strings.Contains(got, "User authored context") || !strings.Contains(got, `model: "normal-model"`) || !strings.Contains(got, "- Quota: 5h: 75% left\n") || strings.Contains(got, "input_tokens") || strings.Contains(got, "Session ID") || !strings.Contains(got, "\n\nProgress: [progress.log]") || strings.Index(got, "[progress.log]") > strings.Index(got, "[chat.md]") {
 		t.Fatal(got)
 	}
 	// Legacy HTML comment markers are stripped cleanly on refresh.
@@ -48,8 +48,8 @@ func TestSessionReceiptReplacesStaleInfoAndPreservesReply(t *testing.T) {
 	}
 	idleInput := workspace.Receipt("review", "en", "Done")
 	idleGot := sessionReceipt(idleInput, t.TempDir(), cfg, meta)
-	if !strings.Contains(idleGot, "Continue in terminal:") || !strings.Contains(idleGot, "Session ID: `id`") {
-		t.Fatalf("idle receipt should include resume command and session id:\n%s", idleGot)
+	if !strings.Contains(idleGot, "\n\nContinue in terminal:\n\n```sh\n") || strings.Contains(idleGot, "Session ID") {
+		t.Fatalf("idle receipt should include fenced resume command without session id line:\n%s", idleGot)
 	}
 	if !strings.HasSuffix(idleGot, "## Reply\n\n") {
 		t.Fatalf("idle receipt should leave a blank line below the reply heading:\n%q", idleGot)
@@ -128,8 +128,10 @@ func TestSyncTaskModelAndEffortFromReceiptFrontmatter(t *testing.T) {
 	}
 
 	// 2. Idle effort change keeps SessionID and normalizes casing.
-	if handled, raw := syncDoc(&meta, map[string]string{"status": "needs-you", "engine": "agy", "model": "gemini-flash", "effort": "MEDIUM"}, nil); handled || meta.Effort != "medium" || meta.ActiveEffort != "medium" || meta.ReceiptEffort != "medium" || meta.SessionID != "sess-keep" || (!strings.Contains(raw, "推理 `medium`") && !strings.Contains(raw, "推理 medium")) {
+	if handled, raw := syncDoc(&meta, map[string]string{"status": "needs-you", "engine": "agy", "model": "gemini-flash", "effort": "MEDIUM"}, nil); handled || meta.Effort != "medium" || meta.ActiveEffort != "medium" || meta.ReceiptEffort != "medium" || meta.SessionID != "sess-keep" {
 		t.Fatalf("idle effort change mismatch: handled=%t meta=%+v\n%s", handled, meta, raw)
+	} else if fm, _ := workspace.ReadDocument(raw); fm["effort"] != "medium" {
+		t.Fatalf("expected normalized effort in receipt frontmatter: fm=%+v\n%s", fm, raw)
 	}
 
 	// 3. Clearing effort resets to engine default.

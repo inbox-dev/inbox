@@ -30,48 +30,39 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		}
 		fm["effort"] = fmEffort
 	}
-	model, effort := meta.ActiveModel, meta.ActiveEffort
+	model := meta.ActiveModel
 	if model == "" {
 		model = meta.Model
 	}
-	if effort == "" {
-		effort = meta.Effort
-	}
 	isRunning := fm["status"] == "running"
-	modelPart := fmt.Sprintf("%s: `%s` · `%s`", i18n.T(cfg.Language, "receipt.session.agent_model"), cleanInlineCode(meta.Engine), cleanInlineCode(model))
-	if effort != "" {
-		modelPart += " · " + i18n.Tf(cfg.Language, "receipt.session.reasoning", cleanInlineCode(effort))
-	}
-	if meta.ServiceTier != "" && !strings.EqualFold(meta.ServiceTier, "default") {
-		modelPart += " · " + i18n.Tf(cfg.Language, "receipt.session.service", cleanInlineCode(meta.ServiceTier))
-	}
-	metaParts := []string{modelPart}
+	var bullets []string
 	if quota := formatQuotaText(meta.Engine, meta.Quota, model, cfg.Language); quota != "" {
-		metaParts = append(metaParts, i18n.Tf(cfg.Language, "receipt.session.quota", quota))
+		bullets = append(bullets, "- "+i18n.Tf(cfg.Language, "receipt.session.quota", quota)+"\n")
 	}
-	if ctxWindow := formatContextWindowLine(meta, cfg.Language); ctxWindow != "" {
-		metaParts = append(metaParts, i18n.Tf(cfg.Language, "receipt.session.context_window", ctxWindow))
+	if ctxWindow := formatContextWindowLine(meta); ctxWindow != "" {
+		bullets = append(bullets, "- "+i18n.Tf(cfg.Language, "receipt.session.context_window", ctxWindow)+"\n")
 	}
-	if usage := usageText(meta.Usage); usage != "" {
-		metaParts = append(metaParts, i18n.Tf(cfg.Language, "receipt.session.usage", usage))
+	if parentLine := formatParentTaskLine(task, meta.Parent, cfg.Language); parentLine != "" {
+		bullets = append(bullets, parentLine)
 	}
-	section := "## " + i18n.T(cfg.Language, "receipt.heading.session") + "\n\n- " + strings.Join(metaParts, " · ") + "\n"
-	section += formatParentTaskLine(task, meta.Parent, cfg.Language) + formatSubtasksSection(task, cfg.Language)
-	linksLine := i18n.Tf(cfg.Language, "receipt.session.progress", workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task)) +
-		" · " + i18n.Tf(cfg.Language, "receipt.session.conversation", workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task))
+	if subtasks := formatSubtasksSection(task, cfg.Language); subtasks != "" {
+		bullets = append(bullets, subtasks)
+	}
+	section := "## " + i18n.T(cfg.Language, "receipt.heading.session") + "\n\n"
+	if len(bullets) > 0 {
+		section += strings.Join(bullets, "") + "\n"
+	}
+	section += i18n.Tf(cfg.Language, "receipt.session.progress", workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task)) +
+		" · " + i18n.Tf(cfg.Language, "receipt.session.conversation", workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task)) + "\n"
 	if !isRunning && meta.SessionID != "" {
-		linksLine += " · " + i18n.Tf(cfg.Language, "receipt.session.id", "`"+cleanInlineCode(meta.SessionID)+"`")
-	}
-	section += linksLine + "\n"
-	if !isRunning && meta.SessionID != "" {
-		cmd := cfg.Engines[meta.Engine].Command
-		if cmd == "" {
-			cmd = meta.Engine
+		command := cfg.Engines[meta.Engine].Command
+		if command == "" {
+			command = meta.Engine
 		}
 		if project := cfg.Projects[meta.Project]; project != "" {
 			if adapter, ok := executors.Get(meta.Engine); ok {
-				if resumeCmd := strings.TrimSpace(adapter.ResumeHint(cleanInlineCode(cmd), cleanInlineCode(project), cleanInlineCode(meta.SessionID))); resumeCmd != "" {
-					section += i18n.T(cfg.Language, "receipt.session.terminal_resume") + " `" + cleanInlineCode(resumeCmd) + "`\n"
+				if resumeCmd := strings.TrimSpace(adapter.ResumeHint(cleanInlineCode(command), cleanInlineCode(project), cleanInlineCode(meta.SessionID))); resumeCmd != "" {
+					section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\n" + resumeCmd + "\n```\n"
 				}
 			}
 		}
@@ -131,48 +122,16 @@ func usageNumber(values map[string]json.RawMessage, keys ...string) (float64, bo
 	return 0, false
 }
 
-func usageText(raw json.RawMessage) string {
-	var values map[string]json.RawMessage
-	if json.Unmarshal(raw, &values) != nil {
-		return ""
-	}
-	var parts []string
-	if v, ok := usageNumber(values, "input_tokens"); ok {
-		parts = append(parts, "input_tokens "+formatTokenCount(v))
-	}
-	if v, ok := usageNumber(values, "cache_read_tokens", "cached_input_tokens"); ok && v > 0 {
-		parts = append(parts, "cache_read "+formatTokenCount(v))
-	}
-	if v, ok := usageNumber(values, "output_tokens"); ok {
-		parts = append(parts, "output_tokens "+formatTokenCount(v))
-	}
-	if v, ok := usageNumber(values, "thinking_tokens"); ok && v > 0 {
-		parts = append(parts, "thinking "+formatTokenCount(v))
-	}
-	if v, ok := usageNumber(values, "total_tokens"); ok {
-		parts = append(parts, "total_tokens "+formatTokenCount(v))
-	}
-	return strings.Join(parts, " · ")
-}
-
-func formatContextWindowLine(meta workspace.Meta, lang string) string {
+func formatContextWindowLine(meta workspace.Meta) string {
 	if meta.ContextTokens <= 0 {
 		return ""
 	}
 	used := formatTokenCount(float64(meta.ContextTokens))
-	primary := used
 	if meta.ContextWindow > 0 {
 		pct := math.Round(float64(meta.ContextTokens) * 100 / float64(meta.ContextWindow))
-		primary = fmt.Sprintf("%s / %s (%.0f%%)", used, formatTokenCount(float64(meta.ContextWindow)), pct)
+		return fmt.Sprintf("%s / %s (%.0f%%)", used, formatTokenCount(float64(meta.ContextWindow)), pct)
 	}
-	parts := []string{primary}
-	if meta.Round > 0 {
-		parts = append(parts, i18n.Tf(lang, "receipt.session.round", meta.Round))
-	}
-	if meta.Steps > 0 {
-		parts = append(parts, i18n.Tf(lang, "receipt.session.steps", meta.Steps))
-	}
-	return strings.Join(parts, " · ")
+	return used
 }
 
 func cleanInlineCode(v string) string {

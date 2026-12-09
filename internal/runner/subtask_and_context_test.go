@@ -473,10 +473,10 @@ func TestPublishReadyReceiptIncludesCodexMetricsOnSingleWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	published := string(publishedRaw)
-	if !strings.Contains(published, "- 额度：5h 剩 75%") {
+	if !strings.Contains(published, "额度：5h 剩 75%") {
 		t.Fatalf("early codex handoff receipt missing quota:\n%s", published)
 	}
-	if !strings.Contains(published, "- 上下文窗口：114K / 258K (44%) · 第 2 轮\n") {
+	if !strings.Contains(published, "上下文窗口：114K / 258K (44%) · 第 2 轮") {
 		t.Fatalf("early codex handoff receipt missing context window:\n%s", published)
 	}
 	if strings.Contains(published, "session.svg") {

@@ -107,6 +107,7 @@
   "plugin.dreaming.prompt_fragment": "Dreaming knowledge plugin is enabled. If this task relates to previous work, check the relevant project's INDEX.md and one or two knowledge pages under %s/<project>/knowledge/. Treat historical or agent-consolidated notes as leads; verify current facts and cite original records when answering history questions.\n",
   "quota.remaining": "%s: %s left",
   "quota.reset": "(resets %s)",
+  "receipt.artifacts.earlier_summary": "Earlier artifacts (%d)",
   "receipt.commands.active": "| Command (write under `## Reply` and save) | Action |\n|---|---|\n| Any text | Follow up in this session |\n| `later` | Defer to `later/` |\n| `close` | Close and archive |",
   "receipt.commands.closed": "| Command (write under `## Reply` and save) | Action |\n|---|---|\n| `restore` | Reopen this task |",
   "receipt.commands.later": "| Command (write under `## Reply` and save) | Action |\n|---|---|\n| `now` | Resume to active view |\n| Any text | Follow up immediately |\n| `close` | Close and archive |",

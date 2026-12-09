@@ -107,6 +107,7 @@
   "plugin.dreaming.prompt_fragment": "Dreaming 知识插件已启用。如果本任务涉及过去的工作，请先查看 %s/<project>/INDEX.md 与 knowledge/ 下的相关主题页；历史记录和 AI 整理内容仅作线索，当前事实仍需核验，回答历史问题时请附原始记录链接。\n",
   "quota.remaining": "%s 剩 %s",
   "quota.reset": "(%s 重置)",
+  "receipt.artifacts.earlier_summary": "更早产物（%d）",
   "receipt.commands.active": "| 可用命令（写入 `## 回复` 并保存） | 说明 |\n|---|---|\n| 任意文字 | 继续对话 |\n| `later` | 移入暂缓区 |\n| `close` | 关闭并归档 |",
   "receipt.commands.closed": "| 可用命令（写入 `## 回复` 并保存） | 说明 |\n|---|---|\n| `restore` | 重新打开此任务 |",
   "receipt.commands.later": "| 可用命令（写入 `## 回复` 并保存） | 说明 |\n|---|---|\n| `now` | 恢复回活跃视图 |\n| 任意文字 | 立即续跑 |\n| `close` | 关闭并归档 |",

@@ -312,7 +312,7 @@ func (s *Service) archiveRoundReceiptForQueue(task string, cfg settings.Config, 
 	now := time.Now()
 	fm["updated"] = workspace.FormatTimestamp(now)
 	replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
-	archived := []byte(sessionReceipt(strings.TrimRight(workspace.Document(fm, body), "\n")+"\n\n"+replyHeading+"\n", task, cfg, *meta))
+	archived := []byte(sessionReceipt(strings.TrimRight(workspace.Document(fm, mergePreviousReceiptArtifacts(body, task, s.paths.Root, cfg.Language)), "\n")+"\n\n"+replyHeading+"\n", task, cfg, *meta))
 	prev := filepath.Join(task, ".run", "rounds", strconv.Itoa(meta.Round)+"-receipt.md")
 	_ = os.MkdirAll(filepath.Dir(prev), 0755)
 	_ = workspace.AtomicWrite(prev, archived, 0600)

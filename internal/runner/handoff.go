@@ -321,7 +321,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	}
 	now := time.Now()
 	fm["updated"] = workspace.FormatTimestamp(now)
-	head = workspace.Document(fm, body)
+	head = workspace.Document(fm, mergePreviousReceiptArtifacts(body, task, s.paths.Root, cfg.Language))
 	replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
 	next = []byte(strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n")
 	next = []byte(sessionReceipt(string(next), task, cfg, meta))

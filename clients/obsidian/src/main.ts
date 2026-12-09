@@ -286,7 +286,7 @@ export class InboxObsidianPlugin extends Plugin {
       this.addCommand({
         id: 'inbox-next-task',
         name: 'Open next pending Inbox task',
-        hotkeys: [{ modifiers: ['Mod', 'Shift'], key: ']' }],
+        hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'J' }],
         callback: () => {
           void this.openNextPendingTask();
         },
@@ -701,11 +701,15 @@ export class InboxObsidianPlugin extends Plugin {
       new Notice('Inbox: no pending tasks');
       return null;
     }
+    if (current && next.id === current.id) {
+      new Notice('Inbox: already on the only pending task');
+      return next;
+    }
     const rel = base ? findVisibleTaskRelPath(next, base) : '';
     const vf = rel ? this.app.vault.getAbstractFileByPath(rel) : null;
     if (vf) {
-      const targetLeaf =
-        this.primaryLeaf || this.app.workspace.activeLeaf || this.app.workspace.getLeaf('tab');
+      const livePrimary = this.primaryLeaf?.parent ? this.primaryLeaf : undefined;
+      const targetLeaf = livePrimary || this.app.workspace.activeLeaf || this.app.workspace.getLeaf('tab');
       this.primaryLeaf = targetLeaf;
       this.primaryFile = vf;
       await targetLeaf.openFile(vf, { active: true });

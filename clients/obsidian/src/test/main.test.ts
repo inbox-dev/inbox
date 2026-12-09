@@ -459,4 +459,16 @@ test('openNextPendingTask cycles needs-you -> your-todo -> review and opens visi
     leaf: 'left',
     file: { path: 'done/task-review.md' },
   });
+
+  // Detached primaryLeaf (parent=undefined) falls back cleanly instead of silently failing.
+  plugin.primaryLeaf = {
+    parent: undefined,
+    view: {},
+    openFile: vi.fn(async () => {
+      throw new Error('should not open on detached leaf');
+    }),
+    setViewState: vi.fn(async () => {}),
+  } as any;
+  const wrapped = await plugin.openNextPendingTask();
+  expect(wrapped?.id).toBe('task-review');
 });

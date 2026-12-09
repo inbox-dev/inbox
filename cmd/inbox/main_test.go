@@ -384,7 +384,7 @@ func TestChineseWorkspaceInitDoctorAndWelcome(t *testing.T) {
 		t.Fatal(err)
 	}
 	welcome := out.String()
-	if !strings.Contains(welcome, "## 摘要") || !strings.Contains(welcome, "## 回复") || !strings.Contains(welcome, "projects/default/") {
+	if !strings.Contains(welcome, "## 摘要") || !strings.Contains(welcome, "## 回复") || !strings.Contains(welcome, "projects/_general/") {
 		t.Fatalf("unexpected zh welcome receipt:\n%s", welcome)
 	}
 	newMD, err := os.ReadFile(filepath.Join(root, "new.md"))

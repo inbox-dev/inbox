@@ -184,7 +184,6 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 	if strings.TrimSpace(body) == "" {
 		return nil
 	}
-	clean := workspace.Document(fm, strings.TrimSpace(body)+"\n")
 	// Programmatic submissions in .inbox/queue/ are written atomically by `inbox submit`
 	// or `inbox api submit` and should not sit behind editor-save quiet debounce.
 	if compose && !quiet(source, cfg.QuietSeconds) {
@@ -212,16 +211,7 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 	if parent != "" && !workspace.SafeID(parent) {
 		return fmt.Errorf("invalid parent task id %q", parent)
 	}
-	needSlug := explicitSlug == "" && (compose || workspace.NewID(title) == "task")
-	needProject := isAutoProject(cfg, fm["project"]) && len(cfg.Projects) > 1 && parent == ""
-	var naming *workspace.PendingNaming
-	if cfg.AutoClassify && (needSlug || needProject) {
-		naming = &workspace.PendingNaming{Slug: needSlug, Project: needProject}
-		if needSlug {
-			digest := sha256.Sum256([]byte(source + "\x00" + clean))
-			title = "pending-" + hex.EncodeToString(digest[:6])
-		}
-	}
+	title, clean, naming := planIntakeNaming(cfg, fm, body, source, title, explicitSlug, parent, compose)
 	current, err := os.ReadFile(source)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -376,17 +366,7 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 	if parent != "" && !workspace.SafeID(parent) {
 		return fmt.Errorf("invalid parent task id %q", parent)
 	}
-	project := strings.TrimSpace(fm["project"])
-	if isAutoProject(cfg, project) {
-		if parent != "" {
-			if pmeta, err := workspace.ReadMeta(s.paths.Task(parent)); err == nil && strings.TrimSpace(pmeta.Project) != "" {
-				project = strings.TrimSpace(pmeta.Project)
-			}
-		}
-		if isAutoProject(cfg, project) {
-			project = cfg.DefaultProject
-		}
-	}
+	project, naming := s.resolveIntakeProject(cfg, fm["project"], parent, body, naming)
 	engine, model, effort := resolveIntakeModel(cfg, fm)
 	meta := workspace.Meta{Project: project, Goal: fm["goal"], Engine: engine, Model: model, Effort: effort, Schedule: schedule, Parent: parent, Queued: true, Naming: naming}
 	if err := workspace.WriteMeta(stage, meta); err != nil {
@@ -419,9 +399,5 @@ func (s *Service) createNamed(ctx context.Context, cfg settings.Config, title, r
 	if queueOnly {
 		return nil
 	}
-	if meta.IsSubtask() && !s.canStartSubtask(cfg) {
-		slog.Info("subtask queued for concurrency slot", "task", filepath.Base(taskPath), "parent", parent, "active_subtasks", s.activeSubtaskCount(), "limit", cfg.EffectiveSubtaskMaxConcurrent())
-		return nil
-	}
-	return s.start(ctx, cfg, taskPath, "", false)
+	return s.dispatchCreatedTask(ctx, cfg, taskPath, parent, meta, naming)
 }

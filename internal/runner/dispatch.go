@@ -57,16 +57,17 @@ func (state *eventState) updateTurn(turn executor.TurnState) {
 }
 
 type dispatchTarget struct {
-	meta      workspace.Meta
-	selection string
-	model     string
-	effort    string
-	engine    settings.Engine
-	adapter   executor.Executor
-	caps      executor.Capabilities
-	project   string
-	binary    string
-	resume    bool
+	meta            workspace.Meta
+	selection       string
+	model           string
+	effort          string
+	engine          settings.Engine
+	adapter         executor.Executor
+	caps            executor.Capabilities
+	project         string
+	binary          string
+	resume          bool
+	projectSwitched bool
 }
 
 func (s *Service) start(parent context.Context, cfg settings.Config, task, answer string, resume bool) error {
@@ -87,18 +88,17 @@ func (s *Service) resolveDispatchTarget(cfg settings.Config, task, answer string
 	if !supported {
 		return nil, fmt.Errorf("unknown engine %q", selection)
 	}
-	project := cfg.Projects[meta.Project]
-	if project == "" {
-		return nil, fmt.Errorf("project %q is not configured", meta.Project)
-	}
-	st, err := os.Stat(project)
+	project, err := resolveProjectDir(s.paths.Root, cfg, meta.Project)
 	if err != nil {
-		return nil, fmt.Errorf("project %q: %w", meta.Project, err)
-	}
-	if !st.IsDir() {
-		return nil, fmt.Errorf("project is not a directory")
+		return nil, err
 	}
 	caps := executor.CapabilitiesOf(adapter)
+	projectSwitched := false
+	if resume && meta.ActiveProject != "" && meta.ActiveProject != activeProjectKey(meta.Project) {
+		meta.ResetSession()
+		resume = false
+		projectSwitched = true
+	}
 	if resume && meta.Engine != "" && (meta.Engine != selection || caps.ResetSessionOnModelChange && meta.ActiveModel != "" && meta.ActiveModel != model) {
 		meta.ResetSession()
 		resume = false
@@ -134,7 +134,7 @@ func (s *Service) resolveDispatchTarget(cfg settings.Config, task, answer string
 	}
 	return &dispatchTarget{
 		meta: meta, selection: selection, model: model, effort: effort,
-		engine: engine, adapter: adapter, caps: caps, project: project, binary: binary, resume: resume,
+		engine: engine, adapter: adapter, caps: caps, project: project, binary: binary, resume: resume, projectSwitched: projectSwitched,
 	}, nil
 }
 
@@ -145,17 +145,20 @@ func (s *Service) buildLaunchCommand(parent context.Context, cfg settings.Config
 	if goal == "" {
 		goal = strings.TrimSpace(requestFields["goal"])
 	}
-	namingProject := t.meta.Naming != nil && t.meta.Naming.Project
 	resumeSession := ""
 	if t.resume {
 		resumeSession = t.meta.SessionID
 	}
-	taskEnv := s.buildTaskEnv(task, id, goal, t.meta.Parent, roundID, resumeSession, namingProject, cfg.Language)
-	nativeProtocol, devInstructions := s.resolveProtocol(cfg, task, goal, t.meta.Parent, namingProject, t.resume, t.caps)
+	taskEnv := s.buildTaskEnv(task, id, goal, t.meta.Parent, roundID, resumeSession, cfg.Language)
+	nativeProtocol, devInstructions := s.resolveProtocol(cfg, task, goal, t.meta.Parent, t.resume, t.caps)
 	if err := os.MkdirAll(filepath.Join(task, "scratch"), 0755); err != nil {
 		return executor.Command{}, err
 	}
 	prompt := s.buildPrompt(task, request, answer, t.resume, nativeProtocol, cfg)
+	if t.projectSwitched {
+		chatPath := filepath.Join(task, ".run", "chat.md")
+		prompt = fmt.Sprintf("[Project switched to %s; fresh session started in %s. Read %s for prior conversation context.]\n\n%s", activeProjectKey(t.meta.Project), t.project, chatPath, prompt)
+	}
 	runDir := filepath.Join(task, ".run")
 	draft := filepath.Join(runDir, "next-receipt.md")
 	if _, err := os.Stat(draft); err == nil {
@@ -185,6 +188,7 @@ func (s *Service) buildLaunchCommand(parent context.Context, cfg settings.Config
 func applyRoundStartMeta(meta *workspace.Meta, t *dispatchTarget, pid int, started, answer string, request []byte, retry *workspace.AgyStartRetry) {
 	meta.Engine, meta.Model, meta.Effort = t.selection, t.model, t.effort
 	meta.ActiveModel, meta.ActiveEffort, meta.ServiceTier = t.model, t.effort, "default"
+	meta.ActiveProject = activeProjectKey(meta.Project)
 	meta.PID = pid
 	meta.ProcessIdentity = processIdentity(pid)
 	meta.Queued = false

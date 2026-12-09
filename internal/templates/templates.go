@@ -57,13 +57,8 @@ func formatFrontmatterLine(key, value string) string {
 }
 
 func composeDefaults(cfg settings.Config) (project, engine, model, effort string) {
-	project = "auto"
-	if !cfg.AutoClassify && cfg.DefaultProject != "" {
-		project = cfg.DefaultProject
-	} else if len(cfg.Projects) == 1 && cfg.DefaultProject != "" {
-		project = cfg.DefaultProject
-	} else if cfg.Projects["auto"] != "" {
-		project = ""
+	if len(cfg.Projects) > 0 && cfg.Projects["auto"] == "" {
+		project = "auto"
 	}
 	engine = strings.TrimSpace(cfg.DefaultExecutor)
 	if selected, ok := cfg.Engines[engine]; ok {

@@ -83,7 +83,7 @@ func run(args []string, in io.Reader, out, errOut io.Writer) error {
 	case "list":
 		return listCommand(p, args[1:], out)
 	case "projects":
-		return projectsCommand(p, args[1:], out)
+		return projectsCommand(p, args[1:], in, out)
 	case "archive":
 		return archiveCommand(p, args[1:], out)
 	case "search":

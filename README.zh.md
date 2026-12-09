@@ -118,7 +118,8 @@ inbox projects && inbox search "仓库"
 | `inbox show [--path] ID` | 打印任务回执（`--path` 输出文件路径） |
 | `inbox reply ID [TEXT]` | 继续对话或发控制指令（`stop` / `later` / `now` / `close` / `restore`） |
 | `inbox close ID` | 关闭并归档任务 |
-| `inbox projects` / `archive` / `search` | 浏览项目列表、按月归档和全文历史搜索 |
+| `inbox projects [add\|import\|rm]` | 管理已注册仓库（支持从 Codex / VS Code / Cursor 一键导入或扫描目录）与项目总览 |
+| `inbox archive` / `search` | 浏览按月归档和全文历史搜索 |
 | `inbox service plan\|install\|uninstall` | 注册系统后台服务（`launchd` / `systemd` / Task Scheduler） |
 | `inbox api <subcommand>` | Client Interface v1（`internal/api/types.go`）JSON 命令 |
 

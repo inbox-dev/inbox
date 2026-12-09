@@ -6,7 +6,7 @@ inbox [--workspace PATH] COMMAND
   run [--once]                   运行工作区监视进程
   list [--all] [--project NAME] [--json]  工作视图：列出活跃任务（加 --all 含归档）
   show [--path] ID               查看指定任务的当前回执（加 --path 输出文件路径）
-  projects [--json]              回顾视图：按项目查看任务与资产总览
+  projects [add|import|rm] [--json]  管理已注册仓库与按项目总览（支持从 Codex / IDE 一键导入）
   archive [--project NAME] [--json]       回顾视图：按项目和日期查看已归档任务
   search [--json] [--project NAME] 关键词  搜索活跃任务与归档历史
   submit [--id NAME] [--plugin dreaming] [TEXT]

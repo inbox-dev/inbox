@@ -65,18 +65,13 @@ func (r *roundIO) closeAll() {
 	_ = r.stderr.Close()
 }
 
-func (s *Service) buildTaskEnv(task, id, goal, parent, roundID, sessionID string, namingProject bool, lang string) []string {
-	namingVal := "0"
-	if namingProject {
-		namingVal = "1"
-	}
+func (s *Service) buildTaskEnv(task, id, goal, parent, roundID, sessionID, lang string) []string {
 	env := []string{
 		"INBOX_WORKSPACE=" + s.paths.Root,
 		"INBOX_TASK_DIR=" + task,
 		"INBOX_TASK_ID=" + id,
 		"INBOX_HANDOFF_PATH=" + filepath.Join(task, ".run", "next-receipt.md"),
 		"INBOX_LANGUAGE=" + lang,
-		"INBOX_PROJECT_NAMING=" + namingVal,
 	}
 	if roundID != "" {
 		env = append(env, "INBOX_ROUND_ID="+roundID)
@@ -96,7 +91,7 @@ func (s *Service) buildTaskEnv(task, id, goal, parent, roundID, sessionID string
 	return env
 }
 
-func (s *Service) resolveProtocol(cfg settings.Config, task, goal, parent string, namingProject, resume bool, caps executor.Capabilities) (bool, string) {
+func (s *Service) resolveProtocol(cfg settings.Config, task, goal, parent string, resume bool, caps executor.Capabilities) (bool, string) {
 	if caps.WorkspaceHooksProtocol {
 		if ready, hookErr := ensureAgyHarnessFiles(s.paths, cfg); hookErr != nil {
 			slog.Warn("agy harness protocol sync failed; falling back to inline prompt", "error", hookErr)
@@ -107,7 +102,7 @@ func (s *Service) resolveProtocol(cfg settings.Config, task, goal, parent string
 	}
 	if caps.InlineDeveloperInstructions {
 		if !resume {
-			return true, staticInboxProtocol(s.paths, cfg) + "\n" + taskBindingBlock(s.paths.Root, task, goal, parent, namingProject, cfg.Language)
+			return true, staticInboxProtocol(s.paths, cfg) + "\n" + taskBindingBlock(s.paths.Root, task, goal, parent, cfg.Language)
 		}
 		return true, ""
 	}
@@ -199,7 +194,7 @@ func cleanInboxEnv(env []string) []string {
 		key, _, _ := strings.Cut(kv, "=")
 		switch key {
 		case "INBOX_WORKSPACE", "INBOX_TASK_DIR", "INBOX_TASK_ID", "INBOX_HANDOFF_PATH",
-			"INBOX_LANGUAGE", "INBOX_PROJECT_NAMING", "INBOX_GOAL", "INBOX_PARENT_TASK_ID", "INBOX_BIN",
+			"INBOX_LANGUAGE", "INBOX_GOAL", "INBOX_PARENT_TASK_ID", "INBOX_BIN",
 			"INBOX_ROUND_ID", "INBOX_SESSION_ID":
 			continue
 		}

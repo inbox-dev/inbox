@@ -415,6 +415,7 @@ type Meta struct {
 	Effort              string          `json:"reasoning_effort,omitempty"`
 	SessionID           string          `json:"session_id,omitempty"`
 	Project             string          `json:"project,omitempty"`
+	ActiveProject       string          `json:"active_project,omitempty"`
 	Goal                string          `json:"goal,omitempty"`
 	Round               int             `json:"round"`
 	Queued              bool            `json:"queued,omitempty"`
@@ -437,14 +438,12 @@ type Meta struct {
 }
 
 // IsSubtask reports whether this task was spawned under a parent Inbox task.
-func (m Meta) IsSubtask() bool {
-	return strings.TrimSpace(m.Parent) != ""
-}
+func (m Meta) IsSubtask() bool { return strings.TrimSpace(m.Parent) != "" }
 
-// ResetSession clears session-bound identity and telemetry when starting a
-// fresh underlying conversation (for example after switching engine or model).
+// ResetSession clears session-bound identity and telemetry for a fresh conversation.
 func (m *Meta) ResetSession() {
 	m.SessionID = ""
+	m.ActiveProject = ""
 	m.ExecutionSessionID = ""
 	m.ExecutionStartedAt = ""
 	m.ExecutionStartEvent = ""
@@ -477,10 +476,11 @@ type ExecutionRun struct {
 	QuotaAt             string          `json:"quota_at,omitempty"`
 }
 
-// PendingNaming survives restarts without delaying the task's first round.
+// PendingNaming tracks background slug naming and pre-start project routing.
 type PendingNaming struct {
-	Slug    bool `json:"slug"`
-	Project bool `json:"project"`
+	Slug      bool   `json:"slug"`
+	Project   bool   `json:"project"`
+	StartedAt string `json:"started_at,omitempty"`
 }
 
 func ReadMeta(task string) (Meta, error) {

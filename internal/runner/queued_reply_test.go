@@ -62,7 +62,6 @@ func setupQueuedFake(t *testing.T, lang string) workspace.Paths {
 	binary := buildCachedFakeBinary(t, "fake-codex-queued", queuedFakeSource)
 	cfg := settings.Defaults()
 	cfg.Language = lang
-	cfg.DefaultProject = "demo"
 	cfg.Projects["demo"] = project
 	cfg.QuietSeconds = 1
 	cfg.Unattended = true

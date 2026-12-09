@@ -133,36 +133,6 @@ func listCommand(p workspace.Paths, args []string, out io.Writer) error {
 	return nil
 }
 
-func projectsCommand(p workspace.Paths, args []string, out io.Writer) error {
-	lang := language(p)
-	fs := flag.NewFlagSet("projects", flag.ContinueOnError)
-	jsonOutput := fs.Bool("json", false, i18n.T(lang, "cli.task.flag.json"))
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if fs.NArg() > 0 {
-		return errors.New("projects [--json]")
-	}
-	projects, err := workspace.ListProjects(p)
-	if err != nil {
-		return err
-	}
-	if *jsonOutput {
-		return printJSON(out, projects)
-	}
-	if len(projects) == 0 {
-		fmt.Fprintln(out, i18n.T(lang, "cli.task.projects.empty"))
-		return nil
-	}
-	fmt.Fprintf(out, "%-18s %6s %8s %9s %9s  %s\n", "PROJECT", "ACTIVE", "ARCHIVED", "ARTIFACTS", "KNOWLEDGE", "INDEX")
-	for _, proj := range projects {
-		fmt.Fprintf(out, "%-18s %6d %8d %9d %9d  %s\n",
-			proj.Name, proj.ActiveCount, proj.ArchivedCount, proj.ArtifactCount, proj.KnowledgeCount,
-			workspace.FileLink(proj.IndexPath))
-	}
-	return nil
-}
-
 func archiveCommand(p workspace.Paths, args []string, out io.Writer) error {
 	lang := language(p)
 	fs := flag.NewFlagSet("archive", flag.ContinueOnError)
@@ -313,7 +283,7 @@ func submit(p workspace.Paths, args []string, in io.Reader, out io.Writer) error
 		return err
 	}
 	defer f.Close()
-	fields := map[string]string{"id": *id, "project": *project, "model": *model}
+	fields := map[string]string{"id": *id, "project": inferSubmitProject(p, *project, *parent), "model": *model}
 	if strings.TrimSpace(*engine) != "" {
 		fields["engine"] = strings.TrimSpace(*engine)
 	}

@@ -54,7 +54,6 @@ func (s *Service) Workspace() (WorkspaceInfo, error) {
 		WatcherRunning:  running,
 		ConfigState:     "ok",
 		DefaultExecutor: cfg.DefaultExecutor,
-		DefaultProject:  cfg.DefaultProject,
 		Projects:        cfg.Projects,
 		Engines:         sortedKeys(cfg.Engines),
 	}

@@ -40,7 +40,6 @@
   "cli.init.prompt.harness": "Harness (codex/agy/grok/pi)",
   "cli.init.prompt.language": "Language / 语言 (%s)",
   "cli.init.prompt.model": "Model (Enter for default)",
-  "cli.init.prompt.project": "Project directory",
   "cli.init.prompt.unattended": "Allow unattended background runs (yes/no)",
   "cli.init.summary.next_steps": "Next steps:",
   "cli.init.summary.ready": "Workspace ready: %s",

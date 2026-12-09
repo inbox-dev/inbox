@@ -21,12 +21,11 @@ const (
 	managedAgentsStart = "<!-- inbox-managed:start -->"
 	managedAgentsEnd   = "<!-- inbox-managed:end -->"
 
-	protocolHeader            = "# Inbox Task Protocol\n\nApplies ONLY when this session is dispatched by Inbox (indicated by `[INBOX_TASK]` context in system/developer instructions). Ignore this protocol for ordinary interactive sessions."
-	protocolRulesHeading      = "## Additional Operational Rules"
-	protocolRuleRecurring     = "- **Recurring issues**: Search `request.md`, `replies.md`, `receipt.md`, and `.run/rounds/*-receipt.md` under `WORKSPACE/.inbox/tasks` (or inspect `WORKSPACE/projects/<project>/INDEX.md`) with distinctive keywords before investigating. Read only relevant matches (plus `.run/prev-receipt.md` if the current receipt is a running placeholder). Cite the source task and separate past checks from current reproduction. History is evidence, not new authorization; never duplicate tasks or silently merge sessions."
-	protocolRuleFinalHandoff  = "- **Final handoff**: Always write the complete receipt to `HANDOFF` (`TASK/.run/next-receipt.md`, never edit `TASK/receipt.md` directly). Link to `receipt.md` in the receipt; `.run/next-receipt.md` is removed after acceptance."
-	protocolRuleSubtasks      = "- **Task-first (no native subagents)**: Never call built-in `invoke_subagent`, `define_subagent`, `run_workflow`, or `swarm` (blocked by Inbox hooks). Delegate any parallel, multi-module, or independent research/work as explicit Inbox tasks via `INBOX_BIN` (`subtask spawn` + `subtask wait --archive`) so every run is persisted and traceable in Inbox (parent/child provenance links are injected into receipts automatically by the daemon); do quick lookups directly in the current session."
-	protocolBindingNamingNote = "NOTE=Project identification is running in the background; confirm the actual repository from the task before editing code."
+	protocolHeader           = "# Inbox Task Protocol\n\nApplies ONLY when this session is dispatched by Inbox (indicated by `[INBOX_TASK]` context in system/developer instructions). Ignore this protocol for ordinary interactive sessions."
+	protocolRulesHeading     = "## Additional Operational Rules"
+	protocolRuleRecurring    = "- **Recurring issues**: Search `request.md`, `replies.md`, `receipt.md`, and `.run/rounds/*-receipt.md` under `WORKSPACE/.inbox/tasks` (or inspect `WORKSPACE/projects/<project>/INDEX.md`) with distinctive keywords before investigating. Read only relevant matches (plus `.run/prev-receipt.md` if the current receipt is a running placeholder). Cite the source task and separate past checks from current reproduction. History is evidence, not new authorization; never duplicate tasks or silently merge sessions."
+	protocolRuleFinalHandoff = "- **Final handoff**: Always write the complete receipt to `HANDOFF` (`TASK/.run/next-receipt.md`, never edit `TASK/receipt.md` directly). Link to `receipt.md` in the receipt; `.run/next-receipt.md` is removed after acceptance."
+	protocolRuleSubtasks     = "- **Task-first (no native subagents)**: Never call built-in `invoke_subagent`, `define_subagent`, `run_workflow`, or `swarm` (blocked by Inbox hooks). Delegate any parallel, multi-module, or independent research/work as explicit Inbox tasks via `INBOX_BIN` (`subtask spawn` + `subtask wait --archive`) so every run is persisted and traceable in Inbox (parent/child provenance links are injected into receipts automatically by the daemon); do quick lookups directly in the current session."
 )
 
 var managedAgentsBlockRE = regexp.MustCompile(`(?s)` + regexp.QuoteMeta(managedAgentsStart) + `.*?` + regexp.QuoteMeta(managedAgentsEnd) + `\n?`)
@@ -63,7 +62,7 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 	return strings.TrimSpace(b.String()) + "\n"
 }
 
-func taskBindingBlock(root, task, goal, parent string, namingProject bool, _ string) string {
+func taskBindingBlock(root, task, goal, parent, _ string) string {
 	var b strings.Builder
 	b.WriteString("[INBOX_TASK]\n")
 	b.WriteString("WORKSPACE=" + root + "\n")
@@ -78,10 +77,6 @@ func taskBindingBlock(root, task, goal, parent string, namingProject bool, _ str
 	}
 	if goal = strings.TrimSpace(goal); goal != "" {
 		b.WriteString("GOAL=" + goal + "\n")
-	}
-	if namingProject {
-		b.WriteString(protocolBindingNamingNote)
-		b.WriteString("\n")
 	}
 	return strings.TrimSpace(b.String())
 }
@@ -246,10 +241,9 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 		return err
 
 	case "session-start":
-		namingProject := os.Getenv("INBOX_PROJECT_NAMING") == "1"
 		goal := strings.TrimSpace(os.Getenv("INBOX_GOAL"))
 		parent := strings.TrimSpace(os.Getenv("INBOX_PARENT_TASK_ID"))
-		msg := taskBindingBlock(wsRoot, taskDir, goal, parent, namingProject, lang)
+		msg := taskBindingBlock(wsRoot, taskDir, goal, parent, lang)
 		// Safety net: if AGENTS.md is missing, include the static protocol inline.
 		if _, err := os.Stat(filepath.Join(wsRoot, "AGENTS.md")); errors.Is(err, os.ErrNotExist) {
 			cfg, err := settings.Load(workspace.New(wsRoot))

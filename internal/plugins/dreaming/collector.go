@@ -242,9 +242,6 @@ func routeProject(bundle TaskBundle, cfg settings.Config) string {
 	if bestProj != "" {
 		return bestProj
 	}
-	if cfg.DefaultProject != "" {
-		return strings.ToLower(cfg.DefaultProject)
-	}
 	return "general"
 }
 

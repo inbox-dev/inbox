@@ -106,7 +106,6 @@ func setup(t *testing.T) (workspace.Paths, string) {
 	binary := buildCachedFakeBinary(t, "fake-codex", fakeSource)
 	cfg := settings.Defaults()
 	cfg.Language = "en"
-	cfg.DefaultProject = "demo"
 	cfg.Projects["demo"] = project
 	cfg.QuietSeconds = 1
 	cfg.Unattended = true

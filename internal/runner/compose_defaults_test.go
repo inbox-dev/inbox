@@ -98,7 +98,6 @@ func TestIntakeAutoProjectAndEngineSwitch(t *testing.T) {
 	}
 	otherDir := t.TempDir()
 	cfg.Projects["other"] = otherDir
-	cfg.AutoClassify = true
 	cfg.DefaultExecutor = "agy"
 	cfg.Engines["agy"] = settings.Engine{Command: cfg.Engines["codex"].Command, Model: "model-alpha", ReasoningEffort: "high"}
 	cfg.Engines["codex"] = settings.Engine{Command: cfg.Engines["codex"].Command, Model: "model-beta", ReasoningEffort: "medium"}
@@ -127,11 +126,11 @@ func TestIntakeAutoProjectAndEngineSwitch(t *testing.T) {
 		t.Fatalf("expected 1 task, got %+v err=%v", tasks, err)
 	}
 	meta := tasks[0].Meta
-	if meta.Project != "demo" {
-		t.Fatalf("auto project should start in DefaultProject demo, got %q", meta.Project)
+	if meta.Project != "" {
+		t.Fatalf("auto project should wait for pre-start routing with empty initial project, got %q", meta.Project)
 	}
 	if meta.Naming == nil || !meta.Naming.Project {
-		t.Fatalf("project: auto should request background project classification, got %+v", meta.Naming)
+		t.Fatalf("project: auto should request pre-start project classification, got %+v", meta.Naming)
 	}
 	if meta.Engine != "codex" || meta.Model != "model-beta" || meta.Effort != "medium" {
 		t.Fatalf("expected switched codex defaults, got engine=%q model=%q effort=%q", meta.Engine, meta.Model, meta.Effort)
@@ -218,7 +217,6 @@ func TestSyncComposeTemplateTracksConfigAndProtectsUserEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Projects["other"] = t.TempDir()
-	cfg.AutoClassify = true
 	cfg.DefaultExecutor = "agy"
 	cfg.Engines["agy"] = settings.Engine{Command: "agy", Model: "model-alpha", ReasoningEffort: "high"}
 	cfg.Engines["codex"] = settings.Engine{Command: "codex", Model: "model-beta", ReasoningEffort: "medium"}
@@ -307,7 +305,6 @@ func TestComposeRestoredAfterEachSubmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.AutoClassify = false
 	cfg.QuietSeconds = 1
 	s := instance(p)
 	source := filepath.Join(p.Root, "new.md")

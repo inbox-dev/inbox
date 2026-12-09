@@ -49,7 +49,6 @@ func setupDreamingWorkspace(t *testing.T) (workspace.Paths, settings.Config) {
 	}
 	cfg := settings.Defaults()
 	cfg.Projects = map[string]string{"inbox": projDir}
-	cfg.DefaultProject = "inbox"
 	cfg.Plugins[ID] = settings.PluginConfig{Enabled: true, Maintenance: true}
 	if err := settings.Save(p, cfg); err != nil {
 		t.Fatal(err)

@@ -35,7 +35,6 @@ type WorkspaceInfo struct {
 	ConfigMessage   string            `json:"config_message,omitempty"`
 	ConfigUpdated   string            `json:"config_updated,omitempty"`
 	DefaultExecutor string            `json:"default_executor"`
-	DefaultProject  string            `json:"default_project,omitempty"`
 	Projects        map[string]string `json:"projects"`
 	Engines         []string          `json:"engines"`
 }

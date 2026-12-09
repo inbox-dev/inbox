@@ -91,7 +91,7 @@ func ChangeMessage(language, key string) string {
 		return i18n.T(language, "settings.change.mode")
 	case key == "language":
 		return i18n.T(language, "settings.change.language")
-	case key == "default_project" || key == "auto_classify":
+	case key == "classifier" || strings.HasPrefix(key, "classifier."):
 		return i18n.T(language, "settings.change.project_routing")
 	case key == "review_seconds":
 		return i18n.T(language, "settings.change.review_seconds")

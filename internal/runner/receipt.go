@@ -59,7 +59,8 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		if command == "" {
 			command = meta.Engine
 		}
-		if project := cfg.Projects[meta.Project]; project != "" {
+		workspaceRoot := filepath.Dir(filepath.Dir(filepath.Dir(task)))
+		if project := resolveProjectDisplayDir(workspaceRoot, cfg, meta.Project); project != "" {
 			if adapter, ok := executors.Get(meta.Engine); ok {
 				if resumeCmd := strings.TrimSpace(adapter.ResumeHint(cleanInlineCode(command), cleanInlineCode(project), cleanInlineCode(meta.SessionID))); resumeCmd != "" {
 					section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\n" + resumeCmd + "\n```\n"

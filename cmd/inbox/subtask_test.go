@@ -26,7 +26,6 @@ func TestSubtaskCLISpawnWaitAndList(t *testing.T) {
 	cfg := settings.Defaults()
 	cfg.Language = "zh"
 	cfg.DefaultExecutor = "agy"
-	cfg.DefaultProject = "demo"
 	cfg.Projects = map[string]string{"demo": projDir}
 	cfg.Engines["agy"] = settings.Engine{Command: "agy", Model: "model-pro", ReasoningEffort: "xhigh"}
 	cfg.Engines["codex"] = settings.Engine{Command: "codex", Model: "codex-default", ReasoningEffort: "high"}

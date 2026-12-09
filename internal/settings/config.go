@@ -23,8 +23,7 @@ type Config struct {
 	Language            string                  `json:"language"`
 	Mode                string                  `json:"mode"`
 	DefaultExecutor     string                  `json:"default_executor"`
-	DefaultProject      string                  `json:"default_project"`
-	AutoClassify        bool                    `json:"auto_classify,omitempty"`
+	Classifier          ClassifierConfig        `json:"classifier,omitempty"`
 	NativeConfigMode    string                  `json:"native_config_mode,omitempty"`
 	Editor              string                  `json:"editor,omitempty"`
 	ViewStyle           string                  `json:"view_style,omitempty"`
@@ -350,9 +349,6 @@ func Validate(c Config) error {
 			return fmt.Errorf("project %q directory is unavailable", name)
 		}
 	}
-	if c.DefaultProject != "" && c.Projects[c.DefaultProject] == "" {
-		return fmt.Errorf("default_project is missing from projects")
-	}
 	if c.PollSeconds < 1 || c.QuietSeconds < 1 || c.ReviewSeconds < 1 || c.ScratchDays < 1 {
 		return fmt.Errorf("timing values must be positive")
 	}
@@ -400,7 +396,7 @@ func Validate(c Config) error {
 			}
 		}
 	}
-	return nil
+	return validateClassifier(c)
 }
 
 func safeSound(sound string) bool {

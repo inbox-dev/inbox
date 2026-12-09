@@ -55,7 +55,11 @@ func (e Executor) BuildCommand(ctx context.Context, c executor.Config, s executo
 	if sandbox == "" {
 		sandbox = "workspace-write"
 	}
-	args := []string{"exec", "--json", "--skip-git-repo-check", "--add-dir", s.WorkspaceRoot, "-o", filepath.Join(s.RunDir, "last-message.md"), "-c", `sandbox_mode="` + sandbox + `"`, "-c", fmt.Sprintf("features.computer_use=%t", s.ComputerUse), "-c", fmt.Sprintf("features.browser_use=%t", s.ComputerUse), "-c", fmt.Sprintf("mcp_servers.computer-use.enabled=%t", s.ComputerUse)}
+	args := []string{"exec", "--json", "--skip-git-repo-check"}
+	if s.WorkspaceRoot != "" && s.WorkspaceRoot != s.ProjectDir {
+		args = append(args, "--add-dir", s.WorkspaceRoot)
+	}
+	args = append(args, "-o", filepath.Join(s.RunDir, "last-message.md"), "-c", `sandbox_mode="`+sandbox+`"`, "-c", fmt.Sprintf("features.computer_use=%t", s.ComputerUse), "-c", fmt.Sprintf("features.browser_use=%t", s.ComputerUse), "-c", fmt.Sprintf("mcp_servers.computer-use.enabled=%t", s.ComputerUse))
 	if model != "" {
 		args = append(args, "-m", model)
 	}
@@ -154,8 +158,11 @@ func (Executor) BuildClassificationCommand(cfg executor.Config, prompt, tempDir 
 	_ = file.Close()
 	args := []string{
 		"exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
-		"-m", cfg.Model, "-o", outputPath,
+		"-o", outputPath,
 		"-c", `approval_policy="never"`, "-c", "features.computer_use=false", "-c", "features.browser_use=false",
+	}
+	if cfg.Model != "" {
+		args = append(args, "-m", cfg.Model)
 	}
 	if cfg.Effort != "" {
 		args = append(args, "-c", `model_reasoning_effort="`+cfg.Effort+`"`)

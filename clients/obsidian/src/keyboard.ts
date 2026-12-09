@@ -23,6 +23,30 @@ const PENDING_RANK: Record<string, number> = {
   review: 2,
 };
 
+const SWITCH_RANK: Record<string, number> = {
+  'needs-you': 0,
+  'your-todo': 1,
+  review: 2,
+  running: 3,
+  later: 4,
+};
+
+const STATUS_BUCKET: Record<string, string> = {
+  'needs-you': 'action',
+  'your-todo': 'action',
+  review: 'done',
+  running: 'doing',
+  later: 'later',
+};
+
+export interface TaskSwitchItem {
+  kind: 'task' | 'new';
+  task?: TaskRecord;
+  bucket: string;
+  label: string;
+  current?: boolean;
+}
+
 const SKIP_TOP_DIRS = new Set(['projects', 'settings', 'attach', 'library', 'node_modules']);
 const MD_LINK_RE = /(!?)\[([^\]]+)\]\(([^)\s]+)\)/g;
 
@@ -103,6 +127,49 @@ export function pickNextPendingTask(tasks: TaskRecord[], currentTaskId?: string)
   const idx = pending.findIndex((t) => t.id === currentTaskId);
   if (idx < 0) return pending[0] ?? null;
   return pending[(idx + 1) % pending.length] ?? null;
+}
+
+export function listSwitchableTasks(
+  tasks: TaskRecord[],
+  currentTaskId?: string,
+  includeNew = true,
+): TaskSwitchItem[] {
+  const active = tasks
+    .filter((t) => t.status !== 'closed')
+    .sort((a, b) => {
+      const aCur = a.id === currentTaskId ? 1 : 0;
+      const bCur = b.id === currentTaskId ? 1 : 0;
+      if (aCur !== bCur) return aCur - bCur;
+      const rankDiff = (SWITCH_RANK[a.status] ?? 9) - (SWITCH_RANK[b.status] ?? 9);
+      if (rankDiff !== 0) return rankDiff;
+      if (b.updated !== a.updated) return b.updated - a.updated;
+      return a.id.localeCompare(b.id);
+    });
+
+  const items: TaskSwitchItem[] = active.map((task) => {
+    const bucket = STATUS_BUCKET[task.status] ?? task.status;
+    const isCurrent = task.id === currentTaskId;
+    const title = task.title?.trim();
+    const name = title && title !== task.id ? `${title} (${task.id})` : task.id;
+    const proj = task.project ? ` · ${task.project}` : '';
+    const suffix = isCurrent ? ' (current)' : '';
+    return {
+      kind: 'task',
+      task,
+      bucket,
+      label: `[${bucket}] ${name}${proj}${suffix}`,
+      current: isCurrent,
+    };
+  });
+
+  if (includeNew) {
+    items.push({
+      kind: 'new',
+      bucket: 'new',
+      label: '[new] New Inbox task (new.md)',
+    });
+  }
+  return items;
 }
 
 export function findVisibleTaskRelPath(task: TaskRecord, vaultRoot: string): string {

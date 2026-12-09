@@ -37,8 +37,10 @@ import {
 import {
   extractReceiptLinks,
   findVisibleTaskRelPath,
+  listSwitchableTasks,
   pickNextPendingTask,
   type ReceiptLinkItem,
+  type TaskSwitchItem,
 } from './keyboard.ts';
 
 export const PREVIEW_VIEW = 'inbox-preview';
@@ -197,6 +199,32 @@ class ReceiptLinkModal extends FuzzySuggestModal<ReceiptLinkItem> {
   }
 }
 
+class TaskSwitcherModal extends FuzzySuggestModal<TaskSwitchItem> {
+  items: TaskSwitchItem[];
+  onPick: (item: TaskSwitchItem) => void;
+
+  constructor(app: App, items: TaskSwitchItem[], onPick: (item: TaskSwitchItem) => void) {
+    super(app);
+    this.items = items;
+    this.onPick = onPick;
+    this.setPlaceholder(
+      'Switch Inbox task across all statuses (Enter = next, or type action/done/doing/later/new)...',
+    );
+  }
+
+  override getItems(): TaskSwitchItem[] {
+    return this.items;
+  }
+
+  override getItemText(item: TaskSwitchItem): string {
+    return item.label;
+  }
+
+  override onChooseItem(item: TaskSwitchItem): void {
+    this.onPick(item);
+  }
+}
+
 export class InboxObsidianPlugin extends Plugin {
   store!: TaskStore;
   previewLeaf?: WorkspaceLeaf;
@@ -285,10 +313,10 @@ export class InboxObsidianPlugin extends Plugin {
       });
       this.addCommand({
         id: 'inbox-next-task',
-        name: 'Open next pending Inbox task',
+        name: 'Switch Inbox task (all statuses)',
         hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'J' }],
         callback: () => {
-          void this.openNextPendingTask();
+          this.openTaskSwitcher();
         },
       });
     }
@@ -686,6 +714,52 @@ export class InboxObsidianPlugin extends Plugin {
     });
     modal.open();
     return true;
+  }
+
+  openTaskSwitcher(): boolean {
+    this.store.refresh();
+    const base = this.app.vault.adapter.getBasePath?.();
+    const vaultWs = base ? this.store.workspaceFor(base) : undefined;
+    const candidates = vaultWs
+      ? this.store.tasks.filter((t) => t.workspace.root === vaultWs.root)
+      : this.store.tasks;
+    const current = this.activeReceiptSource()?.task;
+    const hasNewFile = Boolean(this.app.vault.getAbstractFileByPath('new.md'));
+    const items = listSwitchableTasks(candidates, current?.id, hasNewFile);
+    if (items.length === 0) {
+      new Notice('Inbox: no active tasks');
+      return false;
+    }
+    const modal = new TaskSwitcherModal(this.app, items, (item) => {
+      void this.openSwitchedItem(item, base);
+    });
+    modal.open();
+    return true;
+  }
+
+  async openSwitchedItem(item: TaskSwitchItem, base?: string): Promise<void> {
+    const livePrimary = this.primaryLeaf?.parent ? this.primaryLeaf : undefined;
+    const targetLeaf = livePrimary || this.app.workspace.activeLeaf || this.app.workspace.getLeaf('tab');
+    if (item.kind === 'new') {
+      const vf = this.app.vault.getAbstractFileByPath('new.md');
+      if (!vf) return;
+      this.primaryLeaf = targetLeaf;
+      this.primaryFile = vf;
+      await targetLeaf.openFile(vf, { active: true });
+      this.app.workspace.revealLeaf(targetLeaf);
+      return;
+    }
+    if (!item.task) return;
+    const rel = base ? findVisibleTaskRelPath(item.task, base) : '';
+    const vf = rel ? this.app.vault.getAbstractFileByPath(rel) : null;
+    if (vf) {
+      this.primaryLeaf = targetLeaf;
+      this.primaryFile = vf;
+      await targetLeaf.openFile(vf, { active: true });
+      this.app.workspace.revealLeaf(targetLeaf);
+      return;
+    }
+    await this.openLinkBeside(item.task.receipt, item.task.receipt);
   }
 
   async openNextPendingTask(): Promise<TaskRecord | null> {

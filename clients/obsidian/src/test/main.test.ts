@@ -472,3 +472,42 @@ test('openNextPendingTask cycles needs-you -> your-todo -> review and opens visi
   const wrapped = await plugin.openNextPendingTask();
   expect(wrapped?.id).toBe('task-review');
 });
+
+test('openTaskSwitcher lists all non-closed statuses across action/done/doing/later and opens selection', async () => {
+  const fx = makeFixture();
+  const makeTask = (id: string, status: string, folder: string) => {
+    const dir = path.join(fx.root, '.inbox', 'tasks', id);
+    fs.mkdirSync(path.join(dir, '.run'), { recursive: true });
+    const rcpt = path.join(dir, 'receipt.md');
+    fs.writeFileSync(rcpt, `---\nstatus: ${status}\n---\n## 摘要\n\n${id}\n\n## 回复\n`);
+    fs.mkdirSync(path.join(fx.root, folder), { recursive: true });
+    fs.linkSync(rcpt, path.join(fx.root, folder, `${id}.md`));
+  };
+  makeTask('t-done', 'review', 'done');
+  makeTask('t-doing', 'running', 'doing');
+  makeTask('t-later', 'later', 'later');
+  makeTask('t-closed', 'closed', 'archive');
+
+  const { plugin, openedFiles } = makeApp(fx.root);
+  await plugin.onload();
+
+  state.lastModal = null;
+  expect(plugin.openTaskSwitcher()).toBe(true);
+  const items = state.lastModal.getItems();
+  // Active task `alpha` (needs-you) is placed after other active statuses, `closed` is excluded, `new` at end.
+  expect(items.map((i: any) => i.task?.id ?? i.kind)).toEqual([
+    't-done',
+    't-doing',
+    't-later',
+    'alpha',
+    'new',
+  ]);
+  expect(items.map((i: any) => i.bucket)).toEqual(['done', 'doing', 'later', 'action', 'new']);
+
+  state.lastModal.onChooseItem(items[2]); // pick `t-later` across status
+  await new Promise((r) => setTimeout(r, 10));
+  expect(openedFiles).toContainEqual({
+    leaf: 'left',
+    file: { path: 'later/t-later.md' },
+  });
+});

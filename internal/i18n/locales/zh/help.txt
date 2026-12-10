@@ -15,6 +15,7 @@ inbox [--workspace PATH] COMMAND
   close ID                       排队关闭并归档指定任务
   plugin list|enable|disable|maintenance|recall|update|<id> <tool>
   service plan|install|uninstall  后台服务
+  update [--check] [--notes] [--skip-clients] [--no-restart]  升级 Inbox 及已安装插件
   api <subcommand>               Client Interface v1 JSON 接口命令
   version
 

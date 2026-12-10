@@ -66,11 +66,11 @@ func parseInitClient(raw string) (string, bool) {
 	}
 }
 
-func clientReleaseAssetURL(asset string) string {
+func clientReleaseAssetURLForTag(tag, asset string) string {
 	if base := strings.TrimSpace(os.Getenv("INBOX_RELEASE_URL")); base != "" {
 		return strings.TrimRight(base, "/") + "/" + asset
 	}
-	v := strings.TrimPrefix(strings.TrimSpace(version), "v")
+	v := strings.TrimPrefix(strings.TrimSpace(tag), "v")
 	if v != "" && !strings.Contains(v, "dev") {
 		return fmt.Sprintf("https://github.com/inbox-dev/inbox/releases/download/v%s/%s", v, asset)
 	}
@@ -103,8 +103,8 @@ func defaultDetectVSCodeCLIs() []detectedCLI {
 	return found
 }
 
-func downloadReleaseAsset(ctx context.Context, asset, dst string) error {
-	url := clientReleaseAssetURL(asset)
+func downloadReleaseAssetForTag(ctx context.Context, tag, asset, dst string) error {
+	url := clientReleaseAssetURLForTag(tag, asset)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -140,6 +140,10 @@ func installInitClient(p workspace.Paths, client, lang string, out io.Writer) {
 }
 
 func installVSCodeClient(p workspace.Paths, lang string, out io.Writer) {
+	installVSCodeClientForTag(p, version, lang, out)
+}
+
+func installVSCodeClientForTag(p workspace.Paths, tag, lang string, out io.Writer) {
 	extFile := filepath.Join(p.Root, ".vscode", "extensions.json")
 	if _, err := os.Lstat(extFile); os.IsNotExist(err) {
 		_ = workspace.AtomicWrite(extFile, []byte(vscodeWorkspaceExtensions), 0644)
@@ -158,7 +162,7 @@ func installVSCodeClient(p workspace.Paths, lang string, out io.Writer) {
 	vsixPath := filepath.Join(tmpDir, "inbox-vscode.vsix")
 	ctx, cancel := context.WithTimeout(context.Background(), clientInstallTimeout)
 	defer cancel()
-	if err := downloadReleaseAsset(ctx, "inbox-vscode.vsix", vsixPath); err != nil {
+	if err := downloadReleaseAssetForTag(ctx, tag, "inbox-vscode.vsix", vsixPath); err != nil {
 		fmt.Fprintln(out, i18n.Tf(lang, "cli.init.client.install_failed", "vscode", err))
 		return
 	}
@@ -180,6 +184,10 @@ func installVSCodeClient(p workspace.Paths, lang string, out io.Writer) {
 }
 
 func installObsidianClient(p workspace.Paths, lang string, out io.Writer) {
+	installObsidianClientForTag(p, version, lang, out)
+}
+
+func installObsidianClientForTag(p workspace.Paths, tag, lang string, out io.Writer) {
 	tmpDir, err := os.MkdirTemp("", "inbox-obsidian-*")
 	if err != nil {
 		fmt.Fprintln(out, i18n.Tf(lang, "cli.init.client.install_failed", "obsidian", err))
@@ -189,7 +197,7 @@ func installObsidianClient(p workspace.Paths, lang string, out io.Writer) {
 	zipPath := filepath.Join(tmpDir, "inbox-obsidian.zip")
 	ctx, cancel := context.WithTimeout(context.Background(), clientInstallTimeout)
 	defer cancel()
-	if err := downloadReleaseAsset(ctx, "inbox-obsidian.zip", zipPath); err != nil {
+	if err := downloadReleaseAssetForTag(ctx, tag, "inbox-obsidian.zip", zipPath); err != nil {
 		fmt.Fprintln(out, i18n.Tf(lang, "cli.init.client.install_failed", "obsidian", err))
 		return
 	}

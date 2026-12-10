@@ -231,7 +231,23 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$@" --clobber
           else
-            set -- "$@" --title "$TAG" --generate-notes --verify-tag
+            notes_file=""
+            if [ -f CHANGELOG.md ]; then
+              awk -v tag="$TAG" '
+                $0 == "## " tag { found=1; next }
+                found && /^## / { exit }
+                found { print }
+              ' CHANGELOG.md > /tmp/release-notes.md
+              if [ -s /tmp/release-notes.md ]; then
+                notes_file=/tmp/release-notes.md
+              fi
+            fi
+            set -- "$@" --title "$TAG" --verify-tag
+            if [ -n "$notes_file" ]; then
+              set -- "$@" --notes-file "$notes_file"
+            else
+              set -- "$@" --generate-notes
+            fi
             if [ "$IS_PRERELEASE" = "true" ]; then
               set -- "$@" --prerelease
             fi

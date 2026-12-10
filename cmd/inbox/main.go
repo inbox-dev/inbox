@@ -112,6 +112,8 @@ func run(args []string, in io.Reader, out, errOut io.Writer) error {
 		return closeCommand(p, args[1:], out)
 	case "service":
 		return serviceCommand(p, args[1:], out)
+	case "update":
+		return updateCommand(p, args[1:], out)
 	default:
 		return errors.New(i18n.Tf(language(p), "cli.unknown_command", args[0]))
 	}

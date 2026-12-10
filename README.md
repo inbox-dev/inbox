@@ -51,6 +51,13 @@ sh install.sh --from-source
 
 > Prerequisite: install and sign in to at least one supported CLI (`codex`, `agy`, `grok`, or `pi`).
 
+### Upgrading
+
+```sh
+inbox update --check   # preview latest version & release notes
+inbox update           # upgrade CLI (Homebrew or binary), installed plugins & service
+```
+
 ## Quick Start
 
 Initialize a workspace (default `~/inbox`, override with `INBOX_HOME`) and start the watcher:

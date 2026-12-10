@@ -51,6 +51,13 @@ sh install.sh --from-source
 
 > 前置条件：本机先装好并登录至少一个受支持的 CLI（`codex`、`agy`、`grok` 或 `pi`）。
 
+### 升级
+
+```sh
+inbox update --check   # 检查最新版本并查看升级说明
+inbox update           # 自动升级 CLI（Homebrew 或二进制）、已装插件与后台服务
+```
+
 ## 快速开始
 
 初始化工作区（默认 `~/inbox`，可通过 `INBOX_HOME` 修改）并启动监听：

@@ -16,6 +16,7 @@ inbox [--workspace PATH] COMMAND
   plugin list|enable|disable|maintenance|recall|update|<id> <tool>
   service plan|install|uninstall  后台服务
   update [--check] [--notes] [--skip-clients] [--no-restart]  升级 Inbox 及已安装插件
+  client install vscode|obsidian  为已有工作区补装编辑器插件
   api <subcommand>               Client Interface v1 JSON 接口命令
   version
 

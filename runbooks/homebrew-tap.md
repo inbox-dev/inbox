@@ -1,6 +1,6 @@
 # Homebrew Tap Setup (`brew install inbox-dev/tap/inbox`)
 
-Inbox ships prebuilt single binaries for macOS and Linux (`arm64` + `amd64`) via GitHub Releases, plus a ready-to-use Homebrew formula generator ([`scripts/render-homebrew-formula.sh`](../scripts/render-homebrew-formula.sh)) and template ([`Formula/inbox.rb`](../Formula/inbox.rb)).
+Inbox ships prebuilt single binaries for macOS and Linux (`arm64` + `amd64`) via GitHub Releases, plus an automated Homebrew formula generator ([`scripts/render-homebrew-formula.sh`](../scripts/render-homebrew-formula.sh)) that pushes `Formula/inbox.rb` to `inbox-dev/homebrew-tap` on every stable tag.
 
 ## 1-Minute First-Time Setup
 

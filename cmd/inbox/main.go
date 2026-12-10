@@ -66,6 +66,10 @@ func run(args []string, in io.Reader, out, errOut io.Writer) error {
 		help(out, language(p))
 		return nil
 	}
+	return dispatchCommand(p, args, in, out, errOut)
+}
+
+func dispatchCommand(p workspace.Paths, args []string, in io.Reader, out, errOut io.Writer) error {
 	switch args[0] {
 	case "help", "--help", "-h":
 		help(out, language(p))
@@ -114,6 +118,8 @@ func run(args []string, in io.Reader, out, errOut io.Writer) error {
 		return serviceCommand(p, args[1:], out)
 	case "update":
 		return updateCommand(p, args[1:], out)
+	case "client":
+		return clientCommand(p, args[1:], out)
 	default:
 		return errors.New(i18n.Tf(language(p), "cli.unknown_command", args[0]))
 	}

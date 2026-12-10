@@ -33,6 +33,19 @@ const (
 	maxClientAssetBytes  = 32 << 20 // 32 MiB
 )
 
+func clientCommand(p workspace.Paths, args []string, out io.Writer) error {
+	lang := language(p)
+	if len(args) != 2 || args[0] != "install" {
+		return errors.New(i18n.T(lang, "cli.client.usage"))
+	}
+	parsed, ok := parseInitClient(args[1])
+	if !ok || parsed == "none" {
+		return errors.New(i18n.T(lang, "cli.client.usage"))
+	}
+	installInitClient(p, parsed, lang, out)
+	return nil
+}
+
 func resolveInitClient(scanner *bufio.Scanner, out io.Writer, lang string, interactive, explicit bool, raw string) (string, error) {
 	answer := raw
 	if interactive {

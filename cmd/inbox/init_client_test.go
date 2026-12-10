@@ -125,3 +125,39 @@ func TestInitClientVSCodeInstallsExtension(t *testing.T) {
 		t.Fatalf("expected fake code CLI to receive --install-extension, got: %s (%v)", invoked, err)
 	}
 }
+
+func TestClientInstallCommandOnExistingWorkspace(t *testing.T) {
+	var zipBuf bytes.Buffer
+	zw := zip.NewWriter(&zipBuf)
+	for name, body := range map[string]string{
+		"manifest.json": `{"id":"inbox-agents","version":"0.1.2"}`,
+		"main.js":       `module.exports = {};`,
+		"styles.css":    `.inbox {}`,
+	} {
+		w, _ := zw.Create(name)
+		_, _ = w.Write([]byte(body))
+	}
+	_ = zw.Close()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/inbox-obsidian.zip" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(zipBuf.Bytes())
+	}))
+	defer srv.Close()
+	t.Setenv("INBOX_RELEASE_URL", srv.URL)
+
+	root := t.TempDir()
+	out := &bytes.Buffer{}
+	if err := run([]string{"--workspace", root, "client", "install", "obsidian"}, strings.NewReader(""), out, out); err != nil {
+		t.Fatalf("client install obsidian failed: %v\n%s", err, out.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, ".obsidian", "plugins", "inbox-agents", "manifest.json")); err != nil {
+		t.Fatalf("missing obsidian manifest after client install: %v", err)
+	}
+	if err := run([]string{"--workspace", root, "client", "install", "none"}, strings.NewReader(""), out, out); err == nil {
+		t.Fatal("expected error for 'client install none'")
+	}
+}

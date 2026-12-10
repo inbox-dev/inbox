@@ -16,8 +16,8 @@ import (
 
 func TestMatchDeterministicProjectAndTemporaryPath(t *testing.T) {
 	ws := t.TempDir()
-	parentDir := filepath.Join(t.TempDir(), "justco")
-	childDir := filepath.Join(parentDir, "j-ai")
+	parentDir := filepath.Join(t.TempDir(), "acme")
+	childDir := filepath.Join(parentDir, "billing-api")
 	inboxDir := filepath.Join(t.TempDir(), "inbox-repo")
 	tempDir := t.TempDir()
 	for _, d := range []string{parentDir, childDir, inboxDir} {
@@ -27,21 +27,21 @@ func TestMatchDeterministicProjectAndTemporaryPath(t *testing.T) {
 	}
 	cfg := settings.Defaults()
 	cfg.Projects = map[string]string{
-		"justco": parentDir,
-		"j-ai":   childDir,
-		"inbox":  inboxDir,
+		"acme":        parentDir,
+		"billing-api": childDir,
+		"inbox":       inboxDir,
 	}
 
 	// Path mention with nested projects picks deepest.
-	if got := matchDeterministicProject(cfg, "Inspect "+filepath.Join(childDir, "README.md")); got != "j-ai" {
-		t.Fatalf("nested path match: got %q, want j-ai", got)
+	if got := matchDeterministicProject(cfg, "Inspect "+filepath.Join(childDir, "README.md")); got != "billing-api" {
+		t.Fatalf("nested path match: got %q, want billing-api", got)
 	}
 	// Unique token match.
-	if got := matchDeterministicProject(cfg, "Fix bug in j-ai email flow"); got != "j-ai" {
-		t.Fatalf("token match: got %q, want j-ai", got)
+	if got := matchDeterministicProject(cfg, "Fix bug in billing-api email flow"); got != "billing-api" {
+		t.Fatalf("token match: got %q, want billing-api", got)
 	}
 	// Ambiguous token match returns empty to defer to L2 classifier.
-	if got := matchDeterministicProject(cfg, "Compare j-ai and inbox routing"); got != "" {
+	if got := matchDeterministicProject(cfg, "Compare billing-api and inbox routing"); got != "" {
 		t.Fatalf("ambiguous match should return empty, got %q", got)
 	}
 

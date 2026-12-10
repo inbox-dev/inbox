@@ -36,8 +36,8 @@ for target_os in darwin linux windows; do
     GOOS="$target_os" GOARCH="$target_arch" CGO_ENABLED=0 \
       go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$OUT/$asset" ./cmd/inbox
     if [ "$target_os" = darwin ] && [ -n "${INBOX_CODESIGN_IDENTITY:-}" ]; then
-      codesign --force --sign "$INBOX_CODESIGN_IDENTITY" \
-        --identifier "${INBOX_CODESIGN_IDENTIFIER:-local.inbox}" \
+      codesign --force --timestamp --sign "$INBOX_CODESIGN_IDENTITY" \
+        --identifier "${INBOX_CODESIGN_IDENTIFIER:-dev.inbox.cli}" \
         --options runtime "$OUT/$asset"
       codesign --verify --strict "$OUT/$asset"
     fi

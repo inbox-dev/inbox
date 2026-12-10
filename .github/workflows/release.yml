@@ -15,7 +15,94 @@ permissions:
   contents: write
 
 jobs:
+  sign-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Determine release version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build, sign, and notarize macOS binaries
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -eu
+          mkdir -p dist-macos
+          for arch in amd64 arm64; do
+            GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 \
+              go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
+              -o "dist-macos/inbox-darwin-$arch" ./cmd/inbox
+          done
+
+          if [ -z "$APPLE_CERT_P12" ] || [ -z "$APPLE_CERT_PASSWORD" ] || [ -z "$APPLE_SIGN_IDENTITY" ]; then
+            echo "Apple codesigning secrets not configured; skipping macOS signing and notarization."
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/inbox-signing.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          CERT_PATH="$RUNNER_TEMP/developer-id.p12"
+          trap 'rm -f "$CERT_PATH" "$RUNNER_TEMP"/notary-*.zip; security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true' EXIT
+
+          printf '%s' "$APPLE_CERT_P12" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+
+          for arch in amd64 arm64; do
+            bin="dist-macos/inbox-darwin-$arch"
+            codesign --force --options runtime --timestamp \
+              --identifier "dev.inbox.cli" \
+              --sign "$APPLE_SIGN_IDENTITY" \
+              --keychain "$KEYCHAIN_PATH" \
+              "$bin"
+            codesign --verify --strict --verbose=2 "$bin"
+          done
+
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+            for arch in amd64 arm64; do
+              zip_path="$RUNNER_TEMP/notary-$arch.zip"
+              ditto -c -k "dist-macos/inbox-darwin-$arch" "$zip_path"
+              xcrun notarytool submit "$zip_path" \
+                --apple-id "$APPLE_ID" \
+                --team-id "$APPLE_TEAM_ID" \
+                --password "$APPLE_APP_PASSWORD" \
+                --wait
+            done
+          else
+            echo "APPLE_ID / APPLE_TEAM_ID / APPLE_APP_PASSWORD not fully configured; signed without notarization."
+          fi
+
+      - name: Upload macOS binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-binaries
+          path: dist-macos/inbox-darwin-*
+
   release:
+    needs: [sign-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -64,6 +151,22 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           sh scripts/build.sh dist
+
+      - name: Overlay signed and notarized macOS binaries
+        uses: actions/download-artifact@v7
+        with:
+          name: macos-binaries
+          path: dist-macos
+
+      - name: Refresh checksums with signed macOS binaries
+        run: |
+          chmod +x dist-macos/inbox-darwin-amd64 dist-macos/inbox-darwin-arm64
+          cp dist-macos/inbox-darwin-amd64 dist/inbox-darwin-amd64
+          cp dist-macos/inbox-darwin-arm64 dist/inbox-darwin-arm64
+          (cd dist && sha256sum \
+            inbox-darwin-amd64 inbox-darwin-arm64 \
+            inbox-linux-amd64 inbox-linux-arm64 \
+            inbox-windows-amd64.exe inbox-windows-arm64.exe > checksums.txt)
 
       - name: Package Homebrew bottles
         run: |

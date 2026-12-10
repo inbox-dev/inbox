@@ -217,7 +217,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 	}
 	maxFuncLines := map[string]int{
 		"cmd/inbox/cmd_config.go:setConfig":                            81,
-		"cmd/inbox/cmd_init.go:initialize":                             131,
+		"cmd/inbox/cmd_init.go:initialize":                             112,
 		"internal/api/links.go:ResolveLink":                            90,
 		"internal/capabilities/codex.go:codexMCP":                      95,
 		"internal/capabilities/json_engines.go:jsonMCP":                88,

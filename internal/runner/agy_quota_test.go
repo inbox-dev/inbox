@@ -70,10 +70,19 @@ func TestAgyQuotaLeftDoesNotBorrowAnotherModelGroup(t *testing.T) {
 }
 
 func TestFormatQuotaTextSupportsAgyGroups(t *testing.T) {
-	quota := json.RawMessage(`{"groups":[{"name":"Gemini Models","buckets":[{"window":"5h","remaining_fraction":0.82},{"window":"weekly","remaining_fraction":0.95}]}]}`)
+	quota := json.RawMessage(`{"groups":[{"name":"Gemini Models","buckets":[{"window":"5h","remaining_fraction":0.82},{"window":"weekly","remaining_fraction":0.95}]},{"name":"Claude and GPT models","buckets":[{"window":"5h","remaining_fraction":1.0},{"window":"weekly","remaining_fraction":0.75}]}]}`)
 	got := formatQuotaText("agy", quota, "gemini-2.5-pro", "zh")
-	if !strings.Contains(got, "5h 剩 82%") || !strings.Contains(got, "7d 剩 95%") {
+	if !strings.Contains(got, "5h 剩 82%") || !strings.Contains(got, "7d 剩 95%") || strings.Contains(got, "Claude") {
 		t.Fatalf("unexpected formatted agy quota: %q", got)
+	}
+	// Blank model (fresh inbox init default) renders all available agy groups.
+	gotDefault := formatQuotaText("agy", quota, "", "zh")
+	if !strings.Contains(gotDefault, "Gemini: 5h 剩 82%") || !strings.Contains(gotDefault, "Claude/GPT: 5h 剩 100%") {
+		t.Fatalf("expected all agy groups when model is blank, got: %q", gotDefault)
+	}
+	gotDefaultEN := formatQuotaText("agy", quota, "", "en")
+	if !strings.Contains(gotDefaultEN, "Gemini: 5h: 82% left") || !strings.Contains(gotDefaultEN, "Claude/GPT: 5h: 100% left") {
+		t.Fatalf("expected English agy groups when model is blank, got: %q", gotDefaultEN)
 	}
 }
 

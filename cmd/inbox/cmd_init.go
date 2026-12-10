@@ -126,6 +126,7 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	knowledge := fs.Bool("knowledge", false, i18n.T(initLang, "cli.init.flag.knowledge"))
 	dreaming := fs.Bool("dreaming", false, i18n.T(initLang, "cli.init.flag.dreaming"))
 	noWelcome := fs.Bool("no-welcome", false, i18n.T(initLang, "cli.init.flag.no_welcome"))
+	client := fs.String("client", "none", i18n.T(initLang, "cli.init.flag.client"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -134,12 +135,15 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	}
 	explicitEngine := false
 	explicitUnattended := false
+	explicitClient := false
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "engine":
 			explicitEngine = true
 		case "unattended":
 			explicitUnattended = true
+		case "client":
+			explicitClient = true
 		}
 	})
 	detected := detectInstalledCLIs()
@@ -210,39 +214,48 @@ func initialize(p workspace.Paths, args []string, in io.Reader, out io.Writer) e
 	} else if explicitUnattended {
 		cfg.Unattended = *unattended
 	}
-	if err = settings.Validate(cfg); err != nil {
+	selectedClient, err := resolveInitClient(scanner, out, *lang, !*yes, explicitClient, *client)
+	if err != nil {
 		return err
 	}
-	if err = p.Ensure(); err != nil {
+	if err = writeInitWorkspace(p, cfg, enableDreaming, *noWelcome); err != nil {
+		return err
+	}
+	installInitClient(p, selectedClient, cfg.Language, out)
+	printInitSummary(out, p, cfg, detected)
+	return nil
+}
+
+func writeInitWorkspace(p workspace.Paths, cfg settings.Config, enableDreaming, noWelcome bool) error {
+	if err := settings.Validate(cfg); err != nil {
+		return err
+	}
+	if err := p.Ensure(); err != nil {
 		return err
 	}
 	if enableDreaming {
-		if err = os.MkdirAll(p.ProjectKnowledge(workspace.DefaultProjectDir), 0700); err != nil {
+		if err := os.MkdirAll(p.ProjectKnowledge(workspace.DefaultProjectDir), 0700); err != nil {
 			return err
 		}
 	}
-	if err = settings.Save(p, cfg); err != nil {
+	if err := settings.Save(p, cfg); err != nil {
 		return err
 	}
-	if err = templates.Install(p, cfg.Language, cfg); err != nil {
+	if err := templates.Install(p, cfg.Language, cfg); err != nil {
 		return err
 	}
 	vscodeFile := filepath.Join(p.Root, ".vscode", "settings.json")
 	if _, statErr := os.Lstat(vscodeFile); errors.Is(statErr, os.ErrNotExist) {
-		if err = workspace.AtomicWrite(vscodeFile, []byte(vscodeWorkspaceSettings), 0644); err != nil {
+		if err := workspace.AtomicWrite(vscodeFile, []byte(vscodeWorkspaceSettings), 0644); err != nil {
 			return err
 		}
 	}
-	if !*noWelcome {
-		if err = installWelcomeTask(p, cfg); err != nil {
+	if !noWelcome {
+		if err := installWelcomeTask(p, cfg); err != nil {
 			return err
 		}
 	}
-	if err = workspace.SyncViews(p, cfg.ViewStyle); err != nil {
-		return err
-	}
-	printInitSummary(out, p, cfg, detected)
-	return nil
+	return workspace.SyncViews(p, cfg.ViewStyle)
 }
 
 func printInitSummary(out io.Writer, p workspace.Paths, cfg settings.Config, detected []detectedCLI) {

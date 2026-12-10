@@ -106,37 +106,88 @@ func QuotaLeft(raw json.RawMessage, model string) map[string]int {
 }
 
 // FormatQuota renders a human-readable localized quota summary line.
+// When model is explicitly set, only its matching quota group is shown.
+// When model is blank (CLI default), all non-empty quota groups are shown so
+// fresh workspaces still display agy quota without pinning a model.
 func FormatQuota(raw json.RawMessage, model, lang string) string {
+	var data struct {
+		Groups []quotaGroup `json:"groups"`
+	}
+	if json.Unmarshal(raw, &data) != nil || len(data.Groups) == 0 {
+		return ""
+	}
+	if strings.TrimSpace(model) == "" {
+		var rendered []string
+		for _, g := range data.Groups {
+			text := formatQuotaGroup(g, lang)
+			if text == "" {
+				continue
+			}
+			if label := shortQuotaGroupName(g.Name); label != "" && len(data.Groups) > 1 {
+				rendered = append(rendered, label+": "+text)
+			} else {
+				rendered = append(rendered, text)
+			}
+		}
+		return strings.Join(rendered, " | ")
+	}
 	left := QuotaLeft(raw, model)
 	if len(left) == 0 {
 		return ""
 	}
-	var data struct {
-		Groups []struct {
-			Name    string `json:"name"`
-			Buckets []struct {
-				Window    string `json:"window"`
-				ResetTime string `json:"reset_time"`
-			} `json:"buckets"`
-		} `json:"groups"`
-	}
-	_ = json.Unmarshal(raw, &data)
 	lowerModel := strings.ToLower(model)
 	wantThirdParty := strings.Contains(lowerModel, "claude") || strings.Contains(lowerModel, "sonnet") || strings.Contains(lowerModel, "opus") || strings.Contains(lowerModel, "gpt")
-	reset := map[string]string{}
 	for _, group := range data.Groups {
 		name := strings.ToLower(group.Name)
 		if wantThirdParty && !strings.Contains(name, "claude") && !strings.Contains(name, "gpt") || !wantThirdParty && !strings.Contains(name, "gemini") {
 			continue
 		}
-		for _, bucket := range group.Buckets {
-			label := bucket.Window
-			if label == "weekly" {
-				label = "7d"
-			}
-			reset[label] = bucket.ResetTime
+		return formatQuotaGroup(group, lang)
+	}
+	return ""
+}
+
+type quotaGroup struct {
+	Name    string `json:"name"`
+	Buckets []struct {
+		Window            string   `json:"window"`
+		RemainingFraction *float64 `json:"remaining_fraction"`
+		ResetTime         string   `json:"reset_time"`
+	} `json:"buckets"`
+}
+
+func shortQuotaGroupName(name string) string {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	switch {
+	case strings.Contains(lower, "gemini"):
+		return "Gemini"
+	case strings.Contains(lower, "claude") && strings.Contains(lower, "gpt"):
+		return "Claude/GPT"
+	case strings.Contains(lower, "claude"):
+		return "Claude"
+	case strings.Contains(lower, "gpt"):
+		return "GPT"
+	default:
+		return strings.TrimSpace(name)
+	}
+}
+
+func formatQuotaGroup(group quotaGroup, lang string) string {
+	left := map[string]int{}
+	reset := map[string]string{}
+	for _, bucket := range group.Buckets {
+		if bucket.Window == "" || bucket.RemainingFraction == nil || math.IsNaN(*bucket.RemainingFraction) || math.IsInf(*bucket.RemainingFraction, 0) {
+			continue
 		}
-		break
+		label := bucket.Window
+		if label == "weekly" {
+			label = "7d"
+		}
+		left[label] = int(math.Round(math.Max(0, math.Min(100, *bucket.RemainingFraction*100))))
+		reset[label] = bucket.ResetTime
+	}
+	if len(left) == 0 {
+		return ""
 	}
 	order := []string{"5h", "7d"}
 	for label := range left {

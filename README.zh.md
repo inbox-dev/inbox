@@ -22,10 +22,6 @@
   <a href="README.md">English</a> · <a href="README.zh.md">简体中文</a>
 </p>
 
-<p align="center">
-  <img src="assets/demo.gif" alt="Inbox Obsidian 演示" width="840">
-</p>
-
 在 Markdown 文件里写下任务并保存，Inbox 在后台调用你本机的 AI CLI（`codex`、`agy`、`grok` 或 `pi`）执行，把结果写回同一个文件；要继续就直接在末尾回复，做完自动按项目归档。
 
 单个 Go 二进制文件，无第三方 Go 依赖，任意文本编辑器或纯命令行开箱即用。

@@ -30,6 +30,9 @@ var version = "0.1.0-dev"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			os.Exit(0)
+		}
 		fmt.Fprintln(os.Stderr, "inbox:", err)
 		os.Exit(1)
 	}

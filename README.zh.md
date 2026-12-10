@@ -61,14 +61,15 @@ sh install.sh --from-source
 
 ```sh
 inbox init
+inbox config set unattended true
 inbox run
 ```
 
 之后直接改文件或敲命令都可以：
 
-**用编辑器** — 在 `~/inbox/new.md` 写下需求保存，跑完的结果会出现在 `~/inbox/done/`。想追问就在文件底部 `## Your reply`（中文工作区为 `## 你的答复`）下面接着写并保存：任务运行中直接回复会打断续跑，以 `next:` 开头则排队到本轮结束后自动继续；写 `close` 保存即归档。
+**用编辑器** — 在 `~/inbox/new.md` 写下需求保存，跑完的结果会出现在 `~/inbox/done/`。想追问就在文件底部 `## Reply`（中文工作区为 `## 回复`）下面接着写并保存：任务运行中直接回复会打断续跑，以 `next:` 开头则排队到本轮结束后自动继续；写 `close` 保存即归档。
 
-**用命令行** — 新开一个终端直接操作（不常驻监听时可用 `inbox run --once` 跑完当前队列）：
+**用命令行** — 新开一个终端直接操作（不常驻监听时可用 `inbox run --once` 跑完当前队列，`inbox close` 后再跑一次 `--once` 即可完成归档）：
 
 ```sh
 inbox doctor
@@ -133,8 +134,7 @@ inbox projects && inbox search "仓库"
 
 ## 文档
 
-- [设计笔记](docs/design/README.md) — 先看 [Why Files?](docs/design/why-files.md)
-- [Homebrew Tap](runbooks/homebrew-tap.md) — Tap 配置与发版自动更新
+- [Why Files? — Maildir for AI Agents](docs/design/why-files.md)
 
 ## 开发
 

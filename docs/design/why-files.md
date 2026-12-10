@@ -37,5 +37,5 @@ Most task tools fail because they force one hierarchy to serve two conflicting b
 ## 3. Why Not Just a Chat UI?
 
 1. **Asynchronous by default**: delegate five tasks in parallel, close your laptop, come back to clean Markdown receipts waiting in `action/` and `done/`.
-2. **Interruptible & durable**: type a reply under `## Your reply` and save — whether the agent is still running or finished hours ago, the reply is atomically queued and resumes the exact session.
+2. **Interruptible & durable**: type a reply under `## Reply` and save — whether the agent is still running or finished hours ago, the reply is atomically queued and resumes the exact session.
 3. **Composable with any tool**: `git`, `ripgrep`, VS Code, Obsidian, shell scripts, and local HTTP+SSE (`Client Interface v1`) all work natively on the same workspace.

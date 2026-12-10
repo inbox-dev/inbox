@@ -61,14 +61,15 @@ Initialize a workspace (default `~/inbox`, override with `INBOX_HOME`) and start
 
 ```sh
 inbox init
+inbox config set unattended true
 inbox run
 ```
 
 Then submit tasks either by editing files or from the terminal:
 
-**With any editor** — write a request in `~/inbox/new.md` and save. Finished tasks appear in `~/inbox/done/`. To follow up, write under `## Your reply` and save (while a round is running, a direct reply interrupts and continues; prefix with `next:` to queue a follow-up without interrupting). Write `close` to archive.
+**With any editor** — write a request in `~/inbox/new.md` and save. Finished tasks appear in `~/inbox/done/`. To follow up, write under `## Reply` and save (while a round is running, a direct reply interrupts and continues; prefix with `next:` to queue a follow-up without interrupting). Write `close` to archive.
 
-**With the CLI** — in another terminal (or pass `--once` to `inbox run` instead of keeping it running):
+**With the CLI** — in another terminal (or pass `--once` to `inbox run` instead of keeping it running; run `--once` again after `inbox close` to complete archiving):
 
 ```sh
 inbox doctor
@@ -133,8 +134,7 @@ Inbox works out of the box with any editor, and ships optional adapters in [`cli
 
 ## Documentation
 
-- [Design Notes](docs/design/README.md) — start with [Why Files?](docs/design/why-files.md)
-- [Homebrew Tap](runbooks/homebrew-tap.md) — tap setup and release automation
+- [Why Files? — Maildir for AI Agents](docs/design/why-files.md)
 
 ## Development
 

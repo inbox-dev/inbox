@@ -140,6 +140,7 @@ func doctorAlignment(p workspace.Paths, cfg settings.Config, repoHint string, ou
 	}
 	if repoDir != "" {
 		reportGitAlignment(repoDir, binRev, binDirty, out)
+		reportReleaseAlignment(repoDir, out)
 		reportVSCodeAlignment(repoDir, out)
 	}
 }
@@ -218,6 +219,31 @@ func reportGitAlignment(repoDir, binRev string, binDirty bool, out io.Writer) {
 		return
 	}
 	fmt.Fprintf(out, "  [warn] version drift: binary=%s local-main=%s origin/main=%s\n", shortRev(binRev), shortRev(localMain), shortRev(originMain))
+}
+
+func reportReleaseAlignment(repoDir string, out io.Writer) {
+	ref := "refs/heads/main"
+	if gitRev(repoDir, ref) == "" {
+		ref = "HEAD"
+	}
+	tagOut, err := exec.Command("git", "-C", repoDir, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", ref).Output()
+	if err != nil {
+		return
+	}
+	tag := strings.TrimSpace(string(tagOut))
+	if tag == "" {
+		return
+	}
+	countOut, err := exec.Command("git", "-C", repoDir, "rev-list", "--count", tag+".."+ref).Output()
+	if err != nil {
+		return
+	}
+	ahead := strings.TrimSpace(string(countOut))
+	if ahead == "0" {
+		fmt.Fprintf(out, "  [ok] main matches latest release tag (%s)\n", tag)
+		return
+	}
+	fmt.Fprintf(out, "  [warn] release drift: main is %s commit(s) ahead of latest release tag %s (merge Release PR to publish)\n", ahead, tag)
 }
 
 func reportVSCodeAlignment(repoDir string, out io.Writer) {

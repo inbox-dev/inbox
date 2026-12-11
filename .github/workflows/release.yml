@@ -4,12 +4,27 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release version tag (e.g. v0.1.3)'
+        type: string
+        required: true
+      publish:
+        description: 'Publish GitHub Release assets, Homebrew tap, and clients'
+        type: boolean
+        required: false
+        default: true
   workflow_dispatch:
     inputs:
       tag:
         description: 'Version tag for dry-run build (e.g. v0.1.0); publishes only on tag push'
         required: false
         default: 'v0.1.0-dryrun'
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -19,6 +34,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_call' && inputs.tag || '' }}
 
       - uses: actions/setup-go@v7
         with:
@@ -31,7 +48,7 @@ jobs:
           if [ "${{ github.event_name }}" = "push" ]; then
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="${{ github.event.inputs.tag }}"
+            TAG="${{ inputs.tag }}"
           fi
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
@@ -104,8 +121,14 @@ jobs:
   release:
     needs: [sign-macos]
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      should_publish: ${{ steps.meta.outputs.should_publish }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_call' && inputs.tag || '' }}
 
       - uses: actions/setup-go@v7
         with:
@@ -135,16 +158,23 @@ jobs:
           if [ "${{ github.event_name }}" = "push" ]; then
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="${{ github.event.inputs.tag }}"
+            TAG="${{ inputs.tag }}"
           fi
           VERSION="${TAG#v}"
           case "$TAG" in
             *-*) IS_PRERELEASE=true ;;
             *)   IS_PRERELEASE=false ;;
           esac
+          SHOULD_PUBLISH=false
+          if [ "${{ github.event_name }}" = "push" ] && [ "${GITHUB_REF#refs/tags/v}" != "$GITHUB_REF" ]; then
+            SHOULD_PUBLISH=true
+          elif [ "${{ github.event_name }}" = "workflow_call" ] && [ "${{ inputs.publish }}" = "true" ]; then
+            SHOULD_PUBLISH=true
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "should_publish=$SHOULD_PUBLISH" >> "$GITHUB_OUTPUT"
 
       - name: Build 6-platform release binaries and checksums
         env:
@@ -207,7 +237,7 @@ jobs:
           path: dist/*
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.meta.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
@@ -255,7 +285,7 @@ jobs:
           fi
 
       - name: Update Homebrew tap (stable releases when HOMEBREW_TAP_TOKEN is configured)
-        if: startsWith(github.ref, 'refs/tags/v') && steps.meta.outputs.prerelease == 'false'
+        if: steps.meta.outputs.should_publish == 'true' && steps.meta.outputs.prerelease == 'false'
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'inbox-dev/homebrew-tap' }}
@@ -279,3 +309,14 @@ jobs:
           git add Formula/inbox.rb
           git commit -m "inbox ${TAG}"
           git push origin HEAD
+
+  publish-clients:
+    needs: [release]
+    if: needs.release.outputs.should_publish == 'true' && needs.release.outputs.prerelease == 'false'
+    uses: ./.github/workflows/publish-clients.yml
+    with:
+      ref: ${{ needs.release.outputs.tag }}
+      publish_vscode: true
+      publish_openvsx: true
+      publish_obsidian: true
+    secrets: inherit

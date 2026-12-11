@@ -1,6 +1,28 @@
 name: Publish Clients
 
 on:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Optional git ref or tag to check out'
+        type: string
+        required: false
+        default: ''
+      publish_vscode:
+        description: 'Publish VS Code extension to Visual Studio Marketplace (requires VSCE_PAT)'
+        type: boolean
+        required: false
+        default: true
+      publish_openvsx:
+        description: 'Publish VS Code extension to Open VSX for Cursor/VSCodium (requires OVSX_PAT)'
+        type: boolean
+        required: false
+        default: true
+      publish_obsidian:
+        description: 'Sync Obsidian plugin release to inbox-dev/inbox-obsidian (requires OBSIDIAN_REPO_TOKEN or HOMEBREW_TAP_TOKEN)'
+        type: boolean
+        required: false
+        default: true
   workflow_dispatch:
     inputs:
       publish_vscode:
@@ -23,10 +45,12 @@ permissions:
 
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    if: github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || '' }}
 
       - uses: pnpm/action-setup@v6
         with:

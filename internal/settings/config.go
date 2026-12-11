@@ -29,6 +29,7 @@ type Config struct {
 	ViewStyle           string                  `json:"view_style,omitempty"`
 	CodexSandbox        string                  `json:"codex_sandbox,omitempty"`
 	Projects            map[string]string       `json:"projects"`
+	ProjectHints        map[string]string       `json:"project_hints,omitempty"`
 	Engines             map[string]Engine       `json:"engines"`
 	PollSeconds         int                     `json:"poll_seconds"`
 	QuietSeconds        int                     `json:"quiet_seconds"`
@@ -340,14 +341,8 @@ func Validate(c Config) error {
 			}
 		}
 	}
-	for name, path := range c.Projects {
-		if !safeName(name) || !filepath.IsAbs(path) {
-			return fmt.Errorf("project %q must have a safe name and absolute path", name)
-		}
-		stat, err := os.Stat(path)
-		if err != nil || !stat.IsDir() {
-			return fmt.Errorf("project %q directory is unavailable", name)
-		}
+	if err := validateProjects(c); err != nil {
+		return err
 	}
 	if c.PollSeconds < 1 || c.QuietSeconds < 1 || c.ReviewSeconds < 1 || c.ScratchDays < 1 {
 		return fmt.Errorf("timing values must be positive")

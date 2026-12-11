@@ -2,6 +2,7 @@ package settings
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -41,6 +42,27 @@ func validateClassifier(c Config) error {
 			if err := adapter.ValidateConfig(executor.Config{Effort: eff}); err != nil {
 				return fmt.Errorf("classifier.reasoning_effort: %w", err)
 			}
+		}
+	}
+	return nil
+}
+
+func validateProjects(c Config) error {
+	for name, path := range c.Projects {
+		if !safeName(name) || !filepath.IsAbs(path) {
+			return fmt.Errorf("project %q must have a safe name and absolute path", name)
+		}
+		stat, err := os.Stat(path)
+		if err != nil || !stat.IsDir() {
+			return fmt.Errorf("project %q directory is unavailable", name)
+		}
+	}
+	for name, hint := range c.ProjectHints {
+		if c.Projects[name] == "" {
+			return fmt.Errorf("project_hints %q is not a configured project", name)
+		}
+		if strings.ContainsAny(hint, "\r\n\x00") {
+			return fmt.Errorf("project_hints %q contains a control character", name)
 		}
 	}
 	return nil

@@ -182,6 +182,8 @@
   "runner.plugin.unavailable": "Plugin is unavailable: %s",
   "runner.progress.objective": "Current round: %s",
   "runner.progress.queued_heading": "Queued (runs after this round)",
+  "runner.project.invalid": "Invalid task project: %s",
+  "runner.project.switched": "Switched project to %s; restarting current round.",
   "runner.receipt.agent_replied": "Harness replied:\n%s",
   "runner.receipt.agent_reply_withheld": "Harness-filled reply was withheld: %s",
   "runner.reply.next_prefix": "Next reply:\n",

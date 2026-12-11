@@ -110,6 +110,8 @@ inbox projects && inbox search "仓库"
 | **Pi** | `pi` | 已支持 | JSON 模式、会话续聊、思考强度配置 |
 | **Claude Code** | `claude` | 不支持 | 作者已经被封号了，礼尚往来，不准备支持 |
 
+> 各 Harness 适配器在 `internal/harness/` 下解耦实现，欢迎社区提 PR 新增或维护其他本地 CLI。
+
 ## 常用命令
 
 | 命令 | 说明 |
@@ -149,6 +151,6 @@ pnpm --dir clients check
 
 ## 开源许可
 
-由 [Novice (@Nov1c444)](https://github.com/Nov1c444) 维护 · [novice1218.xyz](https://novice1218.xyz) · [Issues](https://github.com/inbox-dev/inbox/issues) · [Discussions](https://github.com/inbox-dev/inbox/discussions) · [贡献指南](CONTRIBUTING.md)
+由 [Novice (@Nov1c444)](https://github.com/Nov1c444) 维护 · [Issues](https://github.com/inbox-dev/inbox/issues) · [Discussions](https://github.com/inbox-dev/inbox/discussions) · [贡献指南](CONTRIBUTING.md)
 
 [MIT](LICENSE)

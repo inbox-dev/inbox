@@ -90,7 +90,7 @@ vi.mock('obsidian', () => {
     Notice,
     FuzzySuggestModal,
     MarkdownRenderer: {
-      renderMarkdown: vi.fn(async () => {}),
+      render: vi.fn(async () => {}),
     },
   };
 });
@@ -158,7 +158,7 @@ function makeApp(root: string) {
       on: () => ({}),
     },
     workspace: {
-      activeLeaf: leftLeaf,
+      getMostRecentLeaf: () => leftLeaf,
       getLeavesOfType: () => [],
       getLeaf: () => rightLeaf,
       revealLeaf: () => {},

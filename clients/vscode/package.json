@@ -2,7 +2,7 @@
   "name": "inbox",
   "publisher": "inbox-dev",
   "displayName": "Inbox",
-  "description": "Lightweight VS Code companion for Inbox: split layout, beside-link & log preview, and paste attachments.",
+  "description": "Companion for Inbox (Maildir for local AI coding agents): split layout, beside-link & log preview, and paste attachments.",
   "version": "1.0.1",
   "icon": "icons/icon.png",
   "license": "MIT",
@@ -24,9 +24,16 @@
     "maildir",
     "ai",
     "agents",
+    "coding-agent",
+    "background-agent",
+    "async",
     "markdown",
+    "local-first",
     "codex",
-    "antigravity"
+    "antigravity",
+    "grok",
+    "pi",
+    "cursor"
   ],
   "engines": {
     "vscode": "^1.90.0"

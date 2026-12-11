@@ -47,7 +47,7 @@ declare module 'obsidian' {
       on?(event: string, callback: (...args: any[]) => unknown): unknown;
     };
     workspace: {
-      activeLeaf?: WorkspaceLeaf | null;
+      getMostRecentLeaf?(): WorkspaceLeaf | null;
       getLeavesOfType(type: string): WorkspaceLeaf[];
       getLeaf(split: string, direction?: string): WorkspaceLeaf;
       revealLeaf(leaf: WorkspaceLeaf): void;
@@ -98,7 +98,8 @@ declare module 'obsidian' {
   }
 
   export const MarkdownRenderer: {
-    renderMarkdown(
+    render(
+      app: App,
       markdown: string,
       el: ObsidianElement,
       sourcePath: string,

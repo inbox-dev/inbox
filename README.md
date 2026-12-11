@@ -110,6 +110,8 @@ Task entries under `action/`, `doing/`, `done/`, `later/`, and `projects/*/archi
 | **Pi** | `pi` | Ready | JSON mode, session resume, thinking effort |
 | **Claude Code** | `claude` | Not planned | Anthropic banned my account, so we've mutually agreed not to support each other |
 
+> Harness adapters are decoupled under `internal/harness/` — PRs to add or maintain other local CLIs are welcome.
+
 ## Commands
 
 | Command | Description |
@@ -149,6 +151,6 @@ pnpm --dir clients check
 
 ## License
 
-Built by [Novice (@Nov1c444)](https://github.com/Nov1c444) · [novice1218.xyz](https://novice1218.xyz) · [Issues](https://github.com/inbox-dev/inbox/issues) · [Discussions](https://github.com/inbox-dev/inbox/discussions) · [Contributing](CONTRIBUTING.md)
+Built by [Novice (@Nov1c444)](https://github.com/Nov1c444) · [Issues](https://github.com/inbox-dev/inbox/issues) · [Discussions](https://github.com/inbox-dev/inbox/discussions) · [Contributing](CONTRIBUTING.md)
 
 [MIT](LICENSE)

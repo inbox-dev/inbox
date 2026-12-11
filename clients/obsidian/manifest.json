@@ -2,8 +2,8 @@
   "id": "inbox-agents",
   "name": "Inbox for AI Agents",
   "version": "1.0.0",
-  "minAppVersion": "1.0.0",
-  "description": "Lightweight Obsidian companion for Inbox: split layout, beside-link & log preview, and paste attachments.",
+  "minAppVersion": "1.4.0",
+  "description": "Lightweight companion for Inbox (Maildir for local AI agents): split layout, beside-link & log preview, and paste attachments.",
   "author": "Novice (@Nov1c444)",
   "authorUrl": "https://github.com/inbox-dev/inbox",
   "isDesktopOnly": true

@@ -162,7 +162,7 @@ export class InboxPreviewView extends ItemView {
       const text = fs.readFileSync(file, 'utf8');
       if (/\.(md|markdown)$/i.test(file)) {
         const box = this.contentEl.createDiv({ cls: 'inbox-markdown' });
-        await MarkdownRenderer.renderMarkdown(text, box, file, this.plugin);
+        await MarkdownRenderer.render(this.plugin.app, text, box, file, this.plugin);
       } else {
         this.contentEl.createEl('pre', { text, cls: 'inbox-log-body' });
       }
@@ -462,8 +462,12 @@ export class InboxObsidianPlugin extends Plugin {
     return css;
   }
 
+  currentActiveLeaf(): WorkspaceLeaf | undefined {
+    return this.app.workspace.getMostRecentLeaf?.() || undefined;
+  }
+
   syncInitialPrimaryLeaf(): void {
-    const activeLeaf = this.app.workspace.activeLeaf || undefined;
+    const activeLeaf = this.currentActiveLeaf();
     const activeFile = activeLeaf?.view?.file as VaultFile | undefined;
     if (!activeLeaf || !activeFile?.path) return;
     const abs = vaultAbsPath(this.app, activeFile.path);
@@ -476,7 +480,7 @@ export class InboxObsidianPlugin extends Plugin {
   async handleFileOpen(file: VaultFile | null): Promise<void> {
     if (this.routing || !file?.path) return;
     const abs = vaultAbsPath(this.app, file.path);
-    const activeLeaf = this.app.workspace.activeLeaf || undefined;
+    const activeLeaf = this.currentActiveLeaf();
     if (!abs || !activeLeaf) return;
     if (this.primaryContext(abs)) {
       this.primaryLeaf = activeLeaf;
@@ -511,7 +515,7 @@ export class InboxObsidianPlugin extends Plugin {
     editor?: ObsidianEditor;
     context: TaskRecord | { workspace: WorkspaceRef; dir?: undefined };
   } | null {
-    const activeLeaf = this.app.workspace.activeLeaf || undefined;
+    const activeLeaf = this.currentActiveLeaf();
     const file = activeLeaf?.view?.file as VaultFile | undefined;
     if (!activeLeaf || !file?.path) return null;
     const abs = vaultAbsPath(this.app, file.path);
@@ -602,7 +606,7 @@ export class InboxObsidianPlugin extends Plugin {
 
   async handleOpenLinkText(linktext: string, sourcePath: string): Promise<boolean> {
     if (!linktext || linktext.startsWith('#') || /^https?:\/\//i.test(linktext)) return false;
-    const activeFile = this.app.workspace.activeLeaf?.view?.file as VaultFile | undefined;
+    const activeFile = this.currentActiveLeaf()?.view?.file as VaultFile | undefined;
     const source = vaultAbsPath(this.app, sourcePath || activeFile?.path);
     if (!source || !this.store.workspaceFor(source)) return false;
     let link: ReturnType<typeof parseLink>;
@@ -621,7 +625,7 @@ export class InboxObsidianPlugin extends Plugin {
     if (!anchor) return;
     const href = anchor.getAttribute('data-href') || anchor.getAttribute('href') || '';
     if (!href || href.startsWith('#') || /^https?:\/\//i.test(href)) return;
-    const activeFile = this.app.workspace.activeLeaf?.view?.file as VaultFile | undefined;
+    const activeFile = this.currentActiveLeaf()?.view?.file as VaultFile | undefined;
     const source = vaultAbsPath(this.app, activeFile?.path);
     if (!source || !this.store.workspaceFor(source)) return;
     let link: ReturnType<typeof parseLink>;
@@ -686,7 +690,7 @@ export class InboxObsidianPlugin extends Plugin {
     file: VaultFile | null | undefined,
   ): Promise<boolean> {
     if (evt.defaultPrevented || !evt.clipboardData) return false;
-    const targetFile = file || (this.app.workspace.activeLeaf?.view?.file as VaultFile | undefined);
+    const targetFile = file || (this.currentActiveLeaf()?.view?.file as VaultFile | undefined);
     if (!targetFile?.path) return false;
     const abs = vaultAbsPath(this.app, targetFile.path);
     const context = this.primaryContext(abs);
@@ -718,7 +722,7 @@ export class InboxObsidianPlugin extends Plugin {
   }
 
   activeReceiptSource(): { abs: string; task: TaskRecord; editor?: ObsidianEditor } | null {
-    const activeLeaf = this.app.workspace.activeLeaf || undefined;
+    const activeLeaf = this.currentActiveLeaf();
     const activeFile = activeLeaf?.view?.file as VaultFile | undefined;
     if (activeFile?.path) {
       const abs = vaultAbsPath(this.app, activeFile.path);
@@ -784,7 +788,7 @@ export class InboxObsidianPlugin extends Plugin {
 
   async openSwitchedItem(item: TaskSwitchItem, base?: string): Promise<void> {
     const livePrimary = this.primaryLeaf?.parent ? this.primaryLeaf : undefined;
-    const targetLeaf = livePrimary || this.app.workspace.activeLeaf || this.app.workspace.getLeaf('tab');
+    const targetLeaf = livePrimary || this.currentActiveLeaf() || this.app.workspace.getLeaf('tab');
     if (item.kind === 'new') {
       const vf = this.app.vault.getAbstractFileByPath('new.md');
       if (!vf) return;
@@ -828,7 +832,7 @@ export class InboxObsidianPlugin extends Plugin {
     const vf = rel ? this.app.vault.getAbstractFileByPath(rel) : null;
     if (vf) {
       const livePrimary = this.primaryLeaf?.parent ? this.primaryLeaf : undefined;
-      const targetLeaf = livePrimary || this.app.workspace.activeLeaf || this.app.workspace.getLeaf('tab');
+      const targetLeaf = livePrimary || this.currentActiveLeaf() || this.app.workspace.getLeaf('tab');
       this.primaryLeaf = targetLeaf;
       this.primaryFile = vf;
       await targetLeaf.openFile(vf, { active: true });
@@ -844,7 +848,7 @@ export class InboxObsidianPlugin extends Plugin {
     const livePreview = this.previewLeaf?.parent
       ? this.previewLeaf
       : this.app.workspace.getLeavesOfType(PREVIEW_VIEW).find((l) => Boolean(l.parent));
-    const active = this.app.workspace.activeLeaf || undefined;
+    const active = this.currentActiveLeaf();
     const target = active === livePrimary && livePreview ? livePreview : livePrimary || livePreview;
     if (!target) {
       new Notice('Inbox: no split pane to switch');
@@ -858,7 +862,7 @@ export class InboxObsidianPlugin extends Plugin {
   }
 
   rightLeaf(): WorkspaceLeaf {
-    const primary = this.primaryLeaf || this.app.workspace.activeLeaf || undefined;
+    const primary = this.primaryLeaf || this.currentActiveLeaf();
     const isDistinctSplit = (leaf: WorkspaceLeaf | undefined): leaf is WorkspaceLeaf =>
       Boolean(leaf?.parent && (!primary?.parent || leaf.parent !== primary.parent));
 

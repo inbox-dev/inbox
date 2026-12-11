@@ -22,11 +22,9 @@
   <a href="README.md">English</a> · <a href="README.zh.md">简体中文</a>
 </p>
 
-Write a task in a Markdown file and save. Inbox runs your local AI CLI (`codex`, `agy`, `grok`, or `pi`) in the background, writes the result back to the same file, and archives it by project when you're done.
+Write a task in Markdown and save. Inbox runs your local AI CLI (`codex`, `agy`, `grok`, or `pi`) in the background, writes the result back to the same file, and archives it by project when you're done.
 
-Single Go binary, no external dependencies, works with any text editor or plain CLI.
-
-## Installation
+## Install
 
 ```sh
 # macOS / Linux (Homebrew)
@@ -49,105 +47,64 @@ sh install.sh --from-source
 
 </details>
 
-> Prerequisite: install and sign in to at least one supported CLI (`codex`, `agy`, `grok`, or `pi`).
-
-### Upgrading
-
-```sh
-inbox update --check   # preview latest version & release notes
-inbox update           # upgrade CLI (Homebrew or binary), installed plugins & service
-```
+Requires at least one supported CLI installed and signed in. Upgrade later with `inbox update`.
 
 ## Quick Start
 
-Initialize a workspace (default `~/inbox`, override with `INBOX_HOME`) and start the watcher:
-
 ```sh
 inbox init
-inbox config set unattended true
 inbox run
 ```
 
-Then submit tasks either by editing files or from the terminal:
+Open `~/inbox` in any editor: write a request in `new.md` and save. Finished tasks land in `done/`. Follow up under `## Reply` and save, or write `close` to archive.
 
-**With any editor** — write a request in `~/inbox/new.md` and save. Finished tasks appear in `~/inbox/done/`. To follow up, write under `## Reply` and save (while a round is running, a direct reply interrupts and continues; prefix with `next:` to queue a follow-up without interrupting). Write `close` to archive.
-
-**With the CLI** — in another terminal (or pass `--once` to `inbox run` instead of keeping it running; run `--once` again after `inbox close` to complete archiving):
+Or drive it from the terminal:
 
 ```sh
-inbox doctor
 TASK=$(inbox submit "Summarize this repository")
 inbox list
-inbox show "$TASK"
 inbox reply "$TASK" "Turn that into 3 bullets"
 inbox close "$TASK"
-inbox projects && inbox search "repository"
 ```
+
+Run `inbox --help` for the rest (`doctor`, `projects`, `search`, `service`, `update`, `api`).
 
 ## Workspace
 
 ```text
 ~/inbox/
-├── new.md              # Drop a Markdown request and save
-├── action/             # Waiting on your input or failed
-├── doing/              # Running in the background
-├── done/               # Finished, ready for review
-├── later/              # Deferred (hidden when empty)
-├── projects/           # Archived tasks, artifacts, and knowledge by project
-├── settings/           # config.json, contract.md, schedules
-└── .inbox/             # Internal task store and daemon state
+├── new.md       # Write a request and save
+├── action/      # Needs your input or failed
+├── doing/       # Running in the background
+├── done/        # Finished, ready for review
+├── later/       # Deferred (hidden when empty)
+├── projects/    # Archived tasks, artifacts, and knowledge
+├── settings/    # config.json, contract.md, schedules
+└── .inbox/      # Internal task store and daemon state
 ```
 
-Task entries under `action/`, `doing/`, `done/`, `later/`, and `projects/*/archive/` are hardlinks to `.inbox/tasks/<id>/receipt.md` (with automatic symlink fallback across volumes), so native file trees work out of the box in VS Code, Obsidian, Neovim, and Windows without Admin or Developer Mode.
+Task files in `action/`, `doing/`, `done/`, `later/`, and `projects/*/archive/` are hardlinks to `.inbox/tasks/<id>/receipt.md`, so any editor or CLI works directly on the same files.
 
-## Supported Harnesses
+## Harnesses
 
-| Harness | CLI | Status | Notes |
-|---|---|---|---|
-| **Codex** | `codex` | Ready | Session resume, streaming progress, quota snapshots, sandbox control |
-| **Antigravity** | `agy` | Ready | Native hooks, session resume, connection retries |
-| **Grok Build** | `grok` | Ready | Streaming JSON, session resume, sandbox profiles |
-| **Pi** | `pi` | Ready | JSON mode, session resume, thinking effort |
-| **Claude Code** | `claude` | Not planned | Anthropic banned my account, so we've mutually agreed not to support each other |
-
-> Harness adapters are decoupled under `internal/harness/` — PRs to add or maintain other local CLIs are welcome.
-
-## Commands
-
-| Command | Description |
-|---|---|
-| `inbox init` | Detect installed CLIs, set up workspace, create the `welcome` task |
-| `inbox doctor` | Check harness binary, project paths, and environment |
-| `inbox run [--once]` | Start the watcher (`--once` processes the current queue and exits) |
-| `inbox submit [TEXT]` | Queue a task (`--id`, `--project`, `--model`, `--plugin`) |
-| `inbox list [--all] [--json]` | List active tasks (`--all` includes archived) |
-| `inbox show [--path] ID` | Print a task's current receipt (`--path` prints its path) |
-| `inbox reply ID [TEXT]` | Follow up or send a control action (`stop` / `later` / `now` / `close` / `restore`) |
-| `inbox close ID` | Close and archive a task |
-| `inbox projects [add\|import\|rm]` | Manage registered repos (import from Codex / VS Code / Cursor or scan a folder) & project hubs |
-| `inbox archive` / `search` | Browse monthly archives and full-text history |
-| `inbox service plan\|install\|uninstall` | Manage background service (`launchd` / `systemd` / Task Scheduler) |
-| `inbox api <subcommand>` | JSON commands for Client Interface v1 (`internal/api/types.go`) |
+| Harness | CLI | Status |
+|---|---|---|
+| **Codex** | `codex` | Ready |
+| **Antigravity** | `agy` | Ready |
+| **Grok Build** | `grok` | Ready |
+| **Pi** | `pi` | Ready |
+| **Claude Code** | `claude` | Not planned — Anthropic banned my account, so we've mutually agreed not to support each other |
 
 ## Editor Clients
 
-Inbox works out of the box with any editor, and ships optional adapters in [`clients/`](clients/) (prebuilt `inbox-vscode.vsix` and `inbox-obsidian.zip` are attached to every [GitHub Release](https://github.com/inbox-dev/inbox/releases)):
-
-- **VS Code / Cursor extension** (`inbox-dev.inbox`) — lightweight native companion: split layout (receipts left, artifacts right), beside-link & `.inbox/` log preview, and paste attachments. Install from a release with `code --install-extension inbox-vscode.vsix` (or `cursor --install-extension inbox-vscode.vsix`).
-- **Obsidian plugin** (`inbox-agents`, release repo [`inbox-dev/inbox-obsidian`](https://github.com/inbox-dev/inbox-obsidian)) — identical lightweight native companion for Obsidian (split layout, beside-link & `.inbox/` log preview, and paste attachments). Install via BRAT (`inbox-dev/inbox-obsidian`) or unzip `inbox-obsidian.zip` into `<vault>/.obsidian/plugins/inbox-agents/`.
-- **TypeScript SDK** — build custom clients over [`clients/sdk/`](clients/sdk/)
-
-## Documentation
-
-- [Why Files? — Maildir for AI Agents](docs/design/why-files.md)
-
-## Development
+Optional companions for split layout, `.inbox/` log preview, and attachment paste (not required; prebuilt assets are also on [GitHub Releases](https://github.com/inbox-dev/inbox/releases)):
 
 ```sh
-go test ./...
-pnpm --dir clients install --frozen-lockfile
-pnpm --dir clients check
+inbox client install vscode    # VS Code / Cursor
+inbox client install obsidian  # Obsidian (or BRAT: inbox-dev/inbox-obsidian)
 ```
+
+Custom clients can build on [`clients/sdk/`](clients/sdk/).
 
 ## License
 

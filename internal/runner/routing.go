@@ -247,7 +247,7 @@ func classifierSupported(cfg settings.Config) bool {
 
 func planIntakeNaming(cfg settings.Config, fm map[string]string, body, source, title, explicitSlug, parent string, compose bool) (string, string, *workspace.PendingNaming) {
 	clean := workspace.Document(fm, strings.TrimSpace(body)+"\n")
-	needSlug := explicitSlug == "" && (workspace.NewID(title) == "task" || len([]rune(strings.TrimSpace(title))) > 36)
+	needSlug := explicitSlug == "" && (compose || isAnonymousQueueTitle(title) || workspace.NewID(title) == "task")
 	needProject := isAutoProject(cfg, fm["project"]) && len(cfg.Projects) > 0 && parent == ""
 	if needProject {
 		if matched := matchDeterministicProject(cfg, body); matched != "" {

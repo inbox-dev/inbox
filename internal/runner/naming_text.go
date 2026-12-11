@@ -73,3 +73,16 @@ func namingText(source, raw string) string {
 		return "]()\n" + strings.ToValidUTF8(string(data), "") + "\n"
 	})
 }
+
+func isAnonymousQueueTitle(title string) bool {
+	suffix, ok := strings.CutPrefix(title, "request-")
+	if !ok || len(suffix) != 12 {
+		return false
+	}
+	for _, r := range suffix {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
+}

@@ -37,15 +37,12 @@ on:
         description: 'Sync Obsidian plugin release to inbox-dev/inbox-obsidian (requires OBSIDIAN_REPO_TOKEN or HOMEBREW_TAP_TOKEN)'
         type: boolean
         default: true
-  release:
-    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   publish:
-    if: github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -76,7 +73,7 @@ jobs:
         id: build
 
       - name: Publish to Visual Studio Marketplace (VS Code)
-        if: github.event_name == 'release' || inputs.publish_vscode
+        if: inputs.publish_vscode
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           VSIX: ${{ steps.build.outputs.vsix }}
@@ -88,7 +85,7 @@ jobs:
           pnpm --dir clients/vscode exec vsce publish --no-dependencies --packagePath "$VSIX" --pat "$VSCE_PAT" --skip-duplicate
 
       - name: Publish to Open VSX Registry (Cursor / VSCodium)
-        if: github.event_name == 'release' || inputs.publish_openvsx
+        if: inputs.publish_openvsx
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
           VSIX: ${{ steps.build.outputs.vsix }}
@@ -101,7 +98,7 @@ jobs:
           npx --yes ovsx publish "$VSIX" -p "$OVSX_PAT" --skip-duplicate
 
       - name: Publish Obsidian release to inbox-dev/inbox-obsidian
-        if: github.event_name == 'release' || inputs.publish_obsidian
+        if: inputs.publish_obsidian
         env:
           OBSIDIAN_TOKEN: ${{ secrets.OBSIDIAN_REPO_TOKEN || secrets.HOMEBREW_TAP_TOKEN }}
           OBSIDIAN_REPO: ${{ vars.OBSIDIAN_PLUGIN_REPO || 'inbox-dev/inbox-obsidian' }}

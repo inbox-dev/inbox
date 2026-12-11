@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - 'v[0-9]*'
   workflow_call:
     inputs:
       tag:
@@ -260,6 +260,9 @@ jobs:
             dist/checksums.txt
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$@" --clobber
+            if [ "$IS_PRERELEASE" = "false" ]; then
+              gh release edit "$TAG" --latest
+            fi
           else
             notes_file=""
             if [ -f CHANGELOG.md ]; then

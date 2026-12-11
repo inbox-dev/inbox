@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
+	"unicode/utf8"
 
 	"github.com/inbox-dev/inbox/internal/executor"
 	"github.com/inbox-dev/inbox/internal/settings"
@@ -180,8 +180,15 @@ func candidateTokens(name, dir string) []string {
 		seen[tok] = true
 		out = append(out, tok)
 	}
-	add(name)
-	add(filepath.Base(filepath.Clean(dir)))
+	addWithCompact := func(raw string) {
+		add(raw)
+		compact := strings.NewReplacer("-", "", "_", "").Replace(strings.ToLower(strings.TrimSpace(raw)))
+		if compact != strings.ToLower(strings.TrimSpace(raw)) {
+			add(compact)
+		}
+	}
+	addWithCompact(name)
+	addWithCompact(filepath.Base(filepath.Clean(dir)))
 	return out
 }
 
@@ -206,14 +213,18 @@ func isTokenBoundary(s string, idx int, before bool) bool {
 		if idx <= 0 {
 			return true
 		}
-		r := rune(s[idx-1])
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_'
+		r, _ := utf8.DecodeLastRuneInString(s[:idx])
+		return !isASCIIWordRune(r)
 	}
 	if idx >= len(s) {
 		return true
 	}
-	r := rune(s[idx])
-	return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_'
+	r, _ := utf8.DecodeRuneInString(s[idx:])
+	return !isASCIIWordRune(r)
+}
+
+func isASCIIWordRune(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_'
 }
 
 func sortedProjectNames(projects map[string]string) []string {
@@ -284,7 +295,7 @@ func (s *Service) resolveIntakeProject(cfg settings.Config, rawProject, parent, 
 }
 
 func (s *Service) dispatchCreatedTask(ctx context.Context, cfg settings.Config, taskPath, parent string, meta workspace.Meta, naming *workspace.PendingNaming) error {
-	if naming != nil && naming.Project {
+	if naming.BlocksStart() {
 		s.kickPreRouteClassification(ctx, cfg, taskPath)
 		return nil
 	}
@@ -303,7 +314,7 @@ func (s *Service) kickPreRouteClassification(ctx context.Context, cfg settings.C
 }
 
 func (s *Service) handlePreRouteTimeout(task workspace.Task, meta *workspace.Meta, source, raw string) error {
-	if meta.Naming == nil || !meta.Naming.Project {
+	if !meta.Naming.BlocksStart() {
 		return nil
 	}
 	failed := classificationFailed(s.paths.State(), source, raw)
@@ -311,10 +322,7 @@ func (s *Service) handlePreRouteTimeout(task workspace.Task, meta *workspace.Met
 		return nil
 	}
 	slog.Warn("pre-route classification unavailable; falling back to workspace root", "task", task.ID, "failed", failed)
-	meta.Naming.Project = false
-	if !meta.Naming.Slug {
-		meta.Naming = nil
-	}
+	meta.Naming.RouteReleased = true
 	return workspace.WriteMeta(task.Path, *meta)
 }
 

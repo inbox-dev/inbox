@@ -40,6 +40,21 @@ func TestMatchDeterministicProjectAndTemporaryPath(t *testing.T) {
 	if got := matchDeterministicProject(cfg, "Fix bug in billing-api email flow"); got != "billing-api" {
 		t.Fatalf("token match: got %q, want billing-api", got)
 	}
+	// CJK-adjacent and hyphen-stripped compact token match.
+	cfg.Projects["j-ai"] = filepath.Join(parentDir, "j-ai")
+	cfg.Projects["j-ai-feedback"] = filepath.Join(parentDir, "j-ai-feedback")
+	if got := matchDeterministicProject(cfg, "最近j-ai的CI变严格了"); got != "j-ai" {
+		t.Fatalf("CJK-adjacent match: got %q, want j-ai", got)
+	}
+	if got := matchDeterministicProject(cfg, "最近JAI的CI变严格了"); got != "j-ai" {
+		t.Fatalf("compact hyphenless match: got %q, want j-ai", got)
+	}
+	if got := matchDeterministicProject(cfg, "排查j-ai-feedback工单同步"); got != "j-ai-feedback" {
+		t.Fatalf("hyphenated sibling match: got %q, want j-ai-feedback", got)
+	}
+	if got := matchDeterministicProject(cfg, "Inspect ajai metrics"); got != "" {
+		t.Fatalf("partial ASCII substring must not match, got %q", got)
+	}
 	// Ambiguous token match returns empty to defer to L2 classifier.
 	if got := matchDeterministicProject(cfg, "Compare billing-api and inbox routing"); got != "" {
 		t.Fatalf("ambiguous match should return empty, got %q", got)
@@ -206,8 +221,8 @@ func TestPreRouteTimeoutFallsBackToWorkspaceRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.Naming != nil || updated.Project != "" {
-		t.Fatalf("expected timeout fallback to clear project naming and stay general, got %+v", updated)
+	if updated.Naming == nil || updated.Naming.BlocksStart() || !updated.Naming.Project || updated.Project != "" {
+		t.Fatalf("expected timeout fallback to release start while keeping late project backfill, got %+v", updated)
 	}
 	_ = strings.TrimSpace("")
 }

@@ -476,13 +476,6 @@ type ExecutionRun struct {
 	QuotaAt             string          `json:"quota_at,omitempty"`
 }
 
-// PendingNaming tracks background slug naming and pre-start project routing.
-type PendingNaming struct {
-	Slug      bool   `json:"slug"`
-	Project   bool   `json:"project"`
-	StartedAt string `json:"started_at,omitempty"`
-}
-
 func ReadMeta(task string) (Meta, error) {
 	var m Meta
 	data, err := os.ReadFile(filepath.Join(task, ".run", "session.json"))

@@ -189,7 +189,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		return s.processTaskReply(ctx, cfg, t, &meta, active, answer, fromMailbox, mailbox)
 	}
 	if active == nil && t.Status == "running" && meta.PID == 0 && meta.Queued {
-		if (meta.Naming != nil && meta.Naming.Project) || (meta.IsSubtask() && !s.canStartSubtask(cfg)) {
+		if meta.Naming.BlocksStart() || (meta.IsSubtask() && !s.canStartSubtask(cfg)) {
 			return nil
 		}
 		if meta.Pending != "" {

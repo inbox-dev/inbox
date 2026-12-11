@@ -46,7 +46,7 @@ type classificationJob struct {
 
 var (
 	classificationJobs sync.Map
-	preRouteTimeout    = 6 * time.Second
+	preRouteTimeout    = 15 * time.Second
 )
 
 // nameTask resolves pre-start project routing and asynchronous slug naming.
@@ -73,7 +73,7 @@ func (s *Service) nameTask(ctx context.Context, cfg settings.Config, task worksp
 	if meta.Naming.Slug {
 		meta.Title = chosen.Slug
 	}
-	if meta.Naming.Project {
+	if meta.Naming.Project && strings.TrimSpace(meta.Project) == "" {
 		meta.Project = chosen.Project
 	}
 	meta.Naming = nil

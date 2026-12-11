@@ -35,7 +35,7 @@ func main() {
 	fmt.Println("{\"type\":\"turn.started\"}")
 	fmt.Println("{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"e2e progress note\"}}")
 	_ = os.WriteFile(handoff, []byte("---\nstatus: review\n---\n## Conclusion\n\nE2E task completed cleanly.\n\n## Your reply\n"), 0600)
-	if mode == "early-handoff" {
+	if mode == "early-handoff" && taskDir != "" {
 		gate := filepath.Join(taskDir, ".run", "exit-gate")
 		for {
 			if _, err := os.Stat(gate); err == nil {
@@ -101,7 +101,7 @@ func TestE2ESubmitSingleWriteHandoffAndExitNoRewrite(t *testing.T) {
 	inboxBin, fakeCLI := buildE2EBinaries(t)
 	root, p := setupE2EWorkspace(t, fakeCLI)
 
-	if out, err := exec.Command(inboxBin, "--workspace", root, "submit", "--id", "e2e-single", "Verify single write").CombinedOutput(); err != nil {
+	if out, err := exec.Command(inboxBin, "--workspace", root, "submit", "--id", "e2e-single", "--project", "demo", "Verify single write").CombinedOutput(); err != nil {
 		t.Fatalf("inbox submit: %v\n%s", err, out)
 	}
 

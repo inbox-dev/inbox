@@ -121,11 +121,36 @@ pending=$(mktemp "$bin_dir/.inbox.XXXXXX")
 trap 'if [ -n "${pending:-}" ]; then rm -f "$pending"; fi' 0
 trap 'exit 1' HUP INT TERM
 
-echo "Building inbox (tags=${tags:-none})..."
+compute_build_version() {
+  if ! command -v git >/dev/null 2>&1 || ! git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf '%s\n' '0.0.0-dev'
+    return 0
+  fi
+  sha=$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || printf '%s' 'unknown')
+  dirty_suffix=''
+  if [ -n "$(git -C "$repo" status --porcelain 2>/dev/null)" ]; then
+    dirty_suffix='.dirty'
+  fi
+  latest_tag=$(git -C "$repo" describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || true)
+  if [ -n "$latest_tag" ]; then
+    base=${latest_tag#v}
+    ahead=$(git -C "$repo" rev-list --count "${latest_tag}..HEAD" 2>/dev/null || printf '0')
+    if [ "${ahead:-0}" -gt 0 ]; then
+      printf '%s-dev.%s+%s%s\n' "$base" "$ahead" "$sha" "$dirty_suffix"
+    else
+      printf '%s-dev+%s%s\n' "$base" "$sha" "$dirty_suffix"
+    fi
+  else
+    printf '0.0.0-dev+%s%s\n' "$sha" "$dirty_suffix"
+  fi
+}
+
+build_version=$(compute_build_version)
+echo "Building inbox version=${build_version} (tags=${tags:-none})..."
 if [ -n "$tags" ]; then
-  (cd "$repo" && CGO_ENABLED=0 go build -trimpath -tags "$tags" -o "$pending" ./cmd/inbox)
+  (cd "$repo" && CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$build_version" -tags "$tags" -o "$pending" ./cmd/inbox)
 else
-  (cd "$repo" && CGO_ENABLED=0 go build -trimpath -o "$pending" ./cmd/inbox)
+  (cd "$repo" && CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$build_version" -o "$pending" ./cmd/inbox)
 fi
 
 if [ "$(uname -s)" = Darwin ] && "$do_sign"; then

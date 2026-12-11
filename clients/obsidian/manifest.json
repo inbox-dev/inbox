@@ -1,7 +1,7 @@
 {
   "id": "inbox-agents",
   "name": "Inbox for AI Agents",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.4.0",
   "description": "Lightweight companion for Inbox (Maildir for local AI agents): split layout, beside-link & log preview, and paste attachments.",
   "author": "Novice (@Nov1c444)",

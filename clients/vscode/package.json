@@ -3,7 +3,7 @@
   "publisher": "inbox-dev",
   "displayName": "Inbox",
   "description": "Companion for Inbox (Maildir for local AI coding agents): split layout, beside-link & log preview, and paste attachments.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "icon": "icons/icon.png",
   "license": "MIT",
   "repository": {

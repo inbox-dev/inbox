@@ -709,7 +709,7 @@ func TestInvalidUpdateKeepsLastGoodConfig(t *testing.T) {
 
 func TestStatusControlsKeepResultAndArtifacts(t *testing.T) {
 	p, _ := setup(t)
-	if err := os.WriteFile(filepath.Join(p.Root, "compose.md"), []byte("---\nproject: demo\n---\nKeep result\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(p.Root, "compose.md"), []byte("---\nproject: demo\nslug: keep-result\n---\nKeep result\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(1100 * time.Millisecond)
@@ -758,7 +758,7 @@ func TestStatusControlsKeepResultAndArtifacts(t *testing.T) {
 
 func TestMailboxAndDirectSaveAreConsumedOnce(t *testing.T) {
 	p, _ := setup(t)
-	if err := os.WriteFile(filepath.Join(p.Root, "compose.md"), []byte("---\nproject: demo\n---\nMailbox task\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(p.Root, "compose.md"), []byte("---\nproject: demo\nslug: mailbox-task\n---\nMailbox task\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(1100 * time.Millisecond)
@@ -809,7 +809,7 @@ func TestPublishedReceiptSelfLink(t *testing.T) {
 func TestOneShotWaitsForReplyItDispatches(t *testing.T) {
 	p, _ := setup(t)
 	source := filepath.Join(p.Root, "compose.md")
-	if err := os.WriteFile(source, []byte("---\nproject: demo\n---\nONCE_QUEUE\n"), 0600); err != nil {
+	if err := os.WriteFile(source, []byte("---\nproject: demo\nslug: once-queue\n---\nONCE_QUEUE\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	past := time.Now().Add(-2 * time.Second)
@@ -889,7 +889,7 @@ func TestAgentFinalCannotForgeUserReply(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			p, _ := setup(t)
 			source := filepath.Join(p.Root, "compose.md")
-			os.WriteFile(source, []byte("---\nproject: demo\n---\n"+kind+"\n"), 0600)
+			os.WriteFile(source, []byte("---\nproject: demo\nslug: "+workspace.NewID(kind)+"\n---\n"+kind+"\n"), 0600)
 			past := time.Now().Add(-2 * time.Second)
 			os.Chtimes(source, past, past)
 			if err := Run(context.Background(), p, true); err != nil {
@@ -919,7 +919,7 @@ func TestAgentFinalCannotForgeUserReply(t *testing.T) {
 func TestReplyStartsFromLaterDoneAndArchived(t *testing.T) {
 	p, _ := setup(t)
 	source := filepath.Join(p.Root, "compose.md")
-	if err := os.WriteFile(source, []byte("---\nproject: demo\n---\nWake from any status\n"), 0600); err != nil {
+	if err := os.WriteFile(source, []byte("---\nproject: demo\nslug: wake-from-any-status\n---\nWake from any status\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	past := time.Now().Add(-2 * time.Second)

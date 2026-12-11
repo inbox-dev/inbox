@@ -226,3 +226,105 @@ func TestPreRouteTimeoutFallsBackToWorkspaceRoot(t *testing.T) {
 	}
 	_ = strings.TrimSpace("")
 }
+
+func TestPlanIntakeNamingUsesLLMByDefaultAndFallsBackWithoutClassifier(t *testing.T) {
+	cfg := settings.Defaults()
+	cfg.Projects = map[string]string{"inbox": "/tmp/inbox"}
+
+	cases := []struct {
+		name         string
+		cfg          settings.Config
+		body         string
+		source       string
+		title        string
+		explicitSlug string
+		compose      bool
+		wantNeedSlug bool
+		wantTitle    string
+	}{
+		{
+			name:         "compose short CJK with single ASCII word uses LLM slug",
+			cfg:          cfg,
+			body:         "inbox的命名是出问题了吗？怎么现在命名都一个单词了",
+			source:       "/ws/new.md",
+			title:        "inbox的命名是出问题了吗？怎么现在命名都一个单词了",
+			compose:      true,
+			wantNeedSlug: true,
+		},
+		{
+			name:         "compose short English sentence uses LLM slug",
+			cfg:          cfg,
+			body:         "Fix login bug",
+			source:       "/ws/new.md",
+			title:        "Fix login bug",
+			compose:      true,
+			wantNeedSlug: true,
+		},
+		{
+			name:         "API anonymous queue file uses LLM slug",
+			cfg:          cfg,
+			body:         "Review app design",
+			source:       "/ws/.inbox/queue/request-0123456789ab.md",
+			title:        "request-0123456789ab",
+			compose:      false,
+			wantNeedSlug: true,
+		},
+		{
+			name:         "explicit slug skips LLM slug",
+			cfg:          cfg,
+			body:         "inbox的命名是出问题了吗",
+			source:       "/ws/new.md",
+			title:        "fix-inbox-naming",
+			explicitSlug: "fix-inbox-naming",
+			compose:      true,
+			wantNeedSlug: false,
+			wantTitle:    "fix-inbox-naming",
+		},
+		{
+			name:         "named queue file preserves filename",
+			cfg:          cfg,
+			body:         "An independent request",
+			source:       "/ws/.inbox/queue/good-request.md",
+			title:        "good-request",
+			compose:      false,
+			wantNeedSlug: false,
+			wantTitle:    "good-request",
+		},
+		{
+			name: "unsupported classifier falls back to direct title",
+			cfg: func() settings.Config {
+				c := settings.Defaults()
+				c.DefaultExecutor = "unsupported-engine"
+				return c
+			}(),
+			body:         "Fix login bug",
+			source:       "/ws/new.md",
+			title:        "Fix login bug",
+			compose:      true,
+			wantNeedSlug: false,
+			wantTitle:    "Fix login bug",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fm := map[string]string{"project": "inbox"}
+			gotTitle, _, naming := planIntakeNaming(tc.cfg, fm, tc.body, tc.source, tc.title, tc.explicitSlug, "", tc.compose)
+			if tc.wantNeedSlug {
+				if naming == nil || !naming.Slug {
+					t.Fatalf("expected PendingNaming.Slug=true, got %+v", naming)
+				}
+				if !strings.HasPrefix(gotTitle, "pending-") {
+					t.Fatalf("expected pending-* placeholder title, got %q", gotTitle)
+				}
+				return
+			}
+			if naming != nil && naming.Slug {
+				t.Fatalf("expected no LLM slug naming, got %+v", naming)
+			}
+			if gotTitle != tc.wantTitle {
+				t.Fatalf("title = %q, want %q", gotTitle, tc.wantTitle)
+			}
+		})
+	}
+}

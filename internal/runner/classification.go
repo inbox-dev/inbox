@@ -70,14 +70,7 @@ func (s *Service) nameTask(ctx context.Context, cfg settings.Config, task worksp
 	if !ready {
 		return s.handlePreRouteTimeout(task, &meta, source, raw)
 	}
-	if meta.Naming.Slug {
-		meta.Title = chosen.Slug
-	}
-	if meta.Naming.Project && strings.TrimSpace(meta.Project) == "" {
-		meta.Project = chosen.Project
-	}
-	meta.Naming = nil
-	if err := workspace.WriteMeta(task.Path, meta); err != nil {
+	if err := applyResolvedNaming(task.Path, cfg, &meta, chosen); err != nil {
 		return err
 	}
 	_ = os.Remove(filepath.Join(s.paths.State(), "intake-classification", classificationKey(source, raw)+".json"))
@@ -326,7 +319,7 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 	defer cancel()
 	projects := sortedProjectNames(cfg.Projects)
 	taskText := cleanRequestForPrompt([]byte(raw))
-	prompt := fmt.Sprintf("Name and route this task. Return only one JSON object with keys slug and project. slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q, or \"\" (empty string) when the task is a general question or does not belong to any listed project. Do not call tools or read files. Need slug: %t. Need project: %t. Task:\n<<<\n%s\n>>>", projects, needSlug, needProject, taskText[:min(len(taskText), 4000)])
+	prompt := buildClassificationPrompt(paths, cfg, projects, needSlug, needProject, taskText)
 	adapter, ok := executors.Get(cfg.DefaultExecutor)
 	if !ok {
 		return classification{}, fmt.Errorf("classification executor %q is not supported", cfg.DefaultExecutor)

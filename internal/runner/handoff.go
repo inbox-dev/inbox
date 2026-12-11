@@ -325,7 +325,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
 	next = []byte(strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n")
 	next = []byte(sessionReceipt(string(next), task, cfg, meta))
-	meta.ReceiptEngine, meta.ReceiptModel, meta.ReceiptEffort = receiptModelFields(cfg, meta)
+	syncReceiptMetaFields(&meta, cfg)
 	receiptPath := filepath.Join(task, "receipt.md")
 	accepted := false
 	for attempt := 0; attempt < 4; attempt++ {

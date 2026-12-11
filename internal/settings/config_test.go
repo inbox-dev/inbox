@@ -161,3 +161,21 @@ func TestValidateSubtaskConfig(t *testing.T) {
 		t.Fatalf("valid subtask config rejected: %v", err)
 	}
 }
+
+func TestProjectHintsValidation(t *testing.T) {
+	c := Defaults()
+	dir := t.TempDir()
+	c.Projects = map[string]string{"alpha": dir}
+	c.ProjectHints = map[string]string{"alpha": "MobileApp, Assistant"}
+	if err := Validate(c); err != nil {
+		t.Fatalf("valid project_hints rejected: %v", err)
+	}
+	c.ProjectHints["unknown"] = "Ghost"
+	if err := Validate(c); err == nil {
+		t.Fatal("project_hints for unconfigured project accepted")
+	}
+	c.ProjectHints = map[string]string{"alpha": "line1\nline2"}
+	if err := Validate(c); err == nil {
+		t.Fatal("project_hints with newline accepted")
+	}
+}

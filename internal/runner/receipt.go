@@ -30,6 +30,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 		}
 		fm["effort"] = fmEffort
 	}
+	fm["project"] = activeProjectKey(meta.Project)
 	model := meta.ActiveModel
 	if model == "" {
 		model = meta.Model
@@ -54,13 +55,17 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	}
 	section += i18n.Tf(cfg.Language, "receipt.session.progress", workspace.ReceiptFileLink(filepath.Join(task, ".run", "progress.log"), task)) +
 		" · " + i18n.Tf(cfg.Language, "receipt.session.conversation", workspace.ReceiptFileLink(filepath.Join(task, ".run", "chat.md"), task)) + "\n"
-	if !isRunning && meta.SessionID != "" {
+	if !isRunning && meta.SessionID != "" && (meta.ActiveProject == "" || meta.ActiveProject == activeProjectKey(meta.Project)) {
 		command := cfg.Engines[meta.Engine].Command
 		if command == "" {
 			command = meta.Engine
 		}
 		workspaceRoot := filepath.Dir(filepath.Dir(filepath.Dir(task)))
-		if project := resolveProjectDisplayDir(workspaceRoot, cfg, meta.Project); project != "" {
+		resumeProject := meta.ActiveProject
+		if resumeProject == "" {
+			resumeProject = meta.Project
+		}
+		if project := resolveProjectDisplayDir(workspaceRoot, cfg, resumeProject); project != "" {
 			if adapter, ok := executors.Get(meta.Engine); ok {
 				if resumeCmd := strings.TrimSpace(adapter.ResumeHint(cleanInlineCode(command), cleanInlineCode(project), cleanInlineCode(meta.SessionID))); resumeCmd != "" {
 					section += "\n" + i18n.T(cfg.Language, "receipt.session.terminal_resume") + "\n\n```sh\n" + resumeCmd + "\n```\n"

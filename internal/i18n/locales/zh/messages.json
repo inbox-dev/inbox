@@ -182,6 +182,8 @@
   "runner.plugin.unavailable": "插件不可用：%s",
   "runner.progress.objective": "本轮目标：%s",
   "runner.progress.queued_heading": "已排队（本轮结束后自动继续）",
+  "runner.project.invalid": "任务项目配置无效：%s",
+  "runner.project.switched": "已切换到项目 %s，正在重新开始本轮。",
   "runner.receipt.agent_replied": "Harness 已回复：\n%s",
   "runner.receipt.agent_reply_withheld": "Harness 填写的回复区已隔离：%s",
   "runner.reply.next_prefix": "下一条回复：\n",

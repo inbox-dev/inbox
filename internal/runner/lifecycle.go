@@ -141,7 +141,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		}
 		return s.setStatus(taskPath, cfg, "needs-you", i18n.T(cfg.Language, "runner.status.invalid"))
 	}
-	if handled, err := s.syncTaskModel(cfg, t, taskPath, &meta, string(data), active); err != nil || handled {
+	if handled, err := s.syncTaskFrontmatter(cfg, t, taskPath, &meta, string(data), active); err != nil || handled {
 		return err
 	}
 	if active != nil && t.Status != "running" && (!meta.HandedBack || t.Status != meta.HandoffStatus) {
@@ -459,7 +459,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 			next = workspace.Document(fields, body)
 		}
 		next = sessionReceipt(next, task, cfg, meta)
-		meta.ReceiptEngine, meta.ReceiptModel, meta.ReceiptEffort = receiptModelFields(cfg, meta)
+		syncReceiptMetaFields(&meta, cfg)
 		if strings.TrimSpace(pending) != "" {
 			next = strings.TrimRight(next, "\n") + "\n\n" + pending + "\n"
 		}

@@ -363,12 +363,7 @@ func FileLink(path string, baseDir ...string) string {
 	return "[" + label + "](" + target + ")"
 }
 
-// ReceiptFileLink formats a Markdown link for a task-internal file shown in a
-// receipt. When receiptDir lives under <workspace>/.inbox/tasks/<id>, it emits a
-// workspace-root-relative path (/.inbox/tasks/<id>/...) so links resolve
-// identically in VS Code's visual Markdown editor, plain-text Markdown, and
-// Obsidian whether opened via work views (action/, doing/, done/, later/),
-// project archives, or canonical .inbox/tasks/<id>/receipt.md.
+// ReceiptFileLink formats a workspace-root-relative Markdown link for task files.
 func ReceiptFileLink(path, receiptDir string) string {
 	absPath, err := filepath.Abs(path)
 	if err == nil {
@@ -405,6 +400,7 @@ type Meta struct {
 	ReceiptEngine       string          `json:"receipt_engine,omitempty"`
 	ReceiptModel        string          `json:"receipt_model,omitempty"`
 	ReceiptEffort       string          `json:"receipt_effort,omitempty"`
+	ReceiptProject      string          `json:"receipt_project,omitempty"`
 	Quota               json.RawMessage `json:"quota,omitempty"`
 	QuotaAt             string          `json:"quota_at,omitempty"`
 	Engine              string          `json:"engine,omitempty"`

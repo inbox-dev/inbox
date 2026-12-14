@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/inbox-dev/inbox/internal/executor"
 	"github.com/inbox-dev/inbox/internal/i18n"
@@ -13,6 +15,53 @@ import (
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
+
+func (s *Service) prepareFinishOutsideLock(parent context.Context, cfg settings.Config, task, draft string, state *eventState, waitErr error, job *process, caps executor.Capabilities) (workspace.Meta, codexRoundMetrics, string) {
+	quotaMeta, _ := workspace.ReadMeta(task)
+	if state.session != "" {
+		quotaMeta.SessionID = state.session
+	}
+	var codexMetrics codexRoundMetrics
+	if caps.ExternalSessionMetrics {
+		metrics, err := readRoundCodexMetrics(codexHomeDir(), quotaMeta)
+		if err != nil {
+			slog.Warn("quota snapshot failed", "task", filepath.Base(task), "error", err)
+		}
+		codexMetrics = metrics
+		slog.Info("quota snapshot", "task", filepath.Base(task), "available", len(metrics.Quota) > 0, "context_window", metrics.ContextWindow)
+	}
+	if loadedCfg, err := settings.Load(s.paths); err == nil {
+		cfg = loadedCfg
+	}
+	classifiedStatus := s.preclassifyFinalReplyStatus(parent, cfg, task, draft, quotaMeta, state, waitErr, job, caps)
+	return quotaMeta, codexMetrics, classifiedStatus
+}
+
+func (s *Service) formatAcceptedReceipt(task string, cfg settings.Config, meta workspace.Meta, raw []byte, now time.Time) ([]byte, string, bool) {
+	status := workspace.Status(string(raw))
+	head, agentAnswer := workspace.SplitAnswer(string(raw))
+	fm, body := workspace.ReadDocument(head)
+	if fm == nil {
+		fm = map[string]string{}
+	}
+	if agentAnswer != "" {
+		evidence := filepath.Join(task, ".run", "agent-filled-reply.md")
+		if err := workspace.AtomicWrite(evidence, raw, 0600); err != nil {
+			_ = s.fail(task, cfg, err.Error())
+			return nil, "", false
+		}
+		fm["status"] = "needs-you"
+		status = "needs-you"
+		body += "\n" + i18n.Tf(cfg.Language, "runner.receipt.agent_reply_withheld", workspace.FileLink(evidence)) + "\n"
+	}
+	fm["updated"] = workspace.FormatTimestamp(now)
+	projectDir := resolveProjectDisplayDir(s.paths.Root, cfg, meta.Project)
+	body = normalizeReceiptLinks(body, task, s.paths.Root, projectDir, cfg.ExternalLinkPrefix)
+	head = workspace.Document(fm, mergePreviousReceiptArtifacts(body, task, s.paths.Root, cfg.Language))
+	replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
+	formatted := strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n"
+	return []byte(sessionReceipt(formatted, task, cfg, meta)), status, true
+}
 
 func applyExitStateToMeta(meta *workspace.Meta, task, engine string, state *eventState, quotaMeta workspace.Meta, codexMetrics codexRoundMetrics, caps executor.Capabilities) {
 	meta.PID = 0

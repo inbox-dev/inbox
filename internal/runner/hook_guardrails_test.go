@@ -32,7 +32,7 @@ func TestPreToolGuardrailsBlocksDirectReceiptEditAndRawGoBuild(t *testing.T) {
 			name:      "block direct write_file to TASK/receipt.md",
 			payload:   `{"toolCall":{"name":"write_file","args":{"Path":"` + filepath.ToSlash(filepath.Join(taskDir, "receipt.md")) + `"}}}`,
 			wantDeny:  true,
-			wantSubst: "next-receipt.md",
+			wantSubst: "最终回复",
 		},
 		{
 			name:     "allow write_file to TASK/.run/next-receipt.md",
@@ -84,56 +84,23 @@ func TestPreToolGuardrailsBlocksDirectReceiptEditAndRawGoBuild(t *testing.T) {
 	}
 }
 
-func TestStopHookRejectsInvalidHandoffLinks(t *testing.T) {
+func TestStopHookAlwaysPassesThroughWithoutBlocking(t *testing.T) {
 	ws := t.TempDir()
 	p := workspace.New(ws)
 	taskDir := filepath.Join(ws, ".inbox", "tasks", "link-task")
-	draft := filepath.Join(taskDir, ".run", "next-receipt.md")
-	if err := os.MkdirAll(filepath.Dir(draft), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("INBOX_TASK_DIR", taskDir)
 	t.Setenv("INBOX_WORKSPACE", ws)
 	t.Setenv("INBOX_LANGUAGE", "zh")
 
-	base := "---\nstatus: review\n---\n## 结论\n\n已完成。\n\n## 产物\n\n%s\n\n## 你的答复\n"
-
-	// 1. Rejects multi-level relative link
-	if err := os.WriteFile(draft, []byte(strings.ReplaceAll(base, "%s", "- [a](../../../projects/inbox/INDEX.md)")), 0644); err != nil {
-		t.Fatal(err)
-	}
 	var out bytes.Buffer
 	if err := HandleHook(p, "stop", strings.NewReader(`{}`), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), `"decision":"continue"`) {
-		t.Fatalf("expected continue on relative link, got %s", out.String())
-	}
-
-	// 2. Rejects workspace-internal file:// link
-	wsFileURI := "file://" + filepath.ToSlash(ws) + "/projects/inbox/INDEX.md"
-	if err := os.WriteFile(draft, []byte(strings.ReplaceAll(base, "%s", "- [a]("+wsFileURI+")")), 0644); err != nil {
-		t.Fatal(err)
-	}
-	out.Reset()
-	if err := HandleHook(p, "stop", strings.NewReader(`{}`), &out); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), `"decision":"continue"`) {
-		t.Fatalf("expected continue on workspace file:// link, got %s", out.String())
-	}
-
-	// 3. Allows workspace-root / link and ignores links inside fenced code blocks
-	valid := "- [a](/projects/inbox/INDEX.md)\n\n```md\n- [example](../../../ignored.md)\n```"
-	if err := os.WriteFile(draft, []byte(strings.ReplaceAll(base, "%s", valid)), 0644); err != nil {
-		t.Fatal(err)
-	}
-	out.Reset()
-	if err := HandleHook(p, "stop", strings.NewReader(`{}`), &out); err != nil {
-		t.Fatal(err)
-	}
 	if strings.TrimSpace(out.String()) != "{}" {
-		t.Fatalf("expected empty pass-through on valid links, got %s", out.String())
+		t.Fatalf("expected stop hook to pass through {}, got %s", out.String())
 	}
 }
 

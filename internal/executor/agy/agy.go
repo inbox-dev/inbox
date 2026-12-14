@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/inbox-dev/inbox/internal/executor"
@@ -87,124 +89,148 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 		}
 	}
 	if kind == "step_update" {
-		phase, step := executor.JSONString(info["state"]), executor.JSONString(info["step_type"])
-		var stepIdx int
-		hasStepIdx := json.Unmarshal(info["step_index"], &stepIdx) == nil
-		if hasStepIdx && stepIdx+1 > state.Steps {
-			state.Steps = stepIdx + 1
-		}
-		if state.SessionID != "" && state.ExecutionStartedAt == "" && (phase == "ACTIVE" || phase == "DONE") && (step == "tool" || step == "agent_response") {
-			state.ExecutionStartedAt = time.Now().Format(time.RFC3339)
-			state.ExecutionStartEvent = kind
-		}
-		if phase == "DONE" && len(info["usage"]) > 0 && string(info["usage"]) != "null" {
-			var u struct {
-				InputTokens      int64 `json:"input_tokens"`
-				OutputTokens     int64 `json:"output_tokens"`
-				ThinkingTokens   int64 `json:"thinking_tokens"`
-				CacheReadTokens  int64 `json:"cache_read_tokens"`
-				TotalTokens      int64 `json:"total_tokens"`
-				ContextWindow    int64 `json:"context_window"`
-				MaxContextTokens int64 `json:"max_context_tokens"`
-			}
-			if json.Unmarshal(info["usage"], &u) == nil && (u.InputTokens > 0 || u.OutputTokens > 0 || u.CacheReadTokens > 0 || u.TotalTokens > 0) {
-				if ctxTokens := u.InputTokens + u.CacheReadTokens; ctxTokens > 0 {
-					state.ContextTokens = ctxTokens
-				}
-				if u.ContextWindow > 0 {
-					state.ContextWindow = u.ContextWindow
-				} else if u.MaxContextTokens > 0 {
-					state.ContextWindow = u.MaxContextTokens
-				}
-				alreadySeen := false
-				if hasStepIdx {
-					if state.StepUsage.SeenSteps == nil {
-						state.StepUsage.SeenSteps = map[int]bool{}
-					}
-					alreadySeen = state.StepUsage.SeenSteps[stepIdx]
-					state.StepUsage.SeenSteps[stepIdx] = true
-				}
-				if !alreadySeen {
-					state.StepUsage.InputTokens += u.InputTokens
-					state.StepUsage.OutputTokens += u.OutputTokens
-					state.StepUsage.ThinkingTokens += u.ThinkingTokens
-					state.StepUsage.CacheReadTokens += u.CacheReadTokens
-					if u.TotalTokens > 0 {
-						state.StepUsage.TotalTokens += u.TotalTokens
-					} else {
-						state.StepUsage.TotalTokens += u.InputTokens + u.OutputTokens
-					}
-					state.StepUsage.LLMCalls++
-					if raw, err := json.Marshal(map[string]any{
-						"input_tokens":      state.StepUsage.InputTokens,
-						"output_tokens":     state.StepUsage.OutputTokens,
-						"thinking_tokens":   state.StepUsage.ThinkingTokens,
-						"cache_read_tokens": state.StepUsage.CacheReadTokens,
-						"total_tokens":      state.StepUsage.TotalTokens,
-						"llm_calls":         state.StepUsage.LLMCalls,
-					}); err == nil {
-						state.Usage = raw
-					}
-				}
-			}
-		}
-		if step == "agent_response" && phase == "DONE" {
-			state.AgyTurnComplete = true
-		}
+		handleAgyStepUpdate(info, state)
 	}
 	if kind == "result" {
-		state.AgyRawStatus = executor.JSONString(info["status"])
-		state.Completed = state.AgyRawStatus == "SUCCESS"
-		state.FinalMessage = executor.JSONString(info["response"])
-		resultUsage := info["usage"]
-		if len(resultUsage) == 0 || string(resultUsage) == "null" {
-			resultUsage = info["stats"]
-		}
-		// agy's result.usage is conversation-cumulative across all rounds, whereas
-		// StepUsage aggregates only the current round's step_update events. Keep
-		// per-round totals whenever step_update usage was observed, and fall back
-		// to result.usage only when no step-level usage arrived.
-		if len(resultUsage) > 0 && string(resultUsage) != "null" && state.StepUsage.LLMCalls == 0 {
-			state.Usage = resultUsage
-			if state.ContextTokens == 0 {
-				var u struct {
-					InputTokens     int64 `json:"input_tokens"`
-					CacheReadTokens int64 `json:"cache_read_tokens"`
-				}
-				if json.Unmarshal(resultUsage, &u) == nil {
-					if ctxTokens := u.InputTokens + u.CacheReadTokens; ctxTokens > 0 {
-						state.ContextTokens = ctxTokens
-					}
-				}
-			}
-		}
-		var denied []struct {
-			DisplayName string `json:"display_name"`
-			Action      string `json:"action"`
-		}
-		if json.Unmarshal(info["denied_actions"], &denied) == nil {
-			for _, d := range denied {
-				name := d.DisplayName
-				if name == "" {
-					name = d.Action
-				}
-				if name == "" {
-					name = "?"
-				}
-				state.AgyDenied = append(state.AgyDenied, name)
-			}
-		}
-		if !state.Completed {
-			state.FailedReason = executor.JSONString(info["error"])
-			if state.FailedReason == "" {
-				state.FailedReason = "agy result did not report SUCCESS"
-			}
-		}
+		handleAgyResult(info, state)
 	}
 	if kind == "init" || kind == "result" {
 		state.ProgressLines = append(state.ProgressLines, i18n.T(state.Language, "executor.agy.session_update"))
 	}
 	return nil
+}
+
+func handleAgyStepUpdate(info map[string]json.RawMessage, state *executor.TurnState) {
+	phase, step := executor.JSONString(info["state"]), executor.JSONString(info["step_type"])
+	stepID := executor.JSONString(info["step_index"])
+	var stepIdx int
+	hasStepIdx := json.Unmarshal(info["step_index"], &stepIdx) == nil
+	if hasStepIdx {
+		if stepID == "" {
+			stepID = strconv.Itoa(stepIdx)
+		}
+		if stepIdx+1 > state.Steps {
+			state.Steps = stepIdx + 1
+		}
+	}
+	if state.SessionID != "" && state.ExecutionStartedAt == "" && (phase == "ACTIVE" || phase == "DONE") && (step == "tool" || step == "agent_response") {
+		state.ExecutionStartedAt = time.Now().Format(time.RFC3339)
+		state.ExecutionStartEvent = "step_update"
+	}
+	if phase == "DONE" && len(info["usage"]) > 0 && string(info["usage"]) != "null" {
+		recordAgyStepUsage(info["usage"], stepIdx, hasStepIdx, state)
+	}
+	if step != "agent_response" {
+		return
+	}
+	if stepID != state.AgyResponseStep {
+		state.AgyResponseStep = stepID
+		state.AgyResponseBuf = ""
+	}
+	if delta := executor.JSONString(info["text_delta"]); delta != "" {
+		state.AgyResponseBuf += delta
+	}
+	if phase == "DONE" {
+		state.AgyTurnComplete = true
+		if strings.TrimSpace(state.AgyResponseBuf) != "" {
+			state.FinalMessage = state.AgyResponseBuf
+		}
+	}
+}
+
+func recordAgyStepUsage(rawUsage json.RawMessage, stepIdx int, hasStepIdx bool, state *executor.TurnState) {
+	var u struct {
+		InputTokens      int64 `json:"input_tokens"`
+		OutputTokens     int64 `json:"output_tokens"`
+		ThinkingTokens   int64 `json:"thinking_tokens"`
+		CacheReadTokens  int64 `json:"cache_read_tokens"`
+		TotalTokens      int64 `json:"total_tokens"`
+		ContextWindow    int64 `json:"context_window"`
+		MaxContextTokens int64 `json:"max_context_tokens"`
+	}
+	if json.Unmarshal(rawUsage, &u) != nil || (u.InputTokens <= 0 && u.OutputTokens <= 0 && u.CacheReadTokens <= 0 && u.TotalTokens <= 0) {
+		return
+	}
+	if ctxTokens := u.InputTokens + u.CacheReadTokens; ctxTokens > 0 {
+		state.ContextTokens = ctxTokens
+	}
+	if u.ContextWindow > 0 {
+		state.ContextWindow = u.ContextWindow
+	} else if u.MaxContextTokens > 0 {
+		state.ContextWindow = u.MaxContextTokens
+	}
+	if hasStepIdx {
+		if state.StepUsage.SeenSteps == nil {
+			state.StepUsage.SeenSteps = map[int]bool{}
+		}
+		if state.StepUsage.SeenSteps[stepIdx] {
+			return
+		}
+		state.StepUsage.SeenSteps[stepIdx] = true
+	}
+	state.StepUsage.InputTokens += u.InputTokens
+	state.StepUsage.OutputTokens += u.OutputTokens
+	state.StepUsage.ThinkingTokens += u.ThinkingTokens
+	state.StepUsage.CacheReadTokens += u.CacheReadTokens
+	if u.TotalTokens > 0 {
+		state.StepUsage.TotalTokens += u.TotalTokens
+	} else {
+		state.StepUsage.TotalTokens += u.InputTokens + u.OutputTokens
+	}
+	state.StepUsage.LLMCalls++
+	if raw, err := json.Marshal(map[string]any{
+		"input_tokens":      state.StepUsage.InputTokens,
+		"output_tokens":     state.StepUsage.OutputTokens,
+		"thinking_tokens":   state.StepUsage.ThinkingTokens,
+		"cache_read_tokens": state.StepUsage.CacheReadTokens,
+		"total_tokens":      state.StepUsage.TotalTokens,
+		"llm_calls":         state.StepUsage.LLMCalls,
+	}); err == nil {
+		state.Usage = raw
+	}
+}
+
+func handleAgyResult(info map[string]json.RawMessage, state *executor.TurnState) {
+	state.AgyRawStatus = executor.JSONString(info["status"])
+	state.Completed = state.AgyRawStatus == "SUCCESS"
+	if resp := executor.JSONString(info["response"]); resp != "" {
+		state.FinalMessage = resp
+	}
+	resultUsage := info["usage"]
+	if len(resultUsage) == 0 || string(resultUsage) == "null" {
+		resultUsage = info["stats"]
+	}
+	// agy's result.usage is conversation-cumulative across all rounds, whereas
+	// StepUsage aggregates only the current round's step_update events. Keep
+	// per-round totals whenever step_update usage was observed, and fall back
+	// to result.usage only when no step-level usage arrived.
+	if len(resultUsage) > 0 && string(resultUsage) != "null" && state.StepUsage.LLMCalls == 0 {
+		state.Usage = resultUsage
+		if state.ContextTokens == 0 {
+			var u struct {
+				InputTokens     int64 `json:"input_tokens"`
+				CacheReadTokens int64 `json:"cache_read_tokens"`
+			}
+			if json.Unmarshal(resultUsage, &u) == nil {
+				if ctxTokens := u.InputTokens + u.CacheReadTokens; ctxTokens > 0 {
+					state.ContextTokens = ctxTokens
+				}
+			}
+		}
+	}
+	var denied []struct {
+		DisplayName string `json:"display_name"`
+		Action      string `json:"action"`
+	}
+	if json.Unmarshal(info["denied_actions"], &denied) == nil {
+		for _, d := range denied {
+			name := firstNonEmpty(d.DisplayName, d.Action, "?")
+			state.AgyDenied = append(state.AgyDenied, name)
+		}
+	}
+	if !state.Completed {
+		state.FailedReason = firstNonEmpty(executor.JSONString(info["error"]), "agy result did not report SUCCESS")
+	}
 }
 func (Executor) ResumeHint(command, projectDir, sessionID string) string {
 	if command == "" {

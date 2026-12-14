@@ -81,6 +81,8 @@ type TurnState struct {
 	AgyTurnComplete     bool
 	AgyRawStatus        string
 	AgyDenied           []string
+	AgyResponseStep     string
+	AgyResponseBuf      string
 }
 
 type Executor interface {

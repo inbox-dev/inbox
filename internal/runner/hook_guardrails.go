@@ -12,10 +12,7 @@ import (
 	"github.com/inbox-dev/inbox/internal/i18n"
 )
 
-var (
-	rawGoBuildRE = regexp.MustCompile(`(?i)\bgo\s+build\b`)
-	mdLinkRE     = regexp.MustCompile(`\]\(([^)\s]+)\)`)
-)
+var rawGoBuildRE = regexp.MustCompile(`(?i)\bgo\s+build\b`)
 
 type preToolHookPayload struct {
 	Cwd      string `json:"cwd"`
@@ -55,8 +52,7 @@ func checkDirectReceiptEdit(args map[string]any, cwd, wsRoot, taskDir, lang stri
 	tasksRoot := filepath.Clean(filepath.Join(wsRoot, ".inbox", "tasks"))
 	isOtherTaskReceipt := filepath.Base(target) == "receipt.md" && filepath.Dir(filepath.Dir(target)) == tasksRoot
 	if target == taskReceipt || isOtherTaskReceipt {
-		handoff := filepath.Join(taskDir, ".run", "next-receipt.md")
-		return i18n.Tf(lang, "runner.hook.pre_tool_use.block_direct_receipt_edit", handoff)
+		return i18n.T(lang, "runner.hook.pre_tool_use.block_direct_receipt_edit")
 	}
 	return ""
 }
@@ -76,32 +72,6 @@ func firstStringArg(args map[string]any, keys ...string) string {
 	for _, k := range keys {
 		if v, ok := args[k].(string); ok && strings.TrimSpace(v) != "" {
 			return strings.TrimSpace(v)
-		}
-	}
-	return ""
-}
-
-func validateHandoffLinks(text, wsRoot, draft, lang string) string {
-	wsClean := filepath.ToSlash(filepath.Clean(wsRoot))
-	wsFilePrefix := "file://" + wsClean + "/"
-	inFence := false
-	for _, line := range strings.Split(text, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") {
-			inFence = !inFence
-			continue
-		}
-		if inFence {
-			continue
-		}
-		for _, m := range mdLinkRE.FindAllStringSubmatch(line, -1) {
-			target := strings.Trim(m[1], "<>")
-			if strings.HasPrefix(target, "../../") {
-				return i18n.Tf(lang, "runner.hook.stop.invalid_relative_link", draft, target)
-			}
-			if wsClean != "" && strings.HasPrefix(target, wsFilePrefix) {
-				return i18n.Tf(lang, "runner.hook.stop.workspace_file_uri", draft, target)
-			}
 		}
 	}
 	return ""

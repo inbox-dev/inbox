@@ -33,7 +33,41 @@ func (c Config) ResolveClassifierConfig() executor.Config {
 	return cfg
 }
 
+func validateSubtask(c Config) error {
+	if c.Subtask.MaxConcurrent < 0 {
+		return fmt.Errorf("subtask.max_concurrent must be non-negative")
+	}
+	if strings.ContainsAny(c.Subtask.Model, "\r\n\x00") {
+		return fmt.Errorf("subtask.model contains a control character")
+	}
+	if engName := strings.TrimSpace(c.Subtask.Engine); engName != "" {
+		if _, ok := executors.Get(engName); !ok {
+			return fmt.Errorf("unsupported subtask.engine %q", engName)
+		}
+		if _, ok := c.Engines[engName]; !ok {
+			return fmt.Errorf("subtask.engine %q is missing from engines", engName)
+		}
+	}
+	if eff := strings.ToLower(strings.TrimSpace(c.Subtask.Effort)); eff != "" {
+		targetEngine := strings.TrimSpace(c.Subtask.Engine)
+		if targetEngine == "" {
+			targetEngine = strings.TrimSpace(c.DefaultExecutor)
+		}
+		if adapter, ok := executors.Get(targetEngine); ok {
+			if err := adapter.ValidateConfig(executor.Config{Effort: eff}); err != nil {
+				return fmt.Errorf("subtask.reasoning_effort: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
 func validateClassifier(c Config) error {
+	if prefix := strings.TrimSpace(c.ExternalLinkPrefix); prefix != "" {
+		if strings.ContainsAny(prefix, " \t\r\n\x00") || !strings.Contains(prefix, "://") {
+			return fmt.Errorf("external_link_prefix must be a URI prefix containing \"://\"")
+		}
+	}
 	if strings.ContainsAny(c.Classifier.Model, "\r\n\x00") {
 		return fmt.Errorf("classifier.model contains a control character")
 	}

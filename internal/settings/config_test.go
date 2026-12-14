@@ -179,3 +179,17 @@ func TestProjectHintsValidation(t *testing.T) {
 		t.Fatal("project_hints with newline accepted")
 	}
 }
+
+func TestExternalLinkPrefixValidation(t *testing.T) {
+	c := Defaults()
+	c.ExternalLinkPrefix = "editor://file"
+	if err := Validate(c); err != nil {
+		t.Fatalf("valid external_link_prefix rejected: %v", err)
+	}
+	for _, bad := range []string{"editor", "editor://file with space", "editor://file\nbad"} {
+		c.ExternalLinkPrefix = bad
+		if err := Validate(c); err == nil {
+			t.Fatalf("invalid external_link_prefix %q accepted", bad)
+		}
+	}
+}

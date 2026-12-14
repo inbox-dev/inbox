@@ -18,6 +18,7 @@ var (
 	artifactBulletRE   = regexp.MustCompile(`^\s*[-*]\s+`)
 	artifactSchemeRE   = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
 	artifactSuffixRE   = regexp.MustCompile(`:[1-9]\d*(?::[1-9]\d*)?$`)
+	mdLinkRE           = regexp.MustCompile(`\]\(([^)\s]+)\)`)
 )
 
 type artifactEntry struct {

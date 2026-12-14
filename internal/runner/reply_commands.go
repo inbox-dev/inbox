@@ -234,19 +234,28 @@ func (s *Service) handleQueuedReply(cfg settings.Config, t workspace.Task, meta 
 	return nil
 }
 
-func (s *Service) loadCompletedReceiptDraft(task string, cfg settings.Config, state *eventState, draft string) ([]byte, bool) {
+func readFinalReplyText(task string, state *eventState) string {
+	var final string
+	if state != nil {
+		state.mu.RLock()
+		final = state.final
+		state.mu.RUnlock()
+	}
+	if content, err := os.ReadFile(filepath.Join(task, ".run", "last-message.md")); err == nil && strings.TrimSpace(string(content)) != "" {
+		final = string(content)
+	}
+	return strings.TrimSpace(final)
+}
+
+func (s *Service) loadCompletedReceiptDraft(task string, cfg settings.Config, meta workspace.Meta, state *eventState, draft, classifiedStatus string) ([]byte, bool) {
 	next, err := os.ReadFile(draft)
 	if errors.Is(err, os.ErrNotExist) {
-		final := state.final
-		if content, rerr := os.ReadFile(filepath.Join(task, ".run", "last-message.md")); rerr == nil {
-			final = string(content)
-		}
-		if strings.TrimSpace(final) == "" {
+		final := readFinalReplyText(task, state)
+		if final == "" {
 			_ = s.fail(task, cfg, "no receipt or final message")
 			return nil, false
 		}
-		quoted := "> " + strings.ReplaceAll(strings.TrimSpace(final), "\n", "\n> ")
-		return []byte(workspace.Receipt("needs-you", cfg.Language, i18n.Tf(cfg.Language, "runner.receipt.agent_replied", quoted))), true
+		return buildReceiptFromFinalReply(task, s.paths.Root, cfg, meta, final, classifiedStatus), true
 	}
 	if err != nil {
 		_ = s.fail(task, cfg, err.Error())

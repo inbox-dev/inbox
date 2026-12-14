@@ -12,6 +12,14 @@ import {
   TaskStore,
 } from '../../sdk/src/index.ts';
 import type { ClipboardSnapshot } from './clipboard.ts';
+import {
+  DEFAULT_EXTERNAL_OPEN_EXTENSIONS,
+  type ExternalFileActions,
+  handleExternalArtifact,
+  isExternalOpenFile,
+  normalizeExternalExtensions,
+  normalizeExternalOpenMode,
+} from './external.ts';
 import { createSplitLayout } from './layout.ts';
 import { createLinkProvider, type OpenLinkInput, openLinkBeside } from './links.ts';
 import { createPasteProvider, createVisualPaste, pasteContext } from './paste.ts';
@@ -74,6 +82,7 @@ export interface ActivateOptions {
   clipboard?: {
     readClipboard: (dest: string) => Promise<ClipboardSnapshot>;
   };
+  externalActions?: ExternalFileActions;
 }
 
 function loadDefaultVsCode(): VsCodeApi {
@@ -143,6 +152,24 @@ export function activate(
     return enabled;
   };
 
+  const externalMode = () => normalizeExternalOpenMode(config().get<string>('externalOpenMode', 'open'));
+  const externalExtensions = () =>
+    normalizeExternalExtensions(
+      config().get<string[]>('externalOpenExtensions', [...DEFAULT_EXTERNAL_OPEN_EXTENSIONS]),
+    );
+  const externalHandler = {
+    shouldHandle: (filePath: string) =>
+      externalMode() !== 'off' && isExternalOpenFile(filePath, externalExtensions()),
+    handle: run((uri: VsUri) =>
+      handleExternalArtifact(vscode, uri.fsPath, {
+        mode: externalMode(),
+        language,
+        actions: options.externalActions,
+        onError: report,
+      }),
+    ),
+  };
+
   register(
     vscode.languages.registerDocumentLinkProvider('markdown', createLinkProvider(vscode, store, language)),
   );
@@ -160,7 +187,7 @@ export function activate(
   register(
     vscode.commands.registerCommand(
       'inbox.openLinkBeside',
-      run((input: OpenLinkInput) => openLinkBeside(vscode, store, input)),
+      run((input: OpenLinkInput) => openLinkBeside(vscode, store, input, externalHandler)),
     ),
   );
   register(
@@ -313,7 +340,7 @@ export function activate(
   if (typeof vscode.window.onDidChangeActiveTextEditor === 'function') {
     register(vscode.window.onDidChangeActiveTextEditor(updatePasteContext));
   }
-  register(createSplitLayout(vscode, store));
+  register(createSplitLayout(vscode, store, { external: externalHandler }));
   updatePasteContext();
   syncWorkspaceListeners();
   return { store, progress, readOnlyView };

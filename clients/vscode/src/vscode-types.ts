@@ -162,13 +162,14 @@ export interface VsCodeApi {
   env: {
     language?: string;
     openExternal(target: VsUri): Promise<boolean> | boolean;
-    clipboard?: { readText?(): Promise<string> };
+    clipboard?: { readText?(): Promise<string>; writeText?(value: string): Promise<void> | void };
   };
   window: {
     readonly activeTextEditor?: VsTextEditor;
     readonly tabGroups?: {
       readonly all?: readonly VsTabGroup[];
       readonly activeTabGroup?: VsTabGroup;
+      close?: (tab: VsTab | readonly VsTab[], preserveFocus?: boolean) => Promise<boolean> | boolean;
       onDidChangeTabs?: (listener: (event: VsTabChangeEvent) => unknown) => VsDisposable;
       onDidChangeTabGroups?: (listener: () => unknown) => VsDisposable;
     };
@@ -179,7 +180,7 @@ export interface VsCodeApi {
       items: T[],
       options?: { placeHolder?: string },
     ): Promise<T | undefined>;
-    showInformationMessage(message: string): unknown;
+    showInformationMessage(message: string, ...items: string[]): Promise<string | undefined> | unknown;
     showErrorMessage(message: string): unknown;
   };
   workspace: {

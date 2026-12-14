@@ -64,10 +64,16 @@ export function createLinkProvider(vscode: VsCodeApi, store: TaskLookupStore, la
   };
 }
 
+export interface OpenLinkExternalHandler {
+  shouldHandle(filePath: string): boolean;
+  handle(uri: VsUri): Promise<unknown> | unknown;
+}
+
 export async function openLinkBeside(
   vscode: VsCodeApi,
   store: TaskLookupStore,
   input: OpenLinkInput | undefined,
+  external?: OpenLinkExternalHandler,
 ): Promise<unknown> {
   if (!input || typeof input.href !== 'string' || typeof input.source !== 'string') return;
   if (!store.workspaceFor?.(input.source)) return;
@@ -85,13 +91,17 @@ export async function openLinkBeside(
   const endLine = link.endLine ? Math.max(line, link.endLine - 1) : line;
   const endColumn = endLine === line ? column : 0;
   const selection = link.line ? new vscode.Range(line, column, endLine, endColumn) : undefined;
+  const virtualUri = virtualUriForTarget(vscode, link.target);
+  if (!virtualUri && !selection && external?.shouldHandle(link.target)) {
+    return external.handle(vscode.Uri.file(link.target));
+  }
   const options: Record<string, unknown> = {
     viewColumn: vscode.ViewColumn.Two || vscode.ViewColumn.Beside,
     preserveFocus: true,
     preview: true,
   };
   if (selection) options.selection = selection;
-  const uri = virtualUriForTarget(vscode, link.target) ?? vscode.Uri.file(link.target);
+  const uri = virtualUri ?? vscode.Uri.file(link.target);
   const editor = await vscode.window.showTextDocument(uri, options);
   if (selection && editor?.revealRange) editor.revealRange(selection, vscode.TextEditorRevealType.InCenter);
   return editor;

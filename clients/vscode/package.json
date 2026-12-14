@@ -81,6 +81,63 @@
           "minimum": 1,
           "default": 100,
           "description": "%config.longTextThreshold%"
+        },
+        "inbox.externalOpenMode": {
+          "type": "string",
+          "enum": [
+            "open",
+            "reveal",
+            "ask",
+            "off"
+          ],
+          "enumDescriptions": [
+            "%config.externalOpenMode.open%",
+            "%config.externalOpenMode.reveal%",
+            "%config.externalOpenMode.ask%",
+            "%config.externalOpenMode.off%"
+          ],
+          "default": "open",
+          "description": "%config.externalOpenMode%"
+        },
+        "inbox.externalOpenExtensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".xlsx",
+            ".xls",
+            ".xlsm",
+            ".xlsb",
+            ".ods",
+            ".docx",
+            ".doc",
+            ".odt",
+            ".rtf",
+            ".pptx",
+            ".ppt",
+            ".odp",
+            ".numbers",
+            ".pages",
+            ".key",
+            ".pdf",
+            ".zip",
+            ".tar",
+            ".gz",
+            ".tgz",
+            ".7z",
+            ".rar",
+            ".dmg",
+            ".pkg",
+            ".mp4",
+            ".mov",
+            ".mkv",
+            ".avi",
+            ".mp3",
+            ".wav",
+            ".m4a"
+          ],
+          "description": "%config.externalOpenExtensions%"
         }
       }
     },

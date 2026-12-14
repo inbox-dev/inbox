@@ -2,6 +2,12 @@
   "config.workspaceRoots": "Additional Inbox workspace directories to watch.",
   "config.language": "Interface language for Inbox prompts and notices.",
   "config.longTextThreshold": "Convert pasted plain text with at least this many lines into an Inbox attachment.",
+  "config.externalOpenMode": "Action when opening binary/external-app Inbox artifacts that fall back to VS Code's plain-text editor (no custom viewer installed).",
+  "config.externalOpenMode.open": "Close the binary-error tab, open the file in the OS default app, and offer Reveal / Copy actions.",
+  "config.externalOpenMode.reveal": "Close the binary-error tab, reveal the file in Finder / File Manager, and offer Open / Copy actions.",
+  "config.externalOpenMode.ask": "Close the binary-error tab and ask whether to open, reveal, or copy the file.",
+  "config.externalOpenMode.off": "Disable automatic external opening.",
+  "config.externalOpenExtensions": "File extensions treated as external-app artifacts when VS Code has no custom viewer for them.",
   "command.openLinkBeside": "Inbox: Open Link Beside Receipt",
   "command.pasteVisual": "Inbox: Paste into Inbox Document",
   "command.pasteClipboard": "Inbox: Paste Clipboard as Attachment"

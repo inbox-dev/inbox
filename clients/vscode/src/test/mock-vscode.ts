@@ -15,11 +15,15 @@ export function createMockVscode({
   language = 'en',
   configLanguage = 'auto',
   threshold = 100,
+  externalOpenMode = 'open',
+  externalOpenExtensions = undefined as string[] | undefined,
 } = {}) {
   const state = {
     roots: [...roots],
     configLanguage,
     threshold,
+    externalOpenMode,
+    externalOpenExtensions,
     treeProviders: new Map<string, any>(),
     linkProviders: [] as Array<{ selector: string; provider: any }>,
     pasteProviders: [] as Array<{ selector: string; provider: any; metadata: any }>,
@@ -32,7 +36,10 @@ export function createMockVscode({
     shownDocs: [] as Array<{ uri: VsUri; options: Record<string, any> }>,
     revealedRanges: [] as Array<{ uri: VsUri; range: any; revealType?: number }>,
     externalUrls: [] as VsUri[],
+    clipboardWrites: [] as string[],
     infoMessages: [] as string[],
+    infoNotices: [] as Array<{ message: string; items: string[] }>,
+    infoChoiceQueue: [] as Array<string | undefined | ((items: string[]) => string | undefined)>,
     errorMessages: [] as string[],
     quickPickQueue: [] as any[],
     activeTextEditor: undefined as any,
@@ -210,6 +217,11 @@ export function createMockVscode({
         state.externalUrls.push(uri);
         return true;
       },
+      clipboard: {
+        async writeText(value: string) {
+          state.clipboardWrites.push(value);
+        },
+      },
     },
     window: {
       get activeTextEditor() {
@@ -237,8 +249,14 @@ export function createMockVscode({
         }
         return items[0];
       },
-      showInformationMessage(msg: string) {
+      async showInformationMessage(msg: string, ...items: string[]) {
         state.infoMessages.push(msg);
+        state.infoNotices.push({ message: msg, items });
+        if (state.infoChoiceQueue.length) {
+          const next = state.infoChoiceQueue.shift();
+          return typeof next === 'function' ? next(items) : next;
+        }
+        return undefined;
       },
       showErrorMessage(msg: string) {
         state.errorMessages.push(msg);
@@ -255,6 +273,10 @@ export function createMockVscode({
             if (key === 'workspaceRoots') return state.roots as T;
             if (key === 'language') return state.configLanguage as T;
             if (key === 'longTextThreshold') return state.threshold as T;
+            if (key === 'externalOpenMode') return state.externalOpenMode as T;
+            if (key === 'externalOpenExtensions' && state.externalOpenExtensions !== undefined) {
+              return state.externalOpenExtensions as T;
+            }
             return fallback;
           },
         };

@@ -210,21 +210,9 @@ func (s *Service) publishReadyReceiptWithMetrics(cfg settings.Config, t workspac
 }
 
 func (s *Service) finish(parent context.Context, cfg settings.Config, task, engine string, state *eventState, waitErr error, job *process) {
-	// Native history lookup can be slow; do not hold the task transition lock.
-	quotaMeta, _ := workspace.ReadMeta(task)
-	if state.session != "" {
-		quotaMeta.SessionID = state.session
-	}
 	caps := engineCaps(engine)
-	var codexMetrics codexRoundMetrics
-	if caps.ExternalSessionMetrics {
-		metrics, err := readRoundCodexMetrics(codexHomeDir(), quotaMeta)
-		if err != nil {
-			slog.Warn("quota snapshot failed", "task", filepath.Base(task), "error", err)
-		}
-		codexMetrics = metrics
-		slog.Info("quota snapshot", "task", filepath.Base(task), "available", len(metrics.Quota) > 0, "context_window", metrics.ContextWindow)
-	}
+	draft := filepath.Join(task, ".run", "next-receipt.md")
+	quotaMeta, codexMetrics, classifiedStatus := s.prepareFinishOutsideLock(parent, cfg, task, draft, state, waitErr, job, caps)
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
 	defer func() {
@@ -249,7 +237,6 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 	}
 	applyExitStateToMeta(&meta, task, engine, state, quotaMeta, codexMetrics, caps)
 	_ = workspace.WriteMeta(task, meta)
-	draft := filepath.Join(task, ".run", "next-receipt.md")
 	currentReceipt, readErr := os.ReadFile(filepath.Join(task, "receipt.md"))
 	if readErr != nil {
 		slog.Error("receipt unreadable at completion", "task", filepath.Base(task), "error", readErr)
@@ -280,7 +267,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		s.handleFailedExit(cfg, task, engine, draft, state, waitErr, caps)
 		return
 	}
-	next, ok := s.loadCompletedReceiptDraft(task, cfg, state, draft)
+	next, ok := s.loadCompletedReceiptDraft(task, cfg, meta, state, draft, classifiedStatus)
 	if !ok {
 		return
 	}
@@ -304,27 +291,10 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 		return false
 	}
 	// An agent cannot submit a user reply by filling the handoff's answer slot.
-	head, agentAnswer := workspace.SplitAnswer(string(next))
-	fm, body := workspace.ReadDocument(head)
-	if fm == nil {
-		fm = map[string]string{}
+	next, status, ok := s.formatAcceptedReceipt(task, cfg, meta, next, time.Now())
+	if !ok {
+		return false
 	}
-	if agentAnswer != "" {
-		evidence := filepath.Join(task, ".run", "agent-filled-reply.md")
-		if err := workspace.AtomicWrite(evidence, next, 0600); err != nil {
-			_ = s.fail(task, cfg, err.Error())
-			return false
-		}
-		fm["status"] = "needs-you"
-		status = "needs-you"
-		body += "\n" + i18n.Tf(cfg.Language, "runner.receipt.agent_reply_withheld", workspace.FileLink(evidence)) + "\n"
-	}
-	now := time.Now()
-	fm["updated"] = workspace.FormatTimestamp(now)
-	head = workspace.Document(fm, mergePreviousReceiptArtifacts(body, task, s.paths.Root, cfg.Language))
-	replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
-	next = []byte(strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n")
-	next = []byte(sessionReceipt(string(next), task, cfg, meta))
 	syncReceiptMetaFields(&meta, cfg)
 	receiptPath := filepath.Join(task, "receipt.md")
 	accepted := false
@@ -346,6 +316,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 		pending = cleanAnswer(pending)
 		candidate := next
 		if pending != "" && pending != meta.LastAnswer {
+			replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
 			head, _ := workspace.SplitAnswer(string(next))
 			candidate = []byte(strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n\n" + pending + "\n")
 		}
@@ -376,7 +347,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 	if !engineCaps(engine).KeepDraftUntilExit || meta.PID == 0 {
 		_ = os.Remove(draft)
 	}
-	meta.Updated = now.Format(time.RFC3339)
+	meta.Updated = time.Now().Format(time.RFC3339)
 	meta.HandedBack = true
 	meta.HandoffStatus = status
 	meta.AgyStartRetry = nil

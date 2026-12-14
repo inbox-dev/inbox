@@ -54,19 +54,12 @@ func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, r
 					state.mu.Lock()
 					state.updateTurn(turn)
 					state.mu.Unlock()
-					entries, chat := extractProgressEvents(engine, trimmed, turn, progState)
-					if !replaying {
+					entries, _ := extractProgressEvents(engine, trimmed, turn, progState)
+					if !replaying && len(entries) > 0 {
 						if err := writeProgressLog(task, entries); err != nil {
 							slog.Warn("progress update failed", "task", filepath.Base(task), "error", err)
 						}
-						for _, message := range chat {
-							if err := writeChatEntry(task, "assistant", message); err != nil {
-								slog.Warn("chat update failed", "task", filepath.Base(task), "error", err)
-							}
-						}
-						if len(entries) > 0 || len(chat) > 0 {
-							persistOffset()
-						}
+						persistOffset()
 					}
 				}
 			}

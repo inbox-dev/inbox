@@ -159,3 +159,22 @@ func TestParseStreamLineQuotaTransientAndResumeHint(t *testing.T) {
 		t.Fatalf("unexpected resume hint: %s", hint)
 	}
 }
+
+func TestParseStreamLineCapturesAgentResponseStepAndPreservesOnEmptyResult(t *testing.T) {
+	e := Executor{}
+	var state executor.TurnState
+	lines := []string{
+		`{"event":"init","conversation_id":"conv-2","init":{}}`,
+		`{"event":"step_update","step_update":{"step_index":5,"state":"ACTIVE","step_type":"agent_response","text_delta":"Concise "}}`,
+		`{"event":"step_update","step_update":{"step_index":5,"state":"DONE","step_type":"agent_response","text_delta":"answer."}}`,
+		`{"event":"result","conversation_id":"conv-2","result":{"status":"ERROR","response":"","error":"stale"}}`,
+	}
+	for _, line := range lines {
+		if err := e.ParseStreamLine([]byte(line), &state); err != nil {
+			t.Fatalf("parse %s: %v", line, err)
+		}
+	}
+	if !state.AgyTurnComplete || state.FinalMessage != "Concise answer." {
+		t.Fatalf("expected streamed agent_response preserved in FinalMessage, got %+v", state)
+	}
+}

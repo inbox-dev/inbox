@@ -26,6 +26,7 @@ type Config struct {
 	Classifier          ClassifierConfig        `json:"classifier,omitempty"`
 	NativeConfigMode    string                  `json:"native_config_mode,omitempty"`
 	Editor              string                  `json:"editor,omitempty"`
+	ExternalLinkPrefix  string                  `json:"external_link_prefix,omitempty"`
 	ViewStyle           string                  `json:"view_style,omitempty"`
 	CodexSandbox        string                  `json:"codex_sandbox,omitempty"`
 	Projects            map[string]string       `json:"projects"`
@@ -366,30 +367,8 @@ func Validate(c Config) error {
 	if c.Phone.Enabled && (strings.TrimSpace(c.Phone.Account) == "" || strings.TrimSpace(c.Phone.Folder) == "") {
 		return fmt.Errorf("enabled phone sync needs account and folder")
 	}
-	if c.Subtask.MaxConcurrent < 0 {
-		return fmt.Errorf("subtask.max_concurrent must be non-negative")
-	}
-	if strings.ContainsAny(c.Subtask.Model, "\r\n\x00") {
-		return fmt.Errorf("subtask.model contains a control character")
-	}
-	if engName := strings.TrimSpace(c.Subtask.Engine); engName != "" {
-		if _, ok := executors.Get(engName); !ok {
-			return fmt.Errorf("unsupported subtask.engine %q", engName)
-		}
-		if _, ok := c.Engines[engName]; !ok {
-			return fmt.Errorf("subtask.engine %q is missing from engines", engName)
-		}
-	}
-	if eff := strings.ToLower(strings.TrimSpace(c.Subtask.Effort)); eff != "" {
-		targetEngine := strings.TrimSpace(c.Subtask.Engine)
-		if targetEngine == "" {
-			targetEngine = strings.TrimSpace(c.DefaultExecutor)
-		}
-		if adapter, ok := executors.Get(targetEngine); ok {
-			if err := adapter.ValidateConfig(executor.Config{Effort: eff}); err != nil {
-				return fmt.Errorf("subtask.reasoning_effort: %w", err)
-			}
-		}
+	if err := validateSubtask(c); err != nil {
+		return err
 	}
 	return validateClassifier(c)
 }

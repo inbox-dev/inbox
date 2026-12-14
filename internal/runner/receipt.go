@@ -274,6 +274,8 @@ func (s *Service) archiveRoundReceiptForQueue(task string, cfg settings.Config, 
 	}
 	now := time.Now()
 	fm["updated"] = workspace.FormatTimestamp(now)
+	projectDir := resolveProjectDisplayDir(s.paths.Root, cfg, meta.Project)
+	body = normalizeReceiptLinks(body, task, s.paths.Root, projectDir, cfg.ExternalLinkPrefix)
 	replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
 	archived := []byte(sessionReceipt(strings.TrimRight(workspace.Document(fm, mergePreviousReceiptArtifacts(body, task, s.paths.Root, cfg.Language)), "\n")+"\n\n"+replyHeading+"\n", task, cfg, *meta))
 	prev := filepath.Join(task, ".run", "rounds", strconv.Itoa(meta.Round)+"-receipt.md")

@@ -246,13 +246,13 @@ func TestHandleHookIgnoresNestedChildConversationRound1(t *testing.T) {
 		t.Fatalf("nested child pre-tool-use should allow, got: %s", childPre.String())
 	}
 
-	// 3. Parent is still enforced on stop and pre-tool-use.
+	// 3. Parent is still enforced on pre-tool-use, while stop passes through without blocking.
 	var parentStop bytes.Buffer
 	if err := HandleHook(p, "stop", strings.NewReader(`{"conversationId":"parent-conv"}`), &parentStop); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(parentStop.String(), `"decision":"continue"`) {
-		t.Fatalf("parent stop without next-receipt.md should block with continue, got: %s", parentStop.String())
+	if strings.TrimSpace(parentStop.String()) != "{}" {
+		t.Fatalf("parent stop should pass through {}, got: %s", parentStop.String())
 	}
 
 	var parentPre bytes.Buffer
@@ -285,32 +285,32 @@ func TestHandleHookIgnoresNestedChildAndStaleRound(t *testing.T) {
 	t.Setenv("INBOX_ROUND_ID", "2026-12-07T13:10:00Z")
 	t.Setenv("INBOX_SESSION_ID", "parent-conv")
 
-	// Nested child during Round 2+ is rejected before touching hook-owner.json.
-	var childStop bytes.Buffer
-	if err := HandleHook(p, "stop", strings.NewReader(`{"conversationId":"child-conv"}`), &childStop); err != nil {
+	// Nested child during Round 2+ is passed through on pre-tool-use.
+	var childPre bytes.Buffer
+	if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"conversationId":"child-conv","toolCall":{"name":"invoke_subagent"}}`), &childPre); err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(childStop.String()) != "{}" {
-		t.Fatalf("nested child stop on resumed round should pass through {}, got: %s", childStop.String())
+	if !strings.Contains(childPre.String(), `"decision":"allow"`) {
+		t.Fatalf("nested child pre-tool-use on resumed round should allow, got: %s", childPre.String())
 	}
 
-	// Parent on current round is enforced.
-	var parentStop bytes.Buffer
-	if err := HandleHook(p, "stop", strings.NewReader(`{"conversationId":"parent-conv"}`), &parentStop); err != nil {
+	// Parent on current round is enforced on pre-tool-use.
+	var parentPre bytes.Buffer
+	if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"conversationId":"parent-conv","toolCall":{"name":"invoke_subagent"}}`), &parentPre); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(parentStop.String(), `"decision":"continue"`) {
-		t.Fatalf("parent stop on resumed round should enforce handoff, got: %s", parentStop.String())
+	if !strings.Contains(parentPre.String(), `"decision":"deny"`) {
+		t.Fatalf("parent pre-tool-use on resumed round should deny, got: %s", parentPre.String())
 	}
 
 	// Orphaned process carrying a previous round's INBOX_ROUND_ID is ignored.
 	t.Setenv("INBOX_ROUND_ID", "2026-12-07T13:00:00Z")
-	var staleStop bytes.Buffer
-	if err := HandleHook(p, "stop", strings.NewReader(`{"conversationId":"parent-conv"}`), &staleStop); err != nil {
+	var stalePre bytes.Buffer
+	if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"conversationId":"parent-conv","toolCall":{"name":"invoke_subagent"}}`), &stalePre); err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(staleStop.String()) != "{}" {
-		t.Fatalf("stale round stop should pass through {}, got: %s", staleStop.String())
+	if !strings.Contains(stalePre.String(), `"decision":"allow"`) {
+		t.Fatalf("stale round pre-tool-use should allow, got: %s", stalePre.String())
 	}
 }
 

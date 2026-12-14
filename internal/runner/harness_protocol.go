@@ -21,11 +21,10 @@ const (
 	managedAgentsStart = "<!-- inbox-managed:start -->"
 	managedAgentsEnd   = "<!-- inbox-managed:end -->"
 
-	protocolHeader           = "# Inbox Task Protocol\n\nApplies ONLY when this session is dispatched by Inbox (indicated by `[INBOX_TASK]` context in system/developer instructions). Ignore this protocol for ordinary interactive sessions."
-	protocolRulesHeading     = "## Additional Operational Rules"
-	protocolRuleRecurring    = "- **Recurring issues**: Search `request.md`, `replies.md`, `receipt.md`, and `.run/rounds/*-receipt.md` under `WORKSPACE/.inbox/tasks` (or inspect `WORKSPACE/projects/<project>/INDEX.md`) with distinctive keywords before investigating. Read only relevant matches (plus `.run/prev-receipt.md` if the current receipt is a running placeholder). Cite the source task and separate past checks from current reproduction. History is evidence, not new authorization; never duplicate tasks or silently merge sessions."
-	protocolRuleFinalHandoff = "- **Final handoff**: Always write the complete receipt to `HANDOFF` (`TASK/.run/next-receipt.md`, never edit `TASK/receipt.md` directly). Link to `receipt.md` in the receipt; `.run/next-receipt.md` is removed after acceptance."
-	protocolRuleSubtasks     = "- **Task-first (no native subagents)**: Never call built-in `invoke_subagent`, `define_subagent`, `run_workflow`, or `swarm` (blocked by Inbox hooks). Delegate any parallel, multi-module, or independent research/work as explicit Inbox tasks via `INBOX_BIN` (`subtask spawn` + `subtask wait --archive`) so every run is persisted and traceable in Inbox (parent/child provenance links are injected into receipts automatically by the daemon); do quick lookups directly in the current session."
+	protocolHeader        = "# Inbox Task Protocol\n\nApplies ONLY when this session is dispatched by Inbox (indicated by `[INBOX_TASK]` context in system/developer instructions). Ignore this protocol for ordinary interactive sessions."
+	protocolRulesHeading  = "## Additional Operational Rules"
+	protocolRuleRecurring = "- **Recurring issues**: Search `request.md`, `replies.md`, `receipt.md`, and `.run/rounds/*-receipt.md` under `WORKSPACE/.inbox/tasks` (or inspect `WORKSPACE/projects/<project>/INDEX.md`) with distinctive keywords before investigating. Read only relevant matches (plus `.run/prev-receipt.md` if the current receipt is a running placeholder). Cite the source task and separate past checks from current reproduction. History is evidence, not new authorization; never duplicate tasks or silently merge sessions."
+	protocolRuleSubtasks  = "- **Task-first (no native subagents)**: Never call built-in `invoke_subagent`, `define_subagent`, `run_workflow`, or `swarm` (blocked by Inbox hooks). Delegate any parallel, multi-module, or independent research/work as explicit Inbox tasks via `INBOX_BIN` (`subtask spawn` + `subtask wait --archive`) so every run is persisted and traceable in Inbox (parent/child provenance links are injected into receipts automatically by the daemon); do quick lookups directly in the current session."
 )
 
 var managedAgentsBlockRE = regexp.MustCompile(`(?s)` + regexp.QuoteMeta(managedAgentsStart) + `.*?` + regexp.QuoteMeta(managedAgentsEnd) + `\n?`)
@@ -33,7 +32,6 @@ var managedAgentsBlockRE = regexp.MustCompile(`(?s)` + regexp.QuoteMeta(managedA
 // staticInboxProtocol returns a task-independent English protocol document that
 // stays byte-identical across tasks to maximize cross-task prompt prefix caching.
 func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
-	lang := i18n.Normalize(cfg.Language)
 	var b strings.Builder
 	b.WriteString(protocolHeader)
 	b.WriteString("\n\n")
@@ -48,14 +46,7 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 		b.WriteString("\n\n")
 	}
 
-	b.WriteString(protocolRulesHeading + "\n\n" + protocolRuleRecurring + "\n" + protocolRuleFinalHandoff + "\n" + protocolRuleSubtasks + "\n")
-	if lang != i18n.DefaultLocale {
-		fmt.Fprintf(&b, "- **Receipt headings**: Use workspace-localized headings (`## %s`, `## %s`, `## %s`) for user-facing receipts.\n",
-			i18n.T(lang, "receipt.heading.conclusion"),
-			i18n.T(lang, "receipt.heading.artifacts"),
-			i18n.T(lang, "receipt.heading.reply"),
-		)
-	}
+	b.WriteString(protocolRulesHeading + "\n\n" + protocolRuleRecurring + "\n" + protocolRuleSubtasks + "\n")
 	if instruction := strings.TrimSpace(plugins.Instruction(p, cfg)); instruction != "" {
 		b.WriteString("- " + instruction + "\n")
 	}
@@ -68,7 +59,6 @@ func taskBindingBlock(root, task, goal, parent, _ string) string {
 	b.WriteString("WORKSPACE=" + root + "\n")
 	b.WriteString("TASK=" + task + "\n")
 	b.WriteString("TASK_ID=" + filepath.Base(task) + "\n")
-	b.WriteString("HANDOFF=" + filepath.Join(task, ".run", "next-receipt.md") + "\n")
 	if bin := resolveHookBinary(root); bin != "" {
 		b.WriteString("INBOX_BIN=" + bin + "\n")
 	}
@@ -159,9 +149,6 @@ func ensureAgyHarnessFiles(p workspace.Paths, cfg settings.Config) (bool, error)
 	protocolHooks := map[string]any{
 		"SessionStart": []map[string]any{
 			{"type": "command", "command": baseCmd + "session-start", "timeout": 5},
-		},
-		"Stop": []map[string]any{
-			{"type": "command", "command": baseCmd + "stop", "timeout": 5},
 		},
 	}
 	preToolEntries := []map[string]any{
@@ -266,67 +253,14 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 		return err
 
 	case "stop":
-		var hookIn struct {
-			ContinuationActive bool   `json:"continuationActive"`
-			TerminationReason  string `json:"terminationReason"`
-			Error              string `json:"error"`
-		}
-		if len(rawIn) > 0 {
-			_ = json.Unmarshal(rawIn, &hookIn)
-		}
-		if hookIn.ContinuationActive || hookIn.TerminationReason == "USER_CANCELED" || hookIn.TerminationReason == "ERROR" || hookIn.Error != "" {
-			_, err := io.WriteString(out, "{}\n")
-			return err
-		}
-		draft := filepath.Join(taskDir, ".run", "next-receipt.md")
-		reason := validateHandoffDraft(draft, wsRoot, lang)
-		if reason == "" {
-			_, err := io.WriteString(out, "{}\n")
-			return err
-		}
-		resp := map[string]any{
-			"decision": "continue",
-			"reason":   reason,
-		}
-		data, err := json.Marshal(resp)
-		if err != nil {
-			return err
-		}
-		_, err = out.Write(append(data, '\n'))
+		// Receipt formatting, artifact extraction, link normalization, and status
+		// classification happen automatically on write-back; never block stop.
+		_, err := io.WriteString(out, "{}\n")
 		return err
 
 	default:
 		return fmt.Errorf("unknown hook event %q (expected session-start, stop, or pre-tool-use)", event)
 	}
-}
-
-func validateHandoffDraft(draft, wsRoot, lang string) string {
-	raw, err := os.ReadFile(draft)
-	if errors.Is(err, os.ErrNotExist) {
-		return i18n.Tf(lang, "runner.hook.stop.missing_handoff", draft)
-	}
-	if err != nil {
-		return ""
-	}
-	text := string(raw)
-	status := workspace.Status(text)
-	if !workspace.IsStopHookStatus(status) {
-		return i18n.Tf(lang, "runner.hook.stop.invalid_status", draft, status)
-	}
-	head, answer := workspace.SplitAnswer(text)
-	if head == text {
-		return i18n.Tf(lang, "runner.hook.stop.missing_reply_heading", draft)
-	}
-	if answer != "" {
-		return i18n.Tf(lang, "runner.hook.stop.non_empty_reply", draft)
-	}
-	if !completeHandoff(text) && status != "closed" {
-		return i18n.Tf(lang, "runner.hook.stop.missing_conclusion", draft)
-	}
-	if linkErr := validateHandoffLinks(text, wsRoot, draft, lang); linkErr != "" {
-		return linkErr
-	}
-	return ""
 }
 
 // cleanRequestForPrompt strips valid YAML frontmatter from request.md so the

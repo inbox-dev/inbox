@@ -24,6 +24,10 @@
 
 在 Markdown 文件里写下任务并保存，Inbox 在后台调用本机 AI CLI（`codex`、`agy`、`grok` 或 `pi`）执行，把结果写回同一个文件；做完按项目归档。
 
+<p align="center">
+  <img src="assets/inbox-flow.svg" alt="Inbox 流程：new.md 到 doing/ 到 action/ 或 done/，经 close 归档至 projects/，底部 ## Reply 回到 doing/" width="880">
+</p>
+
 ## 安装
 
 ```sh

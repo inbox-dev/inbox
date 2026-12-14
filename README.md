@@ -24,6 +24,10 @@
 
 Write a task in Markdown and save. Inbox runs your local AI CLI (`codex`, `agy`, `grok`, or `pi`) in the background, writes the result back to the same file, and archives it by project when you're done.
 
+<p align="center">
+  <img src="assets/inbox-flow.svg" alt="Inbox flow: new.md to doing/ to action/ or done/ to projects/ via close, with a ## Reply loop back to doing/" width="880">
+</p>
+
 ## Install
 
 ```sh

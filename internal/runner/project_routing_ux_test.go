@@ -47,7 +47,7 @@ func TestBuildProjectCatalogIncludesHintsKnowledgeAndRepoFallback(t *testing.T) 
 			"alpha": "MobileApp, Assistant",
 		},
 	}
-	prompt := buildClassificationPrompt(paths, cfg, []string{"alpha", "beta"}, true, true, "Design MobileApp flow")
+	prompt := buildClassificationPrompt(paths, cfg, []string{"alpha", "beta"}, true, true, false, "Design MobileApp flow")
 	for _, want := range []string{
 		"- alpha: MobileApp, Assistant · Alpha Platform (Chat and Billing)",
 		"- beta: Beta Service — Handles webhook ingestion and alerts.",

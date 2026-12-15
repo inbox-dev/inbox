@@ -245,10 +245,11 @@ func classifierSupported(cfg settings.Config) bool {
 	return ok
 }
 
-func planIntakeNaming(cfg settings.Config, fm map[string]string, body, source, title, explicitSlug, parent string, compose bool) (string, string, *workspace.PendingNaming) {
+func planIntakeNaming(cfg settings.Config, fm map[string]string, body, source, title, explicitSlug, parent string, compose, hasIdeas bool) (string, string, *workspace.PendingNaming) {
 	clean := workspace.Document(fm, strings.TrimSpace(body)+"\n")
 	needSlug := explicitSlug == "" && (compose || isAnonymousQueueTitle(title) || workspace.NewID(title) == "task")
 	needProject := isAutoProject(cfg, fm["project"]) && len(cfg.Projects) > 0 && parent == ""
+	needIdeas := parent == "" && hasIdeas
 	if needProject {
 		if matched := matchDeterministicProject(cfg, body); matched != "" {
 			fm["project"] = matched
@@ -256,10 +257,10 @@ func planIntakeNaming(cfg settings.Config, fm map[string]string, body, source, t
 			needProject = false
 		}
 	}
-	if (!needSlug && !needProject) || !classifierSupported(cfg) {
+	if (!needSlug && !needProject && !needIdeas) || !classifierSupported(cfg) {
 		return title, clean, nil
 	}
-	naming := &workspace.PendingNaming{Slug: needSlug, Project: needProject, StartedAt: time.Now().Format(time.RFC3339Nano)}
+	naming := &workspace.PendingNaming{Slug: needSlug, Project: needProject, MatchIdeas: needIdeas, StartedAt: time.Now().Format(time.RFC3339Nano)}
 	if needSlug {
 		digestSource := source
 		if compose {
@@ -285,7 +286,7 @@ func (s *Service) resolveIntakeProject(cfg settings.Config, rawProject, parent, 
 	if matched := matchDeterministicProject(cfg, body); matched != "" {
 		if naming != nil {
 			naming.Project = false
-			if !naming.Slug {
+			if !naming.Slug && !naming.MatchIdeas {
 				naming = nil
 			}
 		}

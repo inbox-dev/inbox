@@ -41,15 +41,15 @@ func main(){args:=os.Args[1:]; for i,a:=range args {if a=="-o" && i+1<len(args) 
 	engine := cfg.Engines["codex"]
 	engine.Command = binary
 	cfg.Engines["codex"] = engine
-	value, err := classifyOnce(context.Background(), p, cfg, "请审查新的设计", true, true)
+	value, err := classifyOnce(context.Background(), p, cfg, "请审查新的设计", true, true, false)
 	if err != nil || value.Slug != "review-new-design" || value.Project != "design" {
 		t.Fatalf("classification: %+v, %v", value, err)
 	}
 	t.Setenv("INBOX_FAKE_CLASSIFY", "bad")
-	if _, err := classifyOnce(context.Background(), p, cfg, "请审查新的设计", true, true); err == nil || !strings.Contains(err.Error(), "configured project") {
+	if _, err := classifyOnce(context.Background(), p, cfg, "请审查新的设计", true, true, false); err == nil || !strings.Contains(err.Error(), "configured project") {
 		t.Fatalf("expected unknown project rejection, got %v", err)
 	}
-	parsed, err := parseClassification([]byte("example: {}\n{\"slug\":\"review-new-design\",\"project\":\"design\"}"), cfg, true, true)
+	parsed, err := parseClassification([]byte("example: {}\n{\"slug\":\"review-new-design\",\"project\":\"design\"}"), cfg, true, true, false)
 	if err != nil || parsed.Slug != "review-new-design" {
 		t.Fatalf("valid JSON after an example was ignored: %+v %v", parsed, err)
 	}
@@ -72,14 +72,14 @@ func TestClassificationFailureKeepsSourceAndSchedulesRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := instance(p)
-	if _, ready, err := s.classifyIntake(context.Background(), cfg, source, clean, true, false); ready || err != nil {
+	if _, ready, err := s.classifyIntake(context.Background(), cfg, source, clean, true, false, false); ready || err != nil {
 		t.Fatalf("first classification should queue: ready=%v err=%v", ready, err)
 	}
 	key := classificationKey(source, clean)
 	path := filepath.Join(p.State(), "intake-classification", key+".json")
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		if _, _, err := s.classifyIntake(context.Background(), cfg, source, clean, true, false); err != nil {
+		if _, _, err := s.classifyIntake(context.Background(), cfg, source, clean, true, false, false); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(path)
@@ -236,11 +236,11 @@ func main(){time.AfterFunc(30*time.Second, func(){ os.Exit(2) }); for {if _,e:=o
 func TestClassificationEmptyProjectStaysGeneral(t *testing.T) {
 	cfg := settings.Defaults()
 	cfg.Projects = map[string]string{"demo": "/tmp"}
-	got, err := parseClassification([]byte(`{"slug":"say-hello","project":""}`), cfg, true, true)
+	got, err := parseClassification([]byte(`{"slug":"say-hello","project":""}`), cfg, true, true, false)
 	if err != nil || got.Project != "" {
 		t.Fatalf("empty project should stay general: %+v %v", got, err)
 	}
-	if _, err := parseClassification([]byte(`{"slug":"say-hello","project":"unknown"}`), cfg, true, true); err == nil {
+	if _, err := parseClassification([]byte(`{"slug":"say-hello","project":"unknown"}`), cfg, true, true, false); err == nil {
 		t.Fatal("unknown project accepted")
 	}
 }

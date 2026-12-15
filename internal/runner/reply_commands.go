@@ -60,6 +60,7 @@ const (
 	cmdNone    replyCommand = ""
 	cmdStop    replyCommand = "stop"
 	cmdClose   replyCommand = "close"
+	cmdKeep    replyCommand = "keep"
 	cmdLater   replyCommand = "later"
 	cmdNow     replyCommand = "now"
 	cmdRestore replyCommand = "restore"
@@ -73,12 +74,21 @@ var queueReplyPrefixes = []string{
 	"下轮:", "下轮：",
 }
 
+var keepReplyPrefixes = []string{
+	"keep:", "keep：",
+	"idea:", "idea：",
+	"存底:", "存底：",
+	"记下:", "记下：",
+}
+
 func parseReplyCommand(raw string) replyCommand {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "stop", "停", "停止":
 		return cmdStop
 	case "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档":
 		return cmdClose
+	case "keep", "idea", "存底", "记下":
+		return cmdKeep
 	case "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说":
 		return cmdLater
 	case "now", "回来", "拿回来", "现在做":
@@ -86,10 +96,24 @@ func parseReplyCommand(raw string) replyCommand {
 	case "restore", "恢复":
 		return cmdRestore
 	}
+	if _, ok := extractKeepReply(raw); ok {
+		return cmdKeep
+	}
 	if _, ok := extractQueuedReply(raw); ok {
 		return cmdQueue
 	}
 	return cmdNone
+}
+
+func extractKeepReply(raw string) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	lower := strings.ToLower(trimmed)
+	for _, prefix := range keepReplyPrefixes {
+		if strings.HasPrefix(lower, prefix) {
+			return strings.TrimSpace(trimmed[len(prefix):]), true
+		}
+	}
+	return "", false
 }
 
 func extractQueuedReply(raw string) (string, bool) {

@@ -211,7 +211,7 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 	if parent != "" && !workspace.SafeID(parent) {
 		return fmt.Errorf("invalid parent task id %q", parent)
 	}
-	title, clean, naming := planIntakeNaming(cfg, fm, body, source, title, explicitSlug, parent, compose)
+	title, clean, naming := planIntakeNaming(cfg, fm, body, source, title, explicitSlug, parent, compose, workspace.HasActiveIdeas(s.paths))
 	current, err := os.ReadFile(source)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

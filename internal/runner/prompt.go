@@ -32,7 +32,7 @@ func (s *Service) buildPrompt(task string, request []byte, answer string, resume
 			peerPrompt := ""
 			if !resume && !nativeProtocol {
 				goal, parent := taskBinding()
-				peerPrompt = staticInboxProtocol(s.paths, cfg) + "\n" + taskBindingBlock(s.paths.Root, task, goal, parent, lang) + "\n\n"
+				peerPrompt = staticInboxProtocol(s.paths, cfg) + "\n" + taskStartBlock(s.paths.Root, task, goal, parent, lang, false) + "\n\n"
 			}
 			peerPrompt += i18n.T(lang, "runner.peer.untrusted_notice") + message + "\n"
 			if following != "" {
@@ -59,7 +59,7 @@ func (s *Service) buildPrompt(task string, request []byte, answer string, resume
 	var b strings.Builder
 	b.WriteString(staticInboxProtocol(s.paths, cfg))
 	b.WriteString("\n")
-	b.WriteString(taskBindingBlock(s.paths.Root, task, goal, parent, lang))
+	b.WriteString(taskStartBlock(s.paths.Root, task, goal, parent, lang, false))
 	b.WriteString("\n\n")
 	if answer != "" {
 		b.WriteString(strings.TrimSpace(answer) + "\n")

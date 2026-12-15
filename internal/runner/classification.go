@@ -10,21 +10,20 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/inbox-dev/inbox/internal/executor"
 	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
 type classification struct {
-	Slug    string `json:"slug"`
-	Project string `json:"project"`
+	Slug         string   `json:"slug"`
+	Project      string   `json:"project"`
+	MatchedIdeas []string `json:"matched_ideas,omitempty"`
 }
 
 type classificationRecord struct {
@@ -63,22 +62,22 @@ func (s *Service) nameTask(ctx context.Context, cfg settings.Config, task worksp
 	fields, body := workspace.ReadDocument(string(data))
 	body = commentsRE.ReplaceAllString(body, "")
 	raw := workspace.Document(fields, strings.TrimSpace(body)+"\n")
-	chosen, ready, err := s.classifyIntake(ctx, cfg, source, raw, meta.Naming.Slug, meta.Naming.Project)
+	chosen, ready, err := s.classifyIntake(ctx, cfg, source, raw, meta.Naming.Slug, meta.Naming.Project, meta.Naming.MatchIdeas)
 	if err != nil {
 		return err
 	}
 	if !ready {
 		return s.handlePreRouteTimeout(task, &meta, source, raw)
 	}
-	if err := applyResolvedNaming(task.Path, cfg, &meta, chosen); err != nil {
+	if err := applyResolvedNaming(s.paths, task.Path, cfg, &meta, chosen); err != nil {
 		return err
 	}
 	_ = os.Remove(filepath.Join(s.paths.State(), "intake-classification", classificationKey(source, raw)+".json"))
-	slog.Info("background naming applied", "task", task.ID, "title", meta.Title, "project", meta.Project)
+	slog.Info("background naming applied", "task", task.ID, "title", meta.Title, "project", meta.Project, "matched_ideas", len(meta.MatchedIdeas))
 	return nil
 }
 
-func (s *Service) classifyIntake(ctx context.Context, cfg settings.Config, source, raw string, needSlug, needProject bool) (classification, bool, error) {
+func (s *Service) classifyIntake(ctx context.Context, cfg settings.Config, source, raw string, needSlug, needProject, needIdeas bool) (classification, bool, error) {
 	key := classificationKey(source, raw)
 	path := filepath.Join(s.paths.State(), "intake-classification", key+".json")
 	classificationJobs.Range(func(jobKey, value any) bool {
@@ -153,7 +152,7 @@ func (s *Service) classifyIntake(ctx context.Context, cfg settings.Config, sourc
 		return classification{}, false, nil
 	}
 	go func() {
-		job.result, job.err = classifyOnce(jobCtx, s.paths, cfg, namingText(source, raw), needSlug, needProject)
+		job.result, job.err = classifyOnce(jobCtx, s.paths, cfg, namingText(source, raw), needSlug, needProject, needIdeas)
 		cancel()
 		close(job.done)
 		s.signalWake()
@@ -302,76 +301,31 @@ func validateClassification(value classification, cfg settings.Config, needSlug,
 	return nil
 }
 
-func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Config, raw string, needSlug, needProject bool) (classification, error) {
-	engine, ok := cfg.Engines[cfg.DefaultExecutor]
-	if !ok {
-		return classification{}, fmt.Errorf("default executor %q is not configured", cfg.DefaultExecutor)
-	}
-	command := engine.Command
-	if command == "" {
-		command = cfg.DefaultExecutor
-	}
-	binary, err := exec.LookPath(command)
-	if err != nil {
-		return classification{}, fmt.Errorf("classification command: %w", err)
-	}
-	ctx, cancel := context.WithTimeout(parent, classifierCallTimeout)
-	defer cancel()
+func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Config, raw string, needSlug, needProject, needIdeas bool) (classification, error) {
 	projects := sortedProjectNames(cfg.Projects)
 	taskText := cleanRequestForPrompt([]byte(raw))
-	prompt := buildClassificationPrompt(paths, cfg, projects, needSlug, needProject, taskText)
-	adapter, ok := executors.Get(cfg.DefaultExecutor)
-	if !ok {
-		return classification{}, fmt.Errorf("classification executor %q is not supported", cfg.DefaultExecutor)
-	}
-	classifier, ok := adapter.(executor.Classifier)
-	if !ok {
-		return classification{}, fmt.Errorf("classification executor %q is not supported", cfg.DefaultExecutor)
-	}
-	spec, err := classifier.BuildClassificationCommand(cfg.ResolveClassifierConfig(), prompt, paths.State())
+	prompt := buildClassificationPrompt(paths, cfg, projects, needSlug, needProject, needIdeas, taskText)
+	output, err := runClassifierPrompt(parent, paths, cfg, prompt)
 	if err != nil {
 		return classification{}, err
 	}
-	if spec.OutputPath != "" {
-		defer func() { _ = os.Remove(spec.OutputPath) }()
-	}
-	cmd := exec.CommandContext(ctx, binary, spec.Args...)
-	configureCommand(cmd)
-	cmd.Cancel = func() error { stopCommand(cmd); return nil }
-	cmd.WaitDelay = 2 * time.Second
-	cmd.Dir = paths.Root
-	cmd.Env = cleanInboxEnv(os.Environ())
-	if spec.Stdin != "" {
-		cmd.Stdin = strings.NewReader(spec.Stdin)
-	}
-	output, err := cmd.Output()
-	if err != nil {
-		if ctx.Err() != nil {
-			return classification{}, ctx.Err()
-		}
-		return classification{}, fmt.Errorf("classification call: %w", err)
-	}
-	if spec.OutputPath != "" {
-		output, err = os.ReadFile(spec.OutputPath)
-		if err != nil {
-			return classification{}, err
-		}
-	}
-	if spec.UnwrapOutput != nil {
-		output = spec.UnwrapOutput(output)
-	}
-	value, err := parseClassification(output, cfg, needSlug, needProject)
-	if err != nil {
-		return classification{}, err
-	}
-	return value, nil
+	return parseClassification(output, cfg, needSlug, needProject, needIdeas)
 }
 
-func parseClassification(output []byte, cfg settings.Config, needSlug, needProject bool) (classification, error) {
+func parseClassification(output []byte, cfg settings.Config, needSlug, needProject, needIdeas bool) (classification, error) {
 	var lastError error
 	for i, b := range output {
 		if b != '{' {
 			continue
+		}
+		var rawMap map[string]json.RawMessage
+		if json.NewDecoder(bytes.NewReader(output[i:])).Decode(&rawMap) != nil || len(rawMap) == 0 {
+			continue
+		}
+		if !needSlug && !needProject && needIdeas {
+			if _, ok := rawMap["matched_ideas"]; !ok {
+				continue
+			}
 		}
 		var result classification
 		if json.NewDecoder(bytes.NewReader(output[i:])).Decode(&result) == nil {

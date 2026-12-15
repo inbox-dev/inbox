@@ -309,7 +309,7 @@ func TestPlanIntakeNamingUsesLLMByDefaultAndFallsBackWithoutClassifier(t *testin
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fm := map[string]string{"project": "inbox"}
-			gotTitle, _, naming := planIntakeNaming(tc.cfg, fm, tc.body, tc.source, tc.title, tc.explicitSlug, "", tc.compose)
+			gotTitle, _, naming := planIntakeNaming(tc.cfg, fm, tc.body, tc.source, tc.title, tc.explicitSlug, "", tc.compose, false)
 			if tc.wantNeedSlug {
 				if naming == nil || !naming.Slug {
 					t.Fatalf("expected PendingNaming.Slug=true, got %+v", naming)

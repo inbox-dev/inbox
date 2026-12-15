@@ -205,14 +205,14 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 		// A one-shot invocation must wait for the rounds it dispatched to finish.
 		for {
 			s.mu.Lock()
-			pending := len(s.active) + classificationsPending(s.paths.Root)
+			pending := len(s.active) + s.backgroundJobsPending()
 			s.mu.Unlock()
 			if pending == 0 {
 				if err := s.tick(ctx); err != nil {
 					return err
 				}
 				s.mu.Lock()
-				pending = len(s.active) + classificationsPending(s.paths.Root)
+				pending = len(s.active) + s.backgroundJobsPending()
 				s.mu.Unlock()
 				if pending == 0 {
 					return nil
@@ -277,7 +277,7 @@ func (s *Service) detachAndDrain() {
 		}
 	}
 	deadline := time.Now().Add(2500 * time.Millisecond)
-	for classificationsPending(s.paths.Root) > 0 && time.Now().Before(deadline) {
+	for s.backgroundJobsPending() > 0 && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	s.ioMu.Lock()
@@ -300,7 +300,7 @@ func (s *Service) stopAndDrain() {
 		s.mu.Lock()
 		n := len(s.active)
 		s.mu.Unlock()
-		if n == 0 && classificationsPending(s.paths.Root) == 0 {
+		if n == 0 && s.backgroundJobsPending() == 0 {
 			s.ioMu.Lock()
 			s.ioMu.Unlock() //nolint:staticcheck // barrier: wait for any in-flight ioMu holder to finish
 			return

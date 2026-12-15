@@ -719,21 +719,25 @@ func main() {
 		if err != nil || meta.Parent != "parent-1" || meta.Project != "demo" || meta.ContextTokens != 3000 {
 			t.Fatalf("unexpected meta for %s: %+v err=%v", id, meta, err)
 		}
+		recRaw, err := os.ReadFile(filepath.Join(p.Task(id), "receipt.md"))
+		if err != nil || workspace.Status(string(recRaw)) != "closed" {
+			t.Fatalf("expected subtask %s to auto-archive to closed, got %q (err=%v)", id, workspace.Status(string(recRaw)), err)
+		}
 	}
 
-	// Close one subtask and verify it is excluded from project archive symlinks and Dreaming collect.
-	if err := workspace.QueueReply(p.Task("sub-1"), "close"); err != nil {
-		t.Fatal(err)
-	}
-	if err := Run(context.Background(), p, true); err != nil {
-		t.Fatal(err)
-	}
+	// Verify auto-archived subtasks stay out of action/, done/, project archive, and Dreaming collect.
 	if err := workspace.SyncViews(p, cfg.ViewStyle); err != nil {
 		t.Fatal(err)
 	}
+	for _, dir := range []string{"action", "done"} {
+		entries, _ := filepath.Glob(filepath.Join(p.Root, dir, "*sub-*"))
+		if len(entries) > 0 {
+			t.Fatalf("auto-archived subtask leaked into %s/: %v", dir, entries)
+		}
+	}
 	if _, err := os.Stat(p.ProjectArchive("demo")); !os.IsNotExist(err) {
-		// Ensure no symlink inside archive points to sub-1.
-		entries, _ := filepath.Glob(filepath.Join(p.ProjectArchive("demo"), "*", "*sub-1*"))
+		// Ensure no symlink inside archive points to any subtask.
+		entries, _ := filepath.Glob(filepath.Join(p.ProjectArchive("demo"), "*", "*sub-*"))
 		if len(entries) > 0 {
 			t.Fatalf("closed subtask leaked into project archive: %v", entries)
 		}

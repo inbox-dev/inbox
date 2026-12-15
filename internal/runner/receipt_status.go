@@ -18,7 +18,15 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-const statusClassifyTimeout = 10 * time.Second
+const classifierCallTimeout = 45 * time.Second
+
+// shouldAutoArchiveSubtask reports whether a subtask's completed round should
+// archive directly to closed for parent consumption rather than surfacing in
+// human work views. Round 1 (including startup retries) auto-archives; later
+// rounds only occur after an explicit follow-up reply and classify normally.
+func shouldAutoArchiveSubtask(meta workspace.Meta) bool {
+	return meta.IsSubtask() && meta.Round <= 1
+}
 
 // statusClassifierOverride is used by unit tests to inject deterministic status
 // classification without spawning an external CLI binary.
@@ -50,6 +58,9 @@ func (s *Service) preclassifyFinalReplyStatus(parent context.Context, cfg settin
 	final := readFinalReplyText(task, state)
 	if final == "" {
 		return ""
+	}
+	if shouldAutoArchiveSubtask(meta) {
+		return "closed"
 	}
 	return resolveFinalReplyStatus(parent, s.paths, cfg, task, final)
 }
@@ -125,7 +136,7 @@ func classifyReceiptStatus(parent context.Context, paths workspace.Paths, cfg se
 	if spec.OutputPath != "" {
 		defer func() { _ = os.Remove(spec.OutputPath) }()
 	}
-	ctx, cancel := context.WithTimeout(parent, statusClassifyTimeout)
+	ctx, cancel := context.WithTimeout(parent, classifierCallTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, spec.Args...)
 	configureCommand(cmd)
@@ -133,6 +144,8 @@ func classifyReceiptStatus(parent context.Context, paths workspace.Paths, cfg se
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = paths.Root
 	cmd.Env = cleanInboxEnv(os.Environ())
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	if spec.Stdin != "" {
 		cmd.Stdin = strings.NewReader(spec.Stdin)
 	}
@@ -140,6 +153,9 @@ func classifyReceiptStatus(parent context.Context, paths workspace.Paths, cfg se
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
+		}
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return "", fmt.Errorf("status classification call: %w (%s)", err, truncateEnds(detail, 200, 0))
 		}
 		return "", fmt.Errorf("status classification call: %w", err)
 	}

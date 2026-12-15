@@ -125,3 +125,83 @@ func TestSubtaskCLISpawnWaitAndList(t *testing.T) {
 		t.Fatalf("subtask list missing shard-a: %s", out.String())
 	}
 }
+
+func TestSubtaskWaitParentCollectsAutoArchivedSubtasksOnce(t *testing.T) {
+	root := t.TempDir()
+	p := workspace.New(root)
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	parentDir := p.Task("parent-wave")
+	if err := os.MkdirAll(filepath.Join(parentDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.WriteMeta(parentDir, workspace.Meta{Project: "demo"}); err != nil {
+		t.Fatal(err)
+	}
+
+	seedClosed := func(id, body string) {
+		t.Helper()
+		dir := p.Task(id)
+		if err := os.MkdirAll(filepath.Join(dir, ".run"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := workspace.WriteMeta(dir, workspace.Meta{Parent: "parent-wave", Project: "demo", HandedBack: true}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "receipt.md"), []byte(workspace.Receipt("closed", "en", body)), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := workspace.RecordSubtask(parentDir, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seedClosed("wave1-a", "Wave 1 A result.")
+	seedClosed("wave1-b", "Wave 1 B result.")
+
+	var out, errOut bytes.Buffer
+	if err := run([]string{"--workspace", root, "subtask", "wait", "--parent", "parent-wave", "--json"}, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("wave 1 wait failed: %v %s", err, errOut.String())
+	}
+	var wave1 []subtaskWaitResult
+	if err := json.Unmarshal(out.Bytes(), &wave1); err != nil {
+		t.Fatalf("unmarshal wave 1: %v (%s)", err, out.String())
+	}
+	if len(wave1) != 2 || wave1[0].ID != "wave1-a" || wave1[1].ID != "wave1-b" || !wave1[0].Archived || !wave1[1].Archived {
+		t.Fatalf("unexpected wave 1 results: %+v", wave1)
+	}
+
+	// Second --parent wait skips already-collected subtasks.
+	out.Reset()
+	errOut.Reset()
+	if err := run([]string{"--workspace", root, "subtask", "wait", "--parent", "parent-wave", "--json"}, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("repeat wait failed: %v %s", err, errOut.String())
+	}
+	var empty []subtaskWaitResult
+	if err := json.Unmarshal(out.Bytes(), &empty); err != nil || len(empty) != 0 {
+		t.Fatalf("expected 0 uncollected subtasks, got %+v err=%v", empty, err)
+	}
+
+	// Wave 2 collects only the new auto-archived subtask.
+	seedClosed("wave2-a", "Wave 2 A result.")
+	out.Reset()
+	errOut.Reset()
+	if err := run([]string{"--workspace", root, "subtask", "wait", "--parent", "parent-wave", "--json"}, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("wave 2 wait failed: %v %s", err, errOut.String())
+	}
+	var wave2 []subtaskWaitResult
+	if err := json.Unmarshal(out.Bytes(), &wave2); err != nil || len(wave2) != 1 || wave2[0].ID != "wave2-a" {
+		t.Fatalf("unexpected wave 2 results: %+v err=%v", wave2, err)
+	}
+
+	// Explicit ID still reads an already-collected archived subtask.
+	out.Reset()
+	errOut.Reset()
+	if err := run([]string{"--workspace", root, "subtask", "wait", "--json", "wave1-a"}, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("explicit wait failed: %v %s", err, errOut.String())
+	}
+	var explicit []subtaskWaitResult
+	if err := json.Unmarshal(out.Bytes(), &explicit); err != nil || len(explicit) != 1 || explicit[0].ID != "wave1-a" || !strings.Contains(explicit[0].Conclusion, "Wave 1 A result.") {
+		t.Fatalf("unexpected explicit result: %+v err=%v", explicit, err)
+	}
+}

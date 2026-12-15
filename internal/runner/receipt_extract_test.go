@@ -370,3 +370,125 @@ func TestStaticInboxProtocolOmitsReceiptTemplateBoilerplate(t *testing.T) {
 		t.Fatalf("inbox-protocol missing PreToolUse hook:\n%s", string(rawHooks))
 	}
 }
+
+func TestSubtaskAutoArchivesWithoutStatusClassifier(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Defaults()
+	taskDir := p.Task("child-auto-archive")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{paths: p, active: map[string]*process{}}
+	draft := filepath.Join(taskDir, ".run", "next-receipt.md")
+	state := &eventState{completed: true, final: "Subtask analysis complete."}
+
+	prev := statusClassifierOverride
+	t.Cleanup(func() { statusClassifierOverride = prev })
+	calls := 0
+	statusClassifierOverride = func(_ context.Context, _ workspace.Paths, _ settings.Config, _, _ string) (string, error) {
+		calls++
+		return "review", nil
+	}
+
+	// Round 1 subtask archives directly to closed without invoking the status classifier.
+	got := svc.preclassifyFinalReplyStatus(context.Background(), cfg, taskDir, draft, workspace.Meta{Parent: "parent-1", Round: 1}, state, nil, &process{}, engineCaps("agy"))
+	if got != "closed" || calls != 0 {
+		t.Fatalf("round-1 subtask status = %q (classifier calls=%d), want closed (0 calls)", got, calls)
+	}
+
+	// buildReceiptFromFinalReply enforces closed for round-1 subtasks even if frontmatter says review.
+	built := string(buildReceiptFromFinalReply(taskDir, p.Root, cfg, workspace.Meta{Parent: "parent-1", Round: 1}, "---\nstatus: review\n---\nSubtask done.", ""))
+	if workspace.Status(built) != "closed" {
+		t.Fatalf("subtask receipt status = %q, want closed:\n%s", workspace.Status(built), built)
+	}
+
+	// Round 2+ subtask (after an explicit follow-up reply) classifies normally so the human sees the reply.
+	gotRound2 := svc.preclassifyFinalReplyStatus(context.Background(), cfg, taskDir, draft, workspace.Meta{Parent: "parent-1", Round: 2}, state, nil, &process{}, engineCaps("agy"))
+	if gotRound2 != "review" || calls != 1 {
+		t.Fatalf("round-2 subtask status = %q (classifier calls=%d), want review (1 call)", gotRound2, calls)
+	}
+
+	// End-to-end natural-reply subtask archives directly without touching action/ or done/ or invoking classifier.
+	const subtaskAgentSource = `package main
+import("fmt";"io";"os")
+func main(){
+	args := os.Args[1:]
+	_, _ = io.ReadAll(os.Stdin)
+	for _, a := range args {
+		if a == "--ephemeral" {
+			// Status classifier must never be invoked for round-1 subtasks.
+			os.Exit(9)
+		}
+	}
+	reply := "Shard analysis finished with 0 regressions."
+	for i, a := range args {
+		if a == "-o" && i+1 < len(args) {
+			_ = os.WriteFile(args[i+1], []byte(reply), 0600)
+		}
+	}
+	fmt.Println("{\"type\":\"thread.started\",\"thread_id\":\"sub-nat-1\"}")
+	fmt.Println("{\"type\":\"turn.started\"}")
+	fmt.Printf("{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":%q}}\n", reply)
+	fmt.Println("{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}")
+}
+`
+	e2eRoot := t.TempDir()
+	e2eP := workspace.New(filepath.Join(e2eRoot, "space"))
+	t.Cleanup(func() { instance(e2eP).stopAndDrain() })
+	if err := e2eP.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	projDir := filepath.Join(e2eRoot, "proj")
+	if err := os.Mkdir(projDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	bin := buildCachedFakeBinary(t, "fake-natural-subtask-codex", subtaskAgentSource)
+	e2eCfg := settings.Defaults()
+	e2eCfg.Language = "en"
+	e2eCfg.Projects["demo"] = projDir
+	e2eCfg.QuietSeconds = 1
+	e2eCfg.Unattended = true
+	e2eCfg.Notifications = false
+	eng := e2eCfg.Engines["codex"]
+	eng.Command = bin
+	e2eCfg.Engines["codex"] = eng
+	if err := settings.Save(e2eP, e2eCfg); err != nil {
+		t.Fatal(err)
+	}
+	parentDir := e2eP.Task("parent-nat")
+	if err := os.MkdirAll(filepath.Join(parentDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parentDir, "request.md"), []byte("Parent\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.WriteMeta(parentDir, workspace.Meta{Project: "demo"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parentDir, "receipt.md"), []byte(workspace.Receipt("running", "en", "Working.")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	doc := workspace.Document(map[string]string{"id": "child-nat", "parent": "parent-nat", "project": "demo"}, "Analyze shard 1\n")
+	if err := os.WriteFile(filepath.Join(e2eP.Queue(), "child-nat.md"), []byte(doc), 0600); err != nil {
+		t.Fatal(err)
+	}
+	statusClassifierOverride = nil
+	if err := Run(context.Background(), e2eP, true); err != nil {
+		t.Fatal(err)
+	}
+	receiptBytes, err := os.ReadFile(filepath.Join(e2eP.Task("child-nat"), "receipt.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if workspace.Status(string(receiptBytes)) != "closed" {
+		t.Fatalf("natural-reply subtask status = %q, want closed:\n%s", workspace.Status(string(receiptBytes)), string(receiptBytes))
+	}
+	for _, view := range []string{"action", "done"} {
+		if _, err := os.Stat(filepath.Join(e2eP.Root, view, "child-nat.md")); !os.IsNotExist(err) {
+			t.Fatalf("auto-archived subtask leaked into %s/", view)
+		}
+	}
+}

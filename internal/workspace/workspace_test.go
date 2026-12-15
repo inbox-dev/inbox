@@ -234,3 +234,36 @@ func TestRecordSubtaskConcurrentAppendAndSelfParentGuard(t *testing.T) {
 		t.Fatalf("expected %d recorded subtasks after concurrent appends, got %d", workers, len(refs))
 	}
 }
+
+func TestMarkSubtasksCollectedPreservesOrderAndDeduplicates(t *testing.T) {
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	parentDir := p.Task("parent-collect")
+	if err := os.MkdirAll(filepath.Join(parentDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"sub-a", "sub-b", "sub-c"} {
+		if err := RecordSubtask(parentDir, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := MarkSubtasksCollected(parentDir, []string{"sub-b", "sub-a", "sub-b", "parent-collect", "../bad"}); err != nil {
+		t.Fatal(err)
+	}
+	// Repeating collection is a no-op.
+	if err := MarkSubtasksCollected(parentDir, []string{"sub-a"}); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := ReadSubtasks(parentDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(refs) != 3 || refs[0].ID != "sub-a" || refs[1].ID != "sub-b" || refs[2].ID != "sub-c" {
+		t.Fatalf("order or deduplication broken: %+v", refs)
+	}
+	if refs[0].CreatedAt == "" || refs[0].CollectedAt == "" || refs[1].CollectedAt == "" || refs[2].CollectedAt != "" {
+		t.Fatalf("unexpected collected timestamps: %+v", refs)
+	}
+}

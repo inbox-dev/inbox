@@ -53,6 +53,9 @@ func (s *Service) formatAcceptedReceipt(task string, cfg settings.Config, meta w
 		fm["status"] = "needs-you"
 		status = "needs-you"
 		body += "\n" + i18n.Tf(cfg.Language, "runner.receipt.agent_reply_withheld", workspace.FileLink(evidence)) + "\n"
+	} else if shouldAutoArchiveSubtask(meta) && status != "closed" {
+		fm["status"] = "closed"
+		status = "closed"
 	}
 	fm["updated"] = workspace.FormatTimestamp(now)
 	projectDir := resolveProjectDisplayDir(s.paths.Root, cfg, meta.Project)

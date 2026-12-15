@@ -104,12 +104,17 @@ func TestParseQueuedReplyCommands(t *testing.T) {
 		{"next: add tests", cmdQueue, "add tests"},
 		{"NEXT:   add tests\nline 2", cmdQueue, "add tests\nline 2"},
 		{"queue：follow up", cmdQueue, "follow up"},
-		{"排队：顺便补单测", cmdQueue, "顺便补单测"},
-		{"下轮: 检查边界条件", cmdQueue, "检查边界条件"},
+		{"排队：顺便补单测", cmdNone, ""},
+		{"下轮: 检查边界条件", cmdNone, ""},
 		{"next:   ", cmdQueue, ""},
 		{"next week we should refactor", cmdNone, ""},
 		{"排队逻辑有问题", cmdNone, ""},
 		{"stop", cmdStop, ""},
+		{"停", cmdNone, ""},
+		{"关", cmdNone, ""},
+		{"稍后", cmdNone, ""},
+		{"回来", cmdNone, ""},
+		{"恢复", cmdNone, ""},
 	}
 	for _, tc := range cases {
 		if got := parseReplyCommand(tc.in); got != tc.wantCmd {

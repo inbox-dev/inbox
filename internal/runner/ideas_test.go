@@ -25,12 +25,13 @@ func TestParseReplyCommandKeepVariants(t *testing.T) {
 		{"keep", cmdKeep, ""},
 		{"  KEEP  ", cmdKeep, ""},
 		{"idea", cmdKeep, ""},
-		{"存底", cmdKeep, ""},
-		{"记下", cmdKeep, ""},
 		{"keep: sales offboarding fallback", cmdKeep, "sales offboarding fallback"},
-		{"存底：销售离职兜底方案", cmdKeep, "销售离职兜底方案"},
+		{"keep：销售离职兜底方案", cmdKeep, "销售离职兜底方案"},
 		{"idea: defer sandbox runtime", cmdKeep, "defer sandbox runtime"},
-		{"记下: 之后改 JForce 池子要用", cmdKeep, "之后改 JForce 池子要用"},
+		{"存底", cmdNone, ""},
+		{"记下", cmdNone, ""},
+		{"存底：销售离职兜底方案", cmdNone, ""},
+		{"记下: 之后改 JForce 池子要用", cmdNone, ""},
 		{"keep working on this task", cmdNone, ""},
 		{"存底方案先帮我实现一下", cmdNone, ""},
 	}
@@ -116,7 +117,7 @@ func main() {
 	if err := workspace.AtomicWrite(filepath.Join(taskDir, "request.md"), []byte("查一下印度和越南销售人数\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	receipt := "---\nstatus: \"needs-you\"\nproject: \"justco\"\nupdated: \"2026-12-15 11:11:13\"\n---\n## 摘要\n\n5 块销售离职与请假兜底设计：JForce SSOT + 空池降级 + 三级兜底链 + OOO 规则 + 健康巡检。\n\n## 回复\n\n存底：销售离职兜底方案\n"
+	receipt := "---\nstatus: \"needs-you\"\nproject: \"justco\"\nupdated: \"2026-12-15 11:11:13\"\n---\n## 摘要\n\n5 块销售离职与请假兜底设计：JForce SSOT + 空池降级 + 三级兜底链 + OOO 规则 + 健康巡检。\n\n## 回复\n\nkeep：销售离职兜底方案\n"
 	if err := workspace.AtomicWrite(filepath.Join(taskDir, "receipt.md"), []byte(receipt), 0644); err != nil {
 		t.Fatal(err)
 	}

@@ -405,7 +405,7 @@ func TestArchSingleTruthStatusAndReceiptWriters(t *testing.T) {
 	root := repoRoot(t)
 	canonicalTerms := map[string]bool{
 		"running": true, "needs-you": true, "your-todo": true, "review": true, "later": true, "closed": true,
-		"stop": true, "close": true, "now": true, "restore": true,
+		"stop": true, "close": true, "keep": true, "now": true, "restore": true,
 		"停": true, "关": true, "稍后": true,
 	}
 	fset := token.NewFileSet()

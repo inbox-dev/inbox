@@ -66,7 +66,7 @@ func (s *Service) formatAcceptedReceipt(task string, cfg settings.Config, meta w
 	return []byte(sessionReceipt(formatted, task, cfg, meta)), status, true
 }
 
-func applyExitStateToMeta(meta *workspace.Meta, task, engine string, state *eventState, quotaMeta workspace.Meta, codexMetrics codexRoundMetrics, caps executor.Capabilities) {
+func applyExitStateToMeta(meta *workspace.Meta, task, engine string, state *eventState, quotaMeta workspace.Meta, codexMetrics codexRoundMetrics, caps executor.Capabilities, wsRoot string) {
 	meta.PID = 0
 	meta.ProcessIdentity = ""
 	resetTailState(task)
@@ -86,6 +86,7 @@ func applyExitStateToMeta(meta *workspace.Meta, task, engine string, state *even
 	if state.steps > meta.Steps {
 		meta.Steps = state.steps
 	}
+	meta.Artifacts = mergeSessionArtifacts(meta.Artifacts, state.writtenPaths, wsRoot)
 	if caps.ExternalSessionMetrics && quotaMeta.Started == meta.Started && quotaMeta.SessionID == meta.SessionID {
 		applyCodexRoundMetrics(meta, codexMetrics)
 	}

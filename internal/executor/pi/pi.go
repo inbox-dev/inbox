@@ -76,6 +76,9 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 	if kind == "agent_settled" || kind == "agent_end" {
 		state.Completed = true
 	}
+	if kind == "tool_execution_start" {
+		state.RecordWrittenPath(executor.ExtractWrittenPathFromToolCall(executor.JSONString(event["toolName"]), event["args"]))
+	}
 	if kind == "tool_execution_start" || kind == "message_update" {
 		if state.ExecutionStartedAt == "" {
 			state.ExecutionStartedAt = time.Now().Format(time.RFC3339)

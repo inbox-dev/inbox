@@ -431,6 +431,7 @@ type Meta struct {
 	Steps               int             `json:"steps,omitempty"`
 	Keep                *PendingKeep    `json:"keep,omitempty"`
 	MatchedIdeas        []string        `json:"matched_ideas,omitempty"`
+	Artifacts           []string        `json:"artifacts,omitempty"`
 }
 
 // IsSubtask reports whether this task was spawned under a parent Inbox task.
@@ -438,8 +439,7 @@ func (m Meta) IsSubtask() bool { return strings.TrimSpace(m.Parent) != "" }
 
 // ResetSession clears session-bound identity and telemetry for a fresh conversation.
 func (m *Meta) ResetSession() {
-	m.SessionID = ""
-	m.ActiveProject = ""
+	m.SessionID, m.ActiveProject = "", ""
 	m.ExecutionSessionID = ""
 	m.ExecutionStartedAt = ""
 	m.ExecutionStartEvent = ""

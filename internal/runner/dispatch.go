@@ -36,6 +36,7 @@ type eventState struct {
 	agyRawStatus        string
 	agyTurnComplete     bool
 	agyDenied           []string
+	writtenPaths        []string
 	answer              string
 	resume              bool
 }
@@ -54,6 +55,9 @@ func (state *eventState) updateTurn(turn executor.TurnState) {
 		state.steps = turn.Steps
 	}
 	state.agyRawStatus, state.agyTurnComplete, state.agyDenied = turn.AgyRawStatus, turn.AgyTurnComplete, turn.AgyDenied
+	if len(turn.WrittenPaths) > 0 {
+		state.writtenPaths = append([]string(nil), turn.WrittenPaths...)
+	}
 }
 
 type dispatchTarget struct {

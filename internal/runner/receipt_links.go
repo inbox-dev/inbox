@@ -274,16 +274,16 @@ func encodeMarkdownLinkPath(slashPath string) string {
 	return b.String()
 }
 
-func scanRoundDiskArtifacts(taskDir, wsRoot, project string, roundStart time.Time) []artifactEntry {
+func scanRoundDiskArtifacts(wsRoot, project string, roundStart time.Time) []artifactEntry {
 	if roundStart.IsZero() || wsRoot == "" {
 		return nil
 	}
-	cutoff := roundStart.Add(-diskScanMtimeSlack)
-	dirs := []string{filepath.Join(taskDir, "scratch")}
 	projKey := activeProjectKey(project)
-	if projKey != "" && projKey != workspace.DefaultProjectDir {
-		dirs = append(dirs, filepath.Join(wsRoot, "projects", projKey, "artifacts"))
+	if projKey == "" || projKey == workspace.DefaultProjectDir {
+		return nil
 	}
+	cutoff := roundStart.Add(-diskScanMtimeSlack)
+	dirs := []string{filepath.Join(wsRoot, "projects", projKey, "artifacts")}
 	type diskHit struct {
 		path    string
 		modTime time.Time

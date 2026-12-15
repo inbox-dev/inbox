@@ -230,6 +230,9 @@ func isArtifactLinkLive(raw, taskDir, wsRoot string) bool {
 	if isExternalRepoSourceFile(localPath, wsRoot) {
 		return false
 	}
+	if wsRoot != "" && isPathInsideDir(localPath, wsRoot) && !isWorkspaceDeliverablePath(localPath, wsRoot) {
+		return false
+	}
 	_, err := os.Stat(localPath)
 	return err == nil
 }

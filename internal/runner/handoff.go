@@ -52,7 +52,7 @@ func completeHandoff(raw string) bool {
 	return strings.TrimSpace(commentsRE.ReplaceAllString(conclusion, "")) != ""
 }
 
-func applyLiveStateToMeta(meta *workspace.Meta, st *eventState) bool {
+func applyLiveStateToMeta(meta *workspace.Meta, st *eventState, wsRoot string) bool {
 	if st == nil {
 		return true
 	}
@@ -77,6 +77,7 @@ func applyLiveStateToMeta(meta *workspace.Meta, st *eventState) bool {
 	if st.steps > meta.Steps {
 		meta.Steps = st.steps
 	}
+	meta.Artifacts = mergeSessionArtifacts(meta.Artifacts, st.writtenPaths, wsRoot)
 	return true
 }
 
@@ -139,7 +140,6 @@ func (s *Service) prefetchReadyCodexMetrics() map[string]codexRoundMetrics {
 func (s *Service) publishReadyReceipt(cfg settings.Config, t workspace.Task) error {
 	return s.publishReadyReceiptWithMetrics(cfg, t, nil)
 }
-
 func (s *Service) publishReadyReceiptWithMetrics(cfg settings.Config, t workspace.Task, preloaded map[string]codexRoundMetrics) error {
 	if t.Status != "running" {
 		return nil
@@ -155,7 +155,7 @@ func (s *Service) publishReadyReceiptWithMetrics(cfg settings.Config, t workspac
 	if err != nil || meta.HandedBack {
 		return err
 	}
-	if !applyLiveStateToMeta(&meta, job.state) {
+	if !applyLiveStateToMeta(&meta, job.state, s.paths.Root) {
 		return nil
 	}
 	draft := filepath.Join(t.Path, ".run", "next-receipt.md")
@@ -235,7 +235,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		slog.Error("metadata lost", "task", filepath.Base(task), "error", err)
 		return
 	}
-	applyExitStateToMeta(&meta, task, engine, state, quotaMeta, codexMetrics, caps)
+	applyExitStateToMeta(&meta, task, engine, state, quotaMeta, codexMetrics, caps, s.paths.Root)
 	_ = workspace.WriteMeta(task, meta)
 	currentReceipt, readErr := os.ReadFile(filepath.Join(task, "receipt.md"))
 	if readErr != nil {
@@ -267,7 +267,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 		s.handleFailedExit(cfg, task, engine, draft, state, waitErr, caps)
 		return
 	}
-	next, ok := s.loadCompletedReceiptDraft(task, cfg, meta, state, draft, classifiedStatus)
+	next, ok := s.loadCompletedReceiptDraft(task, cfg, &meta, state, draft, classifiedStatus)
 	if !ok {
 		return
 	}

@@ -196,3 +196,21 @@ func TestBuildClassificationCommandTimeoutAndUnwrap(t *testing.T) {
 		t.Fatalf("unexpected unwrapped output: %s", unwrapped)
 	}
 }
+
+func TestParseStreamLineRecordsWrittenPathsOnly(t *testing.T) {
+	e := Executor{}
+	var state executor.TurnState
+	lines := []string{
+		`{"event":"step_update","step_update":{"step_index":1,"step_type":"tool","state":"DONE","tool_info":{"name":"read_file","parameters":{"Path":"/ws/projects/a/artifacts/ref.png"}}}}`,
+		`{"event":"step_update","step_update":{"step_index":2,"step_type":"tool","state":"ACTIVE","tool_info":{"name":"write_file","parameters":{"Path":"/ws/projects/a/artifacts/prd.md"}}}}`,
+		`{"event":"step_update","step_update":{"step_index":3,"step_type":"tool","state":"DONE","tool_info":{"name":"edit_file","parameters":{"Path":"/ws/projects/a/artifacts/design.md"}}}}`,
+	}
+	for _, line := range lines {
+		if err := e.ParseStreamLine([]byte(line), &state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(state.WrittenPaths) != 2 || state.WrittenPaths[0] != "/ws/projects/a/artifacts/prd.md" || state.WrittenPaths[1] != "/ws/projects/a/artifacts/design.md" {
+		t.Fatalf("unexpected written paths: %#v", state.WrittenPaths)
+	}
+}

@@ -159,3 +159,53 @@ func (s *ProgressState) ToolFailureSnippet(output string) string {
 	}
 	return ""
 }
+
+// RecordWrittenPath records a file path created or modified during this turn,
+// deduplicated while moving the latest write to the end.
+func (s *TurnState) RecordWrittenPath(raw string) {
+	if s == nil {
+		return
+	}
+	p := strings.TrimSpace(raw)
+	if p == "" {
+		return
+	}
+	for i, existing := range s.WrittenPaths {
+		if existing == p {
+			s.WrittenPaths = append(s.WrittenPaths[:i], s.WrittenPaths[i+1:]...)
+			break
+		}
+	}
+	s.WrittenPaths = append(s.WrittenPaths, p)
+}
+
+var fileWriteToolNames = map[string]bool{
+	"write_file":                  true,
+	"edit_file":                   true,
+	"replace_file_content":        true,
+	"multi_replace_file_content":  true,
+	"write_to_file":               true,
+	"write":                       true,
+	"edit":                        true,
+	"create_file":                 true,
+	"str_replace_editor":          true,
+	"str_replace_based_edit_tool": true,
+}
+
+// ExtractWrittenPathFromToolCall returns the target path if toolName is a
+// recognized file-write or file-edit tool call.
+func ExtractWrittenPathFromToolCall(toolName string, rawArgs json.RawMessage) string {
+	if !fileWriteToolNames[strings.ToLower(strings.TrimSpace(toolName))] || len(rawArgs) == 0 {
+		return ""
+	}
+	var params map[string]json.RawMessage
+	if json.Unmarshal(rawArgs, &params) != nil {
+		return ""
+	}
+	for _, key := range []string{"Path", "TargetFile", "file_path", "path"} {
+		if v := strings.TrimSpace(JSONString(params[key])); v != "" {
+			return v
+		}
+	}
+	return ""
+}

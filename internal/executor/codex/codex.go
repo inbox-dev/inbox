@@ -119,8 +119,11 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 	case "item.completed":
 		var item map[string]json.RawMessage
 		_ = json.Unmarshal(event["item"], &item)
-		if executor.JSONString(item["type"]) == "agent_message" {
+		switch executor.JSONString(item["type"]) {
+		case "agent_message":
 			state.FinalMessage = executor.JSONString(item["text"])
+		case "file_change":
+			recordCodexFileChanges(item["changes"], state)
 		}
 	}
 	if kind == "item.started" || kind == "item.completed" {
@@ -133,6 +136,21 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 	}
 	return nil
 }
+func recordCodexFileChanges(raw json.RawMessage, state *executor.TurnState) {
+	var changes []struct {
+		Path string `json:"path"`
+		Kind string `json:"kind"`
+	}
+	if json.Unmarshal(raw, &changes) != nil {
+		return
+	}
+	for _, c := range changes {
+		if !strings.EqualFold(strings.TrimSpace(c.Kind), "delete") {
+			state.RecordWrittenPath(c.Path)
+		}
+	}
+}
+
 func (Executor) ResumeHint(command, projectDir, sessionID string) string {
 	if command == "" {
 		command = "codex"

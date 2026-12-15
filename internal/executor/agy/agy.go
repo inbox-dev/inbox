@@ -120,6 +120,10 @@ func handleAgyStepUpdate(info map[string]json.RawMessage, state *executor.TurnSt
 	if phase == "DONE" && len(info["usage"]) > 0 && string(info["usage"]) != "null" {
 		recordAgyStepUsage(info["usage"], stepIdx, hasStepIdx, state)
 	}
+	if step == "tool" && (phase == "ACTIVE" || phase == "DONE") {
+		recordAgyWrittenPath(info, state)
+		return
+	}
 	if step != "agent_response" {
 		return
 	}
@@ -136,6 +140,16 @@ func handleAgyStepUpdate(info map[string]json.RawMessage, state *executor.TurnSt
 			state.FinalMessage = state.AgyResponseBuf
 		}
 	}
+}
+
+func recordAgyWrittenPath(info map[string]json.RawMessage, state *executor.TurnState) {
+	var tool map[string]json.RawMessage
+	_ = json.Unmarshal(info["tool_info"], &tool)
+	name := executor.JSONString(tool["name"])
+	if name == "" {
+		name = executor.JSONString(info["tool_name"])
+	}
+	state.RecordWrittenPath(executor.ExtractWrittenPathFromToolCall(name, tool["parameters"]))
 }
 
 func recordAgyStepUsage(rawUsage json.RawMessage, stepIdx int, hasStepIdx bool, state *executor.TurnState) {

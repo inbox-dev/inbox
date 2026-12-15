@@ -106,6 +106,15 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 		}
 	case "tool_use":
 		state.ProgressLines = append(state.ProgressLines, "Tool started")
+		name := executor.JSONString(data["name"])
+		if name == "" {
+			name = executor.JSONString(data["tool"])
+		}
+		rawArgs := data["input"]
+		if len(rawArgs) == 0 {
+			rawArgs = data["arguments"]
+		}
+		state.RecordWrittenPath(executor.ExtractWrittenPathFromToolCall(name, rawArgs))
 	case "tool_result":
 		state.ProgressLines = append(state.ProgressLines, "Tool finished")
 	case "text":

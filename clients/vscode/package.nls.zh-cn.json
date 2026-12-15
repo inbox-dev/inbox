@@ -16,6 +16,7 @@
   "command.openLinkBeside": "Inbox: 在右侧分屏打开链接",
   "command.pasteVisual": "Inbox: 粘贴到 Inbox 文档",
   "command.pasteClipboard": "Inbox: 粘贴剪贴板为附件",
+  "command.openHub": "Inbox: 打开万能入口（全部动作与任务）",
   "command.switchTask": "Inbox: 切换任务（跨状态）",
   "command.openReceiptLink": "Inbox: 在右栏打开当前回执产物或链接",
   "command.focusReply": "Inbox: 跳到回复区（右栏自动对齐所属任务）",

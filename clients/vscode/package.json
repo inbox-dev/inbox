@@ -176,6 +176,10 @@
         "icon": "$(clippy)"
       },
       {
+        "command": "inbox.openHub",
+        "title": "%command.openHub%"
+      },
+      {
         "command": "inbox.switchTask",
         "title": "%command.switchTask%"
       },
@@ -223,6 +227,12 @@
         "when": "inbox.pasteEditor"
       },
       {
+        "command": "inbox.openHub",
+        "key": "ctrl+alt+j",
+        "mac": "ctrl+cmd+j",
+        "when": "inbox.inWorkspaceWindow"
+      },
+      {
         "command": "inbox.switchTask",
         "key": "ctrl+shift+j",
         "mac": "cmd+shift+j",
@@ -267,6 +277,16 @@
         "command": "workbench.action.quickOpenSelectPrevious",
         "key": "ctrl+k",
         "when": "inQuickOpen && inbox.quickPickOpen"
+      },
+      {
+        "command": "workbench.action.quickOpenSelectNext",
+        "key": "cmd+j",
+        "when": "isMac && inQuickOpen && inbox.quickPickOpen"
+      },
+      {
+        "command": "workbench.action.quickOpenSelectPrevious",
+        "key": "cmd+k",
+        "when": "isMac && inQuickOpen && inbox.quickPickOpen"
       }
     ],
     "menus": {

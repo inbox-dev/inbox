@@ -16,6 +16,7 @@
   "command.openLinkBeside": "Inbox: Open Link Beside Receipt",
   "command.pasteVisual": "Inbox: Paste into Inbox Document",
   "command.pasteClipboard": "Inbox: Paste Clipboard as Attachment",
+  "command.openHub": "Inbox: Open Command Hub (All Actions & Tasks)",
   "command.switchTask": "Inbox: Switch Task (All Statuses)",
   "command.openReceiptLink": "Inbox: Open Receipt Artifact or Link in Split",
   "command.focusReply": "Inbox: Focus Reply Section",

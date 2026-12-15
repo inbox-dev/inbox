@@ -227,6 +227,12 @@ export function activate(
   );
   register(
     vscode.commands.registerCommand(
+      'inbox.openHub',
+      run(() => keyboard.openHub()),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
       'inbox.switchTask',
       run(() => keyboard.switchTask()),
     ),

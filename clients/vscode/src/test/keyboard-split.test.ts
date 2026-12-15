@@ -583,5 +583,48 @@ test('keyboard-first commands: switchTask, openReceiptLink, focusReply in visual
   expect(fs.readFileSync(path.join(alphaQueueDir, queued[0]!), 'utf8')).toBe('keep');
   expect(h.openedInCol1.at(-1)?.uri.fsPath).toBe(receiptG);
 
+  // 7) openHub shows shortcut hints, surfaces mismatch align at #1, and runs inline actions/task switch directly
+  h.group1.activeTab = tabBeta;
+  h.group2.activeTab = artAlpha;
+  h.tabGroups.activeTabGroup = h.group1;
+  let capturedHubItems: any[] = [];
+  state.quickPickQueue.push((items: any[]) => {
+    capturedHubItems = items;
+    return items[0]; // mismatch align item at top
+  });
+  h.openedInCol1.length = 0;
+  await state.commands.get('inbox.openHub')!();
+  expect(capturedHubItems[0]?.label).toContain('Alpha Task');
+  expect(
+    capturedHubItems.some(
+      (i) =>
+        String(i.description || '').includes('⌘⇧R') || String(i.description || '').includes('Ctrl+Shift+R'),
+    ),
+  ).toBe(true);
+  expect(
+    capturedHubItems.some(
+      (i) =>
+        String(i.description || '').includes('⌘⇧J') || String(i.description || '').includes('Ctrl+Shift+J'),
+    ),
+  ).toBe(true);
+  expect(capturedHubItems.some((i) => String(i.label || '').includes('stop'))).toBe(true);
+  expect(capturedHubItems.some((i) => String(i.label || '').includes('Gamma Task'))).toBe(true);
+  expect(h.openedInCol1.at(-1)?.uri.fsPath).toBe(fx.receiptA);
+
+  // When on alpha (which has artifact links), Hub shows ⌘⇧O open-artifact entry too
+  h.group1.activeTab = tabAlpha;
+  h.tabGroups.activeTabGroup = h.group1;
+  state.quickPickQueue.push((items: any[]) => {
+    capturedHubItems = items;
+    return undefined;
+  });
+  await state.commands.get('inbox.openHub')!();
+  expect(
+    capturedHubItems.some(
+      (i) =>
+        String(i.description || '').includes('⌘⇧O') || String(i.description || '').includes('Ctrl+Shift+O'),
+    ),
+  ).toBe(true);
+
   for (const d of subs2) d.dispose?.();
 });

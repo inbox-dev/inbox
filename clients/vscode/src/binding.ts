@@ -577,7 +577,7 @@ export function createSplitBinding(
         status: state.leftTask.status,
       });
       statusBar.backgroundColor = undefined;
-      statusBar.command = 'inbox.switchTask';
+      statusBar.command = 'inbox.openHub';
       statusBar.show();
       return;
     }

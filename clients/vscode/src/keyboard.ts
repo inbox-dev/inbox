@@ -39,6 +39,10 @@ interface ActionPickOption extends VsQuickPickItem {
   action?: TaskAction;
 }
 
+interface HubPickOption extends VsQuickPickItem {
+  run?: () => Promise<boolean>;
+}
+
 export interface KeyboardControllerOptions {
   language: () => string;
   autoAdvanceAfterAction: () => boolean;
@@ -47,6 +51,7 @@ export interface KeyboardControllerOptions {
 }
 
 export interface KeyboardController {
+  openHub(): Promise<boolean>;
   switchTask(): Promise<boolean>;
   openReceiptLink(): Promise<boolean>;
   focusReply(): Promise<boolean>;
@@ -452,6 +457,24 @@ export function createKeyboardController(
     return true;
   };
 
+  const runTaskAction = async (task: TaskRecord, action: TaskAction): Promise<boolean> => {
+    const lang = options.language();
+    const taskName = taskDisplayName(task, 40);
+    performAction(task, action);
+    vscode.window.showInformationMessage(formatText(lang, 'quickActionQueued', { action, task: taskName }));
+
+    if (options.autoAdvanceAfterAction() && TRIAGE_AUTO_ADVANCE_ACTIONS.has(action)) {
+      store.refresh();
+      const wsRoot = task.workspace.root;
+      const remaining = store.tasks.filter((t) => t.workspace.root === wsRoot && t.id !== task.id);
+      const next = pickNextPendingTask(remaining);
+      if (next) {
+        await openTaskReceiptInColumnOne(vscode, next, { preserveFocus: false });
+      }
+    }
+    return true;
+  };
+
   const quickAction = async (): Promise<boolean> => {
     store.refresh();
     const lang = options.language();
@@ -475,25 +498,134 @@ export function createKeyboardController(
       placeHolder: formatText(lang, 'quickActionPlaceholder', { task: taskName }),
     });
     if (!chosen?.action) return false;
+    return runTaskAction(task, chosen.action);
+  };
 
-    performAction(task, chosen.action);
-    vscode.window.showInformationMessage(
-      formatText(lang, 'quickActionQueued', { action: chosen.action, task: taskName }),
-    );
+  const openHub = async (): Promise<boolean> => {
+    store.refresh();
+    const lang = options.language();
+    const isMac = process.platform === 'darwin';
+    const shortcut = (mac: string, other: string) => (isMac ? mac : other);
+    const separatorKind = vscode.QuickPickItemKind?.Separator;
+    const wsRoot = preferredWorkspaceRoot();
+    const candidates = wsRoot ? store.tasks.filter((t) => t.workspace.root === wsRoot) : store.tasks;
+    const current = activeFocusedTask();
+    const mismatch = options.binding.getMismatchState();
+    const hasNew = Boolean(wsRoot && fs.existsSync(path.join(wsRoot, 'new.md')));
+    const groups = vscode.window.tabGroups?.all || [];
+    const hasSplit = groups.length >= 2 || groups.some((g) => g.viewColumn === vscode.ViewColumn.Two);
+    const switchItems = listSwitchableTasks(candidates, current?.id, false);
+    const pendingItems = switchItems.filter((i) => i.bucket === 'action' || i.bucket === 'done');
 
-    if (options.autoAdvanceAfterAction() && TRIAGE_AUTO_ADVANCE_ACTIONS.has(chosen.action)) {
-      store.refresh();
-      const wsRoot = task.workspace.root;
-      const remaining = store.tasks.filter((t) => t.workspace.root === wsRoot && t.id !== task.id);
-      const next = pickNextPendingTask(remaining);
-      if (next) {
-        await openTaskReceiptInColumnOne(vscode, next, { preserveFocus: false });
+    const items: HubPickOption[] = [];
+
+    if (mismatch.mismatched && mismatch.rightOwner) {
+      const rightName = taskDisplayName(mismatch.rightOwner, 32);
+      items.push({
+        label: `$(warning) ${formatText(lang, 'hubAlignLabel', { right: rightName })}`,
+        description: label(lang, 'hubAlignDesc'),
+        run: () => options.binding.alignLeftToRight(),
+      });
+    }
+
+    if (separatorKind !== undefined) {
+      items.push({ label: label(lang, 'hubSectionQuick'), kind: separatorKind });
+    }
+
+    if (current) {
+      const linkCount = extractReceiptLinks(readReceiptContent(current)).length;
+      if (linkCount > 0) {
+        items.push({
+          label: `$(file-code) ${label(lang, 'hubOpenLinkLabel')}`,
+          description: `${shortcut('⌘⇧O', 'Ctrl+Shift+O')} · ${formatText(lang, 'hubOpenLinkDesc', { count: String(linkCount) })}`,
+          run: () => openReceiptLink(),
+        });
+      }
+      const replyLabel =
+        vscode.window.tabGroups?.activeTabGroup?.viewColumn === vscode.ViewColumn.Two && mismatch.rightOwner
+          ? formatText(lang, 'hubFocusReplyForTaskLabel', {
+              task: taskDisplayName(mismatch.rightOwner, 30),
+            })
+          : label(lang, 'hubFocusReplyLabel');
+      items.push({
+        label: `$(edit) ${replyLabel}`,
+        description: shortcut('⌘⇧R', 'Ctrl+Shift+R'),
+        run: () => focusReply(),
+      });
+    }
+
+    items.push({
+      label: `$(arrow-swap) ${label(lang, 'hubSwitchTaskLabel')}`,
+      description: `${shortcut('⌘⇧J', 'Ctrl+Shift+J')} · ${formatText(lang, 'hubSwitchTaskDesc', { count: String(pendingItems.length) })}`,
+      run: () => switchTask(),
+    });
+
+    if (hasSplit) {
+      items.push({
+        label: `$(layout-sidebar-right) ${label(lang, 'hubToggleSplitLabel')}`,
+        description: shortcut('⌃⌘L', 'Ctrl+Alt+L'),
+        run: () => toggleSplitFocus(),
+      });
+    }
+
+    if (hasNew && wsRoot) {
+      items.push({
+        label: `$(add) ${label(lang, 'hubNewTaskLabel')}`,
+        description: 'new.md',
+        run: () => openNewFile(wsRoot),
+      });
+    }
+
+    if (current) {
+      const taskName = taskDisplayName(current, 32);
+      if (separatorKind !== undefined) {
+        items.push({
+          label: `${formatText(lang, 'hubSectionTaskActions', { task: taskName })} (${shortcut('⌘⇧A', 'Ctrl+Shift+A')})`,
+          kind: separatorKind,
+        });
+      }
+      for (const action of availableTaskActions(current.status)) {
+        const meta = actionMeta(lang, action);
+        items.push({
+          label: `${meta.icon} ${action}`,
+          description: meta.desc,
+          run: () => runTaskAction(current, action),
+        });
       }
     }
-    return true;
+
+    if (switchItems.length > 0) {
+      if (separatorKind !== undefined) {
+        items.push({ label: label(lang, 'hubSectionPending'), kind: separatorKind });
+      }
+      for (const item of switchItems.slice(0, 8)) {
+        if (!item.task) continue;
+        const task = item.task;
+        const title = task.title?.trim() || task.id;
+        const age = formatRelativeAge(task.updated, lang);
+        const currentTag = item.current ? ` · ${label(lang, 'switchTaskCurrentTag')}` : '';
+        const descParts = [item.bucket, task.project, age].filter(Boolean);
+        items.push({
+          label: `${bucketIcon(item.bucket)} ${title}`,
+          description: `${descParts.join(' · ')}${currentTag}`,
+          detail: task.title && task.title !== task.id ? task.id : undefined,
+          run: async () => {
+            await openTaskReceiptInColumnOne(vscode, task, { preserveFocus: false });
+            return true;
+          },
+        });
+      }
+    }
+
+    const chosen = await showInboxQuickPick(vscode, items, {
+      placeHolder: label(lang, 'hubPlaceholder'),
+    });
+    if (!chosen?.run) return false;
+    return chosen.run();
   };
 
   return {
+    openHub,
     switchTask,
     openReceiptLink,
     focusReply,

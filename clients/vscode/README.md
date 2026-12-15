@@ -6,7 +6,8 @@ Inbox uses hard-linked task and archive views, so VS Code's native Explorer work
 
 - **Task-bound split layout & mis-reply guard**: Keep receipts and `new.md` on the left (`ViewColumn.One`) while artifacts open on the right (`ViewColumn.Two`). Artifacts stay bound to their owning task: switching tasks automatically stashes/closes clean unpinned artifacts from the previous task and restores the next task's artifacts (`inbox.splitSyncMode`: `task-scoped` / `follow-focus` / `warn-only`). Whenever left and right belong to different tasks, the status bar and tab badge (`≠`) highlight the mismatch, typing warns early with one-click draft transfer, and `Cmd+S` asks before sending so you never reply to the wrong task.
 - **Keyboard-first workflow** (inside Inbox windows):
-  - `Cmd+Shift+J` / `Ctrl+Shift+J`: Cross-status task switcher (`Enter` = next pending task, `Ctrl+J/K` = move in picker).
+  - `Cmd+Ctrl+J` / `Ctrl+Alt+J`: **Inbox Command Hub** — single entry point showing all actions (with direct shortcuts printed inline), current task commands (`close`/`later`/`keep`/`stop`), and pending tasks. Also opens when clicking the Inbox status bar item.
+  - `Cmd+Shift+J` / `Ctrl+Shift+J`: Cross-status task switcher (`Enter` = next pending task, `Ctrl+J/K` or `Cmd+J/K` = move in picker).
   - `Cmd+Shift+O` / `Ctrl+Shift+O`: Open current receipt artifact or link in split (`Enter` = #1 artifact).
   - `Cmd+Shift+R` / `Ctrl+Shift+R`: Jump to `## Reply` (from a right-pane artifact, automatically opens that artifact's owning task).
   - `Cmd+Ctrl+L` / `Ctrl+Alt+L`: Toggle focus between left receipt and right artifact pane.

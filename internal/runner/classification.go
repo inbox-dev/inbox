@@ -315,7 +315,7 @@ func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Co
 	if err != nil {
 		return classification{}, fmt.Errorf("classification command: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
+	ctx, cancel := context.WithTimeout(parent, classifierCallTimeout)
 	defer cancel()
 	projects := sortedProjectNames(cfg.Projects)
 	taskText := cleanRequestForPrompt([]byte(raw))

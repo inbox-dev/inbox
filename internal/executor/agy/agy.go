@@ -284,7 +284,7 @@ func (Executor) BuildClassificationCommand(cfg executor.Config, prompt, _ string
 	if effort == "" {
 		effort = "low"
 	}
-	args := []string{"-p", prompt, "--output-format", "json", "--mode", "plan", "--sandbox", "--effort", effort, "--print-timeout", "15s"}
+	args := []string{"-p", prompt, "--output-format", "json", "--mode", "plan", "--sandbox", "--effort", effort, "--print-timeout", "40s"}
 	if cfg.Model != "" {
 		args = append(args, "--model", cfg.Model)
 	}

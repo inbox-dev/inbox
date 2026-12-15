@@ -231,9 +231,30 @@ func TestE2EConcurrentSubtaskSpawnWaitAndCompatDoctor(t *testing.T) {
 		t.Fatalf("expected %d wait results, got %d", count, len(waited))
 	}
 	for _, r := range waited {
-		if r.Status != "review" || !r.Archived {
+		if r.Status != "closed" || !r.Archived {
 			t.Fatalf("unexpected subtask result: %+v", r)
 		}
+	}
+	for _, view := range []string{"action", "done"} {
+		if entries, _ := filepath.Glob(filepath.Join(root, view, "*shard-*")); len(entries) > 0 {
+			t.Fatalf("auto-archived subtask leaked into %s/: %v", view, entries)
+		}
+	}
+	repeatOut, err := exec.Command(inboxBin, "--workspace", root, "subtask", "wait", "--parent", "parent-e2e", "--timeout", "10s", "--json").CombinedOutput()
+	if err != nil {
+		t.Fatalf("repeat subtask wait: %v\n%s", err, repeatOut)
+	}
+	var repeat []subtaskWaitResult
+	if err := json.Unmarshal(repeatOut, &repeat); err != nil || len(repeat) != 0 {
+		t.Fatalf("expected 0 uncollected subtasks on repeat wait, got %+v err=%v", repeat, err)
+	}
+	explicitOut, err := exec.Command(inboxBin, "--workspace", root, "subtask", "wait", "--timeout", "10s", "--json", "shard-1").CombinedOutput()
+	if err != nil {
+		t.Fatalf("explicit subtask wait: %v\n%s", err, explicitOut)
+	}
+	var explicit []subtaskWaitResult
+	if err := json.Unmarshal(explicitOut, &explicit); err != nil || len(explicit) != 1 || explicit[0].ID != "shard-1" || explicit[0].Status != "closed" {
+		t.Fatalf("unexpected explicit subtask wait result: %+v err=%v", explicit, err)
 	}
 
 	// Seed a legacy-format archived task and run read-only `doctor --compat`.

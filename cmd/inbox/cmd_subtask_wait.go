@@ -84,3 +84,19 @@ func pollSubtaskResult(p workspace.Paths, id string, archive bool, started time.
 	}
 	return res, true, nil
 }
+
+func markWaitedSubtasksCollected(p workspace.Paths, fallbackParent string, results []subtaskWaitResult) {
+	byParent := map[string][]string{}
+	for _, r := range results {
+		parent := strings.TrimSpace(r.Parent)
+		if parent == "" {
+			parent = strings.TrimSpace(fallbackParent)
+		}
+		if workspace.SafeID(parent) {
+			byParent[parent] = append(byParent[parent], r.ID)
+		}
+	}
+	for parent, childIDs := range byParent {
+		_ = workspace.MarkSubtasksCollected(p.Task(parent), childIDs)
+	}
+}

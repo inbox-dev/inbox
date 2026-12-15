@@ -43,6 +43,9 @@ func buildReceiptFromFinalReply(taskDir, wsRoot string, cfg settings.Config, met
 		}
 		body = strings.TrimSpace(stripped)
 	}
+	if shouldAutoArchiveSubtask(meta) {
+		status = "closed"
+	}
 	if !workspace.IsAcceptedReceiptStatus(status) {
 		status = "needs-you"
 	}

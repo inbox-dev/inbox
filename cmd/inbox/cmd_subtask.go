@@ -214,16 +214,16 @@ func subtaskWaitCommand(p workspace.Paths, args []string, out io.Writer) error {
 	lang := language(p)
 	fs := flag.NewFlagSet("subtask wait", flag.ContinueOnError)
 	parentFlag := fs.String("parent", "", "wait for subtasks of this parent when no IDs are passed")
-	archive := fs.Bool("archive", true, "automatically archive completed (review) subtasks after collecting results")
+	archive := fs.Bool("archive", true, "ensure completed subtasks are archived after collecting results (subtasks auto-archive on completion)")
 	timeout := fs.Duration("timeout", 30*time.Minute, "maximum time to wait (0 for no timeout)")
 	poll := fs.Duration("poll", 500*time.Millisecond, "polling interval")
 	jsonOut := fs.Bool("json", false, i18n.T(lang, "cli.task.flag.json"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	parent := resolveParentTaskID(*parentFlag)
 	ids := fs.Args()
 	if len(ids) == 0 {
-		parent := resolveParentTaskID(*parentFlag)
 		if parent == "" || !workspace.SafeID(parent) {
 			return errors.New("provide subtask IDs or --parent ID")
 		}
@@ -232,8 +232,7 @@ func subtaskWaitCommand(p workspace.Paths, args []string, out io.Writer) error {
 			return err
 		}
 		for _, ref := range refs {
-			receiptPath := filepath.Join(p.Task(ref.ID), "receipt.md")
-			if raw, rerr := os.ReadFile(receiptPath); rerr == nil && workspace.Status(string(raw)) == "closed" {
+			if ref.CollectedAt != "" {
 				continue
 			}
 			ids = append(ids, ref.ID)
@@ -260,6 +259,7 @@ func subtaskWaitCommand(p workspace.Paths, args []string, out io.Writer) error {
 	for _, id := range ids {
 		ordered = append(ordered, results[id])
 	}
+	markWaitedSubtasksCollected(p, parent, ordered)
 	if *jsonOut {
 		return printJSON(out, ordered)
 	}

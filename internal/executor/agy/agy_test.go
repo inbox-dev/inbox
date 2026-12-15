@@ -178,3 +178,21 @@ func TestParseStreamLineCapturesAgentResponseStepAndPreservesOnEmptyResult(t *te
 		t.Fatalf("expected streamed agent_response preserved in FinalMessage, got %+v", state)
 	}
 }
+
+func TestBuildClassificationCommandTimeoutAndUnwrap(t *testing.T) {
+	e := Executor{}
+	cmd, err := e.BuildClassificationCommand(executor.Config{Model: "gemini-fast"}, "classify", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(cmd.Args, " ")
+	for _, want := range []string{"--effort low", "--print-timeout 40s", "--model gemini-fast"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("classification args missing %q: %s", want, joined)
+		}
+	}
+	unwrapped := cmd.UnwrapOutput([]byte(`{"response":"{\"status\":\"review\"}"}`))
+	if string(unwrapped) != `{"status":"review"}` {
+		t.Fatalf("unexpected unwrapped output: %s", unwrapped)
+	}
+}

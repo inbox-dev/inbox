@@ -2,6 +2,18 @@
 
 All notable changes to Inbox are documented in this file.
 
+## [0.1.4](https://github.com/inbox-dev/inbox/compare/v0.1.3...v0.1.4) (2026-12-15)
+
+
+### Features
+
+* **runner,templates:** extract receipts from final replies and minimize harness injection ([#31](https://github.com/inbox-dev/inbox/issues/31)) ([b0e9044](https://github.com/inbox-dev/inbox/commit/b0e9044d0c9b52b39058a3bd36b41e56805199ec))
+
+
+### Bug Fixes
+
+* **runner,subtask,agy:** auto-archive completed subtasks and raise classifier timeouts ([#37](https://github.com/inbox-dev/inbox/issues/37)) ([e445f0c](https://github.com/inbox-dev/inbox/commit/e445f0c8ea5c3f92c3797d0be9c02c3d55a5a853))
+
 ## [0.1.3](https://github.com/inbox-dev/inbox/compare/v0.1.2...v0.1.3) (2026-12-11)
 
 

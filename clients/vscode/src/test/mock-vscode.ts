@@ -15,11 +15,19 @@ export function createMockVscode({
   language = 'en',
   configLanguage = 'auto',
   threshold = 100,
+  externalOpenMode = 'open',
+  externalOpenExtensions = undefined as string[] | undefined,
+  splitSyncMode = 'task-scoped',
+  autoAdvanceAfterAction = true,
 } = {}) {
   const state = {
     roots: [...roots],
     configLanguage,
     threshold,
+    externalOpenMode,
+    externalOpenExtensions,
+    splitSyncMode,
+    autoAdvanceAfterAction,
     treeProviders: new Map<string, any>(),
     linkProviders: [] as Array<{ selector: string; provider: any }>,
     pasteProviders: [] as Array<{ selector: string; provider: any; metadata: any }>,
@@ -27,14 +35,22 @@ export function createMockVscode({
     commands: new Map<string, (...args: any[]) => any>(),
     openDocListeners: [] as Array<(doc: VsTextDocument) => unknown>,
     saveDocListeners: [] as Array<(doc: VsTextDocument) => unknown>,
+    changeDocListeners: [] as Array<(ev: { document: VsTextDocument }) => unknown>,
     configListeners: [] as Array<(ev: unknown) => unknown>,
     watchers: [] as any[],
     shownDocs: [] as Array<{ uri: VsUri; options: Record<string, any> }>,
     revealedRanges: [] as Array<{ uri: VsUri; range: any; revealType?: number }>,
     externalUrls: [] as VsUri[],
+    clipboardWrites: [] as string[],
     infoMessages: [] as string[],
+    infoNotices: [] as Array<{ message: string; items: string[] }>,
+    infoChoiceQueue: [] as Array<string | undefined | ((items: string[]) => string | undefined)>,
+    warningNotices: [] as Array<{ message: string; modal: boolean; items: string[] }>,
+    warningChoiceQueue: [] as Array<string | undefined | ((items: string[]) => string | undefined)>,
     errorMessages: [] as string[],
     quickPickQueue: [] as any[],
+    statusBarItems: [] as any[],
+    fileDecorationProviders: [] as any[],
     activeTextEditor: undefined as any,
     textDocuments: [] as VsTextDocument[],
   };
@@ -190,6 +206,13 @@ export function createMockVscode({
     }
   }
 
+  class ThemeColor {
+    readonly id: string;
+    constructor(id: string) {
+      this.id = id;
+    }
+  }
+
   const vscode: VsCodeApi & Record<string, any> = {
     Uri,
     Position,
@@ -201,6 +224,9 @@ export function createMockVscode({
     DocumentDropOrPasteEditKind,
     DocumentPasteEdit,
     WorkspaceEdit: WorkspaceEdit as any,
+    ThemeColor,
+    StatusBarAlignment: { Left: 1, Right: 2 },
+    QuickPickItemKind: { Separator: -1, Default: 0 },
     RelativePattern,
     ViewColumn: { One: 1, Two: 2, Beside: -2 },
     TextEditorRevealType: { InCenter: 2 },
@@ -209,6 +235,11 @@ export function createMockVscode({
       openExternal: async (uri: VsUri) => {
         state.externalUrls.push(uri);
         return true;
+      },
+      clipboard: {
+        async writeText(value: string) {
+          state.clipboardWrites.push(value);
+        },
       },
     },
     window: {
@@ -237,8 +268,52 @@ export function createMockVscode({
         }
         return items[0];
       },
-      showInformationMessage(msg: string) {
+      createStatusBarItem(alignment?: number, priority?: number) {
+        const item: any = {
+          alignment,
+          priority,
+          text: '',
+          tooltip: undefined,
+          command: undefined,
+          backgroundColor: undefined,
+          visible: false,
+          disposed: false,
+          show() {
+            this.visible = true;
+          },
+          hide() {
+            this.visible = false;
+          },
+          dispose() {
+            this.disposed = true;
+          },
+        };
+        state.statusBarItems.push(item);
+        return item;
+      },
+      registerFileDecorationProvider(provider: any) {
+        state.fileDecorationProviders.push(provider);
+        return { dispose() {} };
+      },
+      async showInformationMessage(msg: string, ...items: string[]) {
         state.infoMessages.push(msg);
+        state.infoNotices.push({ message: msg, items });
+        if (state.infoChoiceQueue.length) {
+          const next = state.infoChoiceQueue.shift();
+          return typeof next === 'function' ? next(items) : next;
+        }
+        return undefined;
+      },
+      async showWarningMessage(msg: string, optionsOrItem?: any, ...rest: string[]) {
+        const isOptions = Boolean(optionsOrItem && typeof optionsOrItem === 'object');
+        const modal = Boolean(isOptions && optionsOrItem.modal);
+        const items = isOptions ? rest : typeof optionsOrItem === 'string' ? [optionsOrItem, ...rest] : rest;
+        state.warningNotices.push({ message: msg, modal, items });
+        if (state.warningChoiceQueue.length) {
+          const next = state.warningChoiceQueue.shift();
+          return typeof next === 'function' ? next(items) : next;
+        }
+        return undefined;
       },
       showErrorMessage(msg: string) {
         state.errorMessages.push(msg);
@@ -255,6 +330,12 @@ export function createMockVscode({
             if (key === 'workspaceRoots') return state.roots as T;
             if (key === 'language') return state.configLanguage as T;
             if (key === 'longTextThreshold') return state.threshold as T;
+            if (key === 'externalOpenMode') return state.externalOpenMode as T;
+            if (key === 'externalOpenExtensions' && state.externalOpenExtensions !== undefined) {
+              return state.externalOpenExtensions as T;
+            }
+            if (key === 'splitSyncMode') return state.splitSyncMode as T;
+            if (key === 'autoAdvanceAfterAction') return state.autoAdvanceAfterAction as T;
             return fallback;
           },
         };
@@ -269,6 +350,10 @@ export function createMockVscode({
       },
       onDidSaveTextDocument(listener: (doc: VsTextDocument) => unknown) {
         state.saveDocListeners.push(listener);
+        return { dispose() {} };
+      },
+      onDidChangeTextDocument(listener: (ev: { document: VsTextDocument }) => unknown) {
+        state.changeDocListeners.push(listener);
         return { dispose() {} };
       },
       onDidChangeConfiguration(listener: (ev: any) => unknown) {

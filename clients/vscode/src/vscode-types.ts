@@ -28,28 +28,38 @@ export interface VsEventEmitter<T = void> extends VsDisposable {
 export interface VsTextDocument {
   readonly uri: VsUri;
   readonly version?: number;
+  readonly isDirty?: boolean;
   getText(): string;
   positionAt(offset: number): VsPosition;
+  save?(): Promise<boolean>;
 }
 
 export interface VsTextEditor {
   readonly document: VsTextDocument;
-  readonly selection?: VsRange;
+  selection?: VsRange;
   revealRange?(range: VsRange, revealType?: number): void;
 }
 
 export interface VsTabInput {
   readonly uri?: VsUri;
+  readonly modified?: VsUri;
+  readonly original?: VsUri;
   readonly viewType?: string;
 }
 
 export interface VsTab {
+  readonly label?: string;
   readonly input?: VsTabInput;
   readonly isPreview?: boolean;
+  readonly isDirty?: boolean;
+  readonly isPinned?: boolean;
+  readonly isActive?: boolean;
+  readonly group?: VsTabGroup;
 }
 
 export interface VsTabGroup {
   readonly viewColumn?: number;
+  readonly isActive?: boolean;
   readonly activeTab?: VsTab;
   readonly tabs?: readonly VsTab[];
 }
@@ -124,8 +134,59 @@ export interface VsFileSystemWatcher extends VsDisposable {
   onDidDelete(listener: (uri: VsUri) => unknown): VsDisposable;
 }
 
+export interface VsMemento {
+  get<T>(key: string, defaultValue?: T): T | undefined;
+  update(key: string, value: unknown): PromiseLike<void> | void;
+}
+
 export interface VsExtensionContext {
   subscriptions: VsDisposable[];
+  workspaceState?: VsMemento;
+}
+
+export interface VsStatusBarItem extends VsDisposable {
+  text: string;
+  tooltip?: string;
+  command?: string | { command: string; title: string; arguments?: unknown[] };
+  backgroundColor?: unknown;
+  color?: unknown;
+  show(): void;
+  hide(): void;
+}
+
+export interface VsQuickPickItem {
+  label: string;
+  description?: string;
+  detail?: string;
+  kind?: number;
+  picked?: boolean;
+  alwaysShow?: boolean;
+}
+
+export interface VsQuickPick<T extends VsQuickPickItem = VsQuickPickItem> extends VsDisposable {
+  items: readonly T[];
+  activeItems: readonly T[];
+  selectedItems: readonly T[];
+  placeholder?: string;
+  title?: string;
+  matchOnDescription?: boolean;
+  matchOnDetail?: boolean;
+  onDidAccept(listener: () => unknown): VsDisposable;
+  onDidHide(listener: () => unknown): VsDisposable;
+  show(): void;
+  hide(): void;
+}
+
+export interface VsFileDecoration {
+  badge?: string;
+  tooltip?: string;
+  color?: unknown;
+  propagate?: boolean;
+}
+
+export interface VsFileDecorationProvider {
+  onDidChangeFileDecorations?: (listener: (uris?: VsUri | VsUri[]) => unknown) => VsDisposable;
+  provideFileDecoration(uri: VsUri): VsFileDecoration | undefined;
 }
 
 export interface VsCodeApi {
@@ -156,19 +217,23 @@ export interface VsCodeApi {
   WorkspaceEdit: new () => VsWorkspaceEdit;
   TabInputText?: new (...args: any[]) => VsTabInput;
   TabInputCustom?: new (...args: any[]) => VsTabInput;
+  ThemeColor?: new (id: string) => { readonly id: string };
+  StatusBarAlignment?: { Left: number; Right: number };
+  QuickPickItemKind?: { Separator: number; Default: number };
   RelativePattern: new (base: string, pattern: string) => unknown;
   ViewColumn: { One: number; Two: number; Beside: number };
   TextEditorRevealType: { InCenter: number };
   env: {
     language?: string;
     openExternal(target: VsUri): Promise<boolean> | boolean;
-    clipboard?: { readText?(): Promise<string> };
+    clipboard?: { readText?(): Promise<string>; writeText?(value: string): Promise<void> | void };
   };
   window: {
     readonly activeTextEditor?: VsTextEditor;
     readonly tabGroups?: {
       readonly all?: readonly VsTabGroup[];
       readonly activeTabGroup?: VsTabGroup;
+      close?: (tab: VsTab | readonly VsTab[], preserveFocus?: boolean) => Promise<boolean> | boolean;
       onDidChangeTabs?: (listener: (event: VsTabChangeEvent) => unknown) => VsDisposable;
       onDidChangeTabGroups?: (listener: () => unknown) => VsDisposable;
     };
@@ -179,7 +244,15 @@ export interface VsCodeApi {
       items: T[],
       options?: { placeHolder?: string },
     ): Promise<T | undefined>;
-    showInformationMessage(message: string): unknown;
+    createQuickPick?<T extends VsQuickPickItem>(): VsQuickPick<T>;
+    createStatusBarItem?(alignment?: number, priority?: number): VsStatusBarItem;
+    registerFileDecorationProvider?(provider: VsFileDecorationProvider): VsDisposable;
+    showInformationMessage(message: string, ...items: string[]): Promise<string | undefined> | unknown;
+    showWarningMessage?(
+      message: string,
+      optionsOrItem?: unknown,
+      ...items: string[]
+    ): Promise<string | undefined> | unknown;
     showErrorMessage(message: string): unknown;
   };
   workspace: {
@@ -189,6 +262,7 @@ export interface VsCodeApi {
     registerTextDocumentContentProvider(scheme: string, provider: unknown): VsDisposable;
     onDidOpenTextDocument(listener: (doc: VsTextDocument) => unknown): VsDisposable;
     onDidSaveTextDocument(listener: (doc: VsTextDocument) => unknown): VsDisposable;
+    onDidChangeTextDocument?: (listener: (event: { document: VsTextDocument }) => unknown) => VsDisposable;
     onDidChangeConfiguration?: (
       listener: (event: { affectsConfiguration?: (section: string) => boolean }) => unknown,
     ) => VsDisposable;

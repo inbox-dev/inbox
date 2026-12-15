@@ -70,30 +70,26 @@ const (
 var queueReplyPrefixes = []string{
 	"next:", "next：",
 	"queue:", "queue：",
-	"排队:", "排队：",
-	"下轮:", "下轮：",
 }
 
 var keepReplyPrefixes = []string{
 	"keep:", "keep：",
 	"idea:", "idea：",
-	"存底:", "存底：",
-	"记下:", "记下：",
 }
 
 func parseReplyCommand(raw string) replyCommand {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "stop", "停", "停止":
+	case "stop":
 		return cmdStop
-	case "close", "closed", "archive", "archived", "关", "关掉", "关闭", "归档":
+	case "close", "closed", "archive", "archived":
 		return cmdClose
-	case "keep", "idea", "存底", "记下":
+	case "keep", "idea":
 		return cmdKeep
-	case "later", "稍后", "晚点", "搁着", "先搁着", "先不做", "以后再说":
+	case "later":
 		return cmdLater
-	case "now", "回来", "拿回来", "现在做":
+	case "now":
 		return cmdNow
-	case "restore", "恢复":
+	case "restore":
 		return cmdRestore
 	}
 	if _, ok := extractKeepReply(raw); ok {

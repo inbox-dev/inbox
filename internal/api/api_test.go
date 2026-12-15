@@ -80,13 +80,20 @@ func TestServiceCoreOperationsAndCASConflict(t *testing.T) {
 		t.Fatalf("expected ErrConflict for stale version, got: %v", err)
 	}
 
-	// Action validation.
+	// Action validation (English-only actions, including keep).
 	if _, err := svc.PerformAction("demo-task", ActionRequest{Action: "invalid"}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected ErrInvalidInput for invalid action, got: %v", err)
+	}
+	if _, err := svc.PerformAction("demo-task", ActionRequest{Action: "存底"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for Chinese action alias, got: %v", err)
 	}
 	actRes, err := svc.PerformAction("demo-task", ActionRequest{Action: "later", ExpectedVersion: receipt.Version})
 	if err != nil || actRes.State != "queued" {
 		t.Fatalf("unexpected action result: %+v err=%v", actRes, err)
+	}
+	keepRes, err := svc.PerformAction("demo-task", ActionRequest{Action: "keep", ExpectedVersion: receipt.Version})
+	if err != nil || keepRes.State != "queued" {
+		t.Fatalf("unexpected keep action result: %+v err=%v", keepRes, err)
 	}
 
 	// Progress tailing.

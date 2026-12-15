@@ -1,6 +1,6 @@
 export type TaskStatus = 'needs-you' | 'your-todo' | 'running' | 'review' | 'later' | 'closed';
 
-export type TaskAction = 'stop' | 'later' | 'now' | 'close' | 'restore';
+export type TaskAction = 'stop' | 'later' | 'now' | 'close' | 'keep' | 'restore';
 
 export type ErrorCode =
   | 'EMPTY_REPLY'

@@ -11,7 +11,17 @@ import {
   syncVsCodeFilesExclude,
   TaskStore,
 } from '../../sdk/src/index.ts';
+import { createSplitBinding, DEFAULT_SPLIT_SYNC_MODE, normalizeSplitSyncMode } from './binding.ts';
 import type { ClipboardSnapshot } from './clipboard.ts';
+import {
+  DEFAULT_EXTERNAL_OPEN_EXTENSIONS,
+  type ExternalFileActions,
+  handleExternalArtifact,
+  isExternalOpenFile,
+  normalizeExternalExtensions,
+  normalizeExternalOpenMode,
+} from './external.ts';
+import { createKeyboardController } from './keyboard.ts';
 import { createSplitLayout } from './layout.ts';
 import { createLinkProvider, type OpenLinkInput, openLinkBeside } from './links.ts';
 import { createPasteProvider, createVisualPaste, pasteContext } from './paste.ts';
@@ -74,6 +84,8 @@ export interface ActivateOptions {
   clipboard?: {
     readClipboard: (dest: string) => Promise<ClipboardSnapshot>;
   };
+  externalActions?: ExternalFileActions;
+  syncDebounceMs?: number;
 }
 
 function loadDefaultVsCode(): VsCodeApi {
@@ -105,8 +117,10 @@ export function activate(
   const store = new TaskStore(configuredRoots(), options.home);
   const progress = createProgressProvider(vscode, store);
   const readOnlyView = createReadOnlyViewProvider(vscode, store);
+  let bindingRef: ReturnType<typeof createSplitBinding> | undefined;
   const refreshAll = () => {
     store.refresh();
+    bindingRef?.refreshIndicators();
   };
   const pasteProvider = createPasteProvider(vscode, store, language, () =>
     config().get('longTextThreshold', 100),
@@ -130,18 +144,64 @@ export function activate(
         return undefined;
       }
     };
-  const updatePasteContext = (): boolean => {
+  const updateWindowContexts = (): boolean => {
     const file =
       vscode.window.tabGroups?.activeTabGroup?.activeTab?.input?.uri?.fsPath ||
       vscode.window.activeTextEditor?.document?.uri?.fsPath;
-    const enabled = Boolean(file && pasteContext(file, store));
+    const pasteEnabled = Boolean(file && pasteContext(file, store));
+    const hasInboxFolder = (vscode.workspace.workspaceFolders || []).some((folder) =>
+      Boolean(store.workspaceFor(folder.uri.fsPath)),
+    );
+    const activeInInbox = Boolean(file && store.workspaceFor(file));
+    const inWorkspaceWindow = hasInboxFolder || activeInInbox || Boolean(bindingRef?.activeLeftTask());
     if (typeof vscode.commands?.executeCommand === 'function') {
-      Promise.resolve(vscode.commands.executeCommand('setContext', 'inbox.pasteEditor', enabled)).catch(
+      Promise.resolve(vscode.commands.executeCommand('setContext', 'inbox.pasteEditor', pasteEnabled)).catch(
         () => {},
       );
+      Promise.resolve(
+        vscode.commands.executeCommand('setContext', 'inbox.inWorkspaceWindow', inWorkspaceWindow),
+      ).catch(() => {});
     }
-    return enabled;
+    return pasteEnabled;
   };
+
+  const splitSyncMode = () =>
+    normalizeSplitSyncMode(config().get<string>('splitSyncMode', DEFAULT_SPLIT_SYNC_MODE));
+  const autoAdvanceAfterAction = () => config().get<boolean>('autoAdvanceAfterAction', true) !== false;
+
+  const externalMode = () => normalizeExternalOpenMode(config().get<string>('externalOpenMode', 'open'));
+  const externalExtensions = () =>
+    normalizeExternalExtensions(
+      config().get<string[]>('externalOpenExtensions', [...DEFAULT_EXTERNAL_OPEN_EXTENSIONS]),
+    );
+  const externalHandler = {
+    shouldHandle: (filePath: string) =>
+      externalMode() !== 'off' && isExternalOpenFile(filePath, externalExtensions()),
+    handle: run((uri: VsUri) =>
+      handleExternalArtifact(vscode, uri.fsPath, {
+        mode: externalMode(),
+        language,
+        actions: options.externalActions,
+        onError: report,
+      }),
+    ),
+  };
+
+  const binding = createSplitBinding(vscode, store, {
+    language,
+    syncMode: splitSyncMode,
+    workspaceState: context.workspaceState,
+    syncDebounceMs: options.syncDebounceMs,
+  });
+  bindingRef = binding;
+  register(binding);
+
+  const keyboard = createKeyboardController(vscode, store, {
+    language,
+    autoAdvanceAfterAction,
+    binding,
+    external: externalHandler,
+  });
 
   register(
     vscode.languages.registerDocumentLinkProvider('markdown', createLinkProvider(vscode, store, language)),
@@ -160,7 +220,63 @@ export function activate(
   register(
     vscode.commands.registerCommand(
       'inbox.openLinkBeside',
-      run((input: OpenLinkInput) => openLinkBeside(vscode, store, input)),
+      run((input: OpenLinkInput) =>
+        openLinkBeside(vscode, store, input, { external: externalHandler, binding }),
+      ),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.openHub',
+      run(() => keyboard.openHub()),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.switchTask',
+      run(() => keyboard.switchTask()),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.openReceiptLink',
+      run(() => keyboard.openReceiptLink()),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.focusReply',
+      run(() => keyboard.focusReply()),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.toggleSplitFocus',
+      run(() => keyboard.toggleSplitFocus()),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.quickAction',
+      run(() => keyboard.quickAction()),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.nextPendingTask',
+      run(() => keyboard.nextPendingTask()),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.alignSplitToRight',
+      run(() => binding.alignLeftToRight()),
+    ),
+  );
+  register(
+    vscode.commands.registerCommand(
+      'inbox.guardedSave',
+      run(() => binding.handleGuardedSave()),
     ),
   );
   register(
@@ -290,7 +406,7 @@ export function activate(
     store.roots = configuredRoots();
     refreshAll();
     syncWorkspaceListeners();
-    updatePasteContext();
+    updateWindowContexts();
   };
 
   if (typeof vscode.workspace.onDidChangeConfiguration === 'function') {
@@ -305,16 +421,16 @@ export function activate(
     register(vscode.workspace.onDidChangeWorkspaceFolders(reloadWorkspaces));
   }
   if (typeof vscode.window.tabGroups?.onDidChangeTabs === 'function') {
-    register(vscode.window.tabGroups.onDidChangeTabs(updatePasteContext));
+    register(vscode.window.tabGroups.onDidChangeTabs(updateWindowContexts));
   }
   if (typeof vscode.window.tabGroups?.onDidChangeTabGroups === 'function') {
-    register(vscode.window.tabGroups.onDidChangeTabGroups(updatePasteContext));
+    register(vscode.window.tabGroups.onDidChangeTabGroups(updateWindowContexts));
   }
   if (typeof vscode.window.onDidChangeActiveTextEditor === 'function') {
-    register(vscode.window.onDidChangeActiveTextEditor(updatePasteContext));
+    register(vscode.window.onDidChangeActiveTextEditor(updateWindowContexts));
   }
-  register(createSplitLayout(vscode, store));
-  updatePasteContext();
+  register(createSplitLayout(vscode, store, { external: externalHandler, binding }));
+  updateWindowContexts();
   syncWorkspaceListeners();
-  return { store, progress, readOnlyView };
+  return { store, progress, readOnlyView, binding, keyboard };
 }

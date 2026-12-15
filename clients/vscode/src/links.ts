@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { parseLink, type TaskLookupStore } from '../../sdk/src/index.ts';
+import { findVisibleTaskPath, parseLink, type TaskLookupStore } from '../../sdk/src/index.ts';
 import { label } from './labels.ts';
 import type { VsCodeApi, VsDocumentLink, VsTextDocument, VsUri } from './vscode-types.ts';
 
@@ -64,34 +64,75 @@ export function createLinkProvider(vscode: VsCodeApi, store: TaskLookupStore, la
   };
 }
 
+export interface OpenLinkExternalHandler {
+  shouldHandle(filePath: string): boolean;
+  handle(uri: VsUri): Promise<unknown> | unknown;
+}
+
+export interface OpenLinkBindingRecorder {
+  recordExplicitOpen(uri: VsUri, taskId: string): void;
+}
+
+export interface OpenLinkBesideOptions {
+  external?: OpenLinkExternalHandler;
+  binding?: OpenLinkBindingRecorder;
+  preferDefaultOpen?: boolean;
+  preserveFocus?: boolean;
+}
+
 export async function openLinkBeside(
   vscode: VsCodeApi,
   store: TaskLookupStore,
   input: OpenLinkInput | undefined,
+  externalOrOptions?: OpenLinkExternalHandler | OpenLinkBesideOptions,
 ): Promise<unknown> {
   if (!input || typeof input.href !== 'string' || typeof input.source !== 'string') return;
   if (!store.workspaceFor?.(input.source)) return;
+  const opts: OpenLinkBesideOptions =
+    externalOrOptions && 'shouldHandle' in externalOrOptions
+      ? { external: externalOrOptions }
+      : externalOrOptions || {};
+  const external = opts.external;
   const link = parseLink(normalizeHref(input.href), input.source, store);
   if (link.kind === 'web') return vscode.env.openExternal(vscode.Uri.parse(link.target));
   if (link.kind === 'task') {
+    const visible = link.task ? findVisibleTaskPath(link.task) : '';
+    const targetPath = visible || link.target;
     const options = { viewColumn: vscode.ViewColumn.One, preview: false };
     if (typeof vscode.commands?.executeCommand === 'function') {
-      return vscode.commands.executeCommand('vscode.open', vscode.Uri.file(link.target), options);
+      return vscode.commands.executeCommand('vscode.open', vscode.Uri.file(targetPath), options);
     }
-    return vscode.window.showTextDocument(vscode.Uri.file(link.target), options);
+    return vscode.window.showTextDocument(vscode.Uri.file(targetPath), options);
   }
   const line = link.line ? Math.max(0, link.line - 1) : 0;
   const column = link.column ? Math.max(0, link.column - 1) : 0;
   const endLine = link.endLine ? Math.max(line, link.endLine - 1) : line;
   const endColumn = endLine === line ? column : 0;
   const selection = link.line ? new vscode.Range(line, column, endLine, endColumn) : undefined;
+  const virtualUri = virtualUriForTarget(vscode, link.target);
+  if (!virtualUri && !selection && external?.shouldHandle(link.target)) {
+    return external.handle(vscode.Uri.file(link.target));
+  }
+  const uri = virtualUri ?? vscode.Uri.file(link.target);
+  const sourceTask = store.getTask(input.source);
+  if (sourceTask) {
+    opts.binding?.recordExplicitOpen(uri, sourceTask.id);
+  }
+  const preserveFocus = opts.preserveFocus ?? true;
   const options: Record<string, unknown> = {
     viewColumn: vscode.ViewColumn.Two || vscode.ViewColumn.Beside,
-    preserveFocus: true,
+    preserveFocus,
     preview: true,
   };
   if (selection) options.selection = selection;
-  const uri = virtualUriForTarget(vscode, link.target) ?? vscode.Uri.file(link.target);
+  if (
+    opts.preferDefaultOpen &&
+    !virtualUri &&
+    !selection &&
+    typeof vscode.commands?.executeCommand === 'function'
+  ) {
+    return vscode.commands.executeCommand('vscode.open', uri, options);
+  }
   const editor = await vscode.window.showTextDocument(uri, options);
   if (selection && editor?.revealRange) editor.revealRange(selection, vscode.TextEditorRevealType.InCenter);
   return editor;

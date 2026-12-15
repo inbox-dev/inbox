@@ -11,6 +11,19 @@ export {
   real,
   splitAnswer,
 } from './files.ts';
+export {
+  availableTaskActions,
+  extractReceiptLinks,
+  extractTaskIdFromPath,
+  findVisibleTaskPath,
+  findVisibleTaskRelPath,
+  listSwitchableTasks,
+  pickNextPendingTask,
+  type ReceiptLinkGroup,
+  type ReceiptLinkItem,
+  statusBucket,
+  type TaskSwitchItem,
+} from './keyboard.ts';
 export { CoreError, ERROR_CODES, localize, localizeError, STATUSES } from './messages.ts';
 export {
   type AttachmentContext,

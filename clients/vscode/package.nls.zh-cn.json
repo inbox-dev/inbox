@@ -8,7 +8,20 @@
   "config.externalOpenMode.ask": "关闭报错标签页，并弹窗选择外部打开、显示位置或复制。",
   "config.externalOpenMode.off": "关闭二进制产物自动外部打开。",
   "config.externalOpenExtensions": "未安装自定义预览扩展时，按外部应用产物自动接管的文件扩展名列表。",
+  "config.splitSyncMode": "右侧产物栏与左侧当前任务回执的绑定联动方式。",
+  "config.splitSyncMode.taskScoped": "强跟随（任务视图联动）：切换左栏任务时自动收起旧任务干净未固定的右栏产物，并恢复新任务上次打开的产物。",
+  "config.splitSyncMode.followFocus": "双向跟随：不主动关闭右栏非预览标签；切右栏产物且左栏无草稿时自动拉齐左栏任务。",
+  "config.splitSyncMode.warnOnly": "仅告警防呆：不自动切/关标签，仅通过状态栏高亮、标签角标与 Cmd+S 拦截防误回。",
+  "config.autoAdvanceAfterAction": "通过快捷动作面板执行 close / later / keep 后，自动切到下一条待处理任务。",
   "command.openLinkBeside": "Inbox: 在右侧分屏打开链接",
   "command.pasteVisual": "Inbox: 粘贴到 Inbox 文档",
-  "command.pasteClipboard": "Inbox: 粘贴剪贴板为附件"
+  "command.pasteClipboard": "Inbox: 粘贴剪贴板为附件",
+  "command.switchTask": "Inbox: 切换任务（跨状态）",
+  "command.openReceiptLink": "Inbox: 在右栏打开当前回执产物或链接",
+  "command.focusReply": "Inbox: 跳到回复区（右栏自动对齐所属任务）",
+  "command.toggleSplitFocus": "Inbox: 在左侧回执与右侧产物间切焦点",
+  "command.quickAction": "Inbox: 快捷执行任务动作（close / later / keep / stop）",
+  "command.nextPendingTask": "Inbox: 切到下一条待处理任务",
+  "command.alignSplitToRight": "Inbox: 将左栏切齐到右侧产物所属任务",
+  "command.guardedSave": "Inbox: 保存回复（分屏错位防误发拦截）"
 }

@@ -1,4 +1,5 @@
-import type { TaskStore } from '../../sdk/src/index.ts';
+import type { TaskRecord, TaskStore } from '../../sdk/src/index.ts';
+import type { SplitBindingController } from './binding.ts';
 import { pasteContext } from './paste.ts';
 import type { VsCodeApi, VsDisposable, VsTab, VsTabChangeEvent, VsUri } from './vscode-types.ts';
 
@@ -12,6 +13,7 @@ export interface ExternalOpenController {
 
 export interface SplitLayoutOptions {
   external?: ExternalOpenController;
+  binding?: SplitBindingController;
 }
 
 function tabUri(tab: VsTab | undefined): VsUri | undefined {
@@ -65,7 +67,7 @@ export function createSplitLayout(
     };
   }
 
-  let routing = false;
+  let inflight: Promise<void> | undefined;
   let pending = false;
   let lastColOnePrimary = false;
   const recentlyOpened = new Map<string, number>();
@@ -109,6 +111,7 @@ export function createSplitLayout(
 
   const recordEvent = (event: VsTabChangeEvent | undefined, now: number) => {
     if (!event) return;
+    const activeLeftBefore: TaskRecord | undefined = options.binding?.activeLeftTask();
     const closedKeys = new Set(
       (event.closed || []).map((tab) => tabKey(tabUri(tab))).filter((k) => Boolean(k)),
     );
@@ -162,7 +165,11 @@ export function createSplitLayout(
     for (const tab of event.opened || []) {
       const uri = tabUri(tab);
       const key = tabKey(uri);
-      if (!uri || !key || closedKeys.has(key) || interceptedKeys.has(key)) continue;
+      if (key && (closedKeys.has(key) || interceptedKeys.has(key))) continue;
+      if (options.binding && !options.binding.isSyncing()) {
+        options.binding.observeTabOpened(tab, activeLeftBefore);
+      }
+      if (!uri || !key) continue;
       knownTabKeys.add(key);
       if (!isRoutableArtifactScheme(uri.scheme)) continue;
       recentlyOpened.set(key, now);
@@ -200,6 +207,7 @@ export function createSplitLayout(
   };
 
   const routeActiveTab = async (): Promise<void> => {
+    if (options.binding?.isSyncing()) return;
     const group = tabGroups.activeTabGroup;
     const tab = group?.activeTab;
     const uri = tabUri(tab);
@@ -274,17 +282,25 @@ export function createSplitLayout(
     pruneRecentlyOpened(now);
     recordEvent(event, now);
     pending = true;
-    if (routing) return;
-    routing = true;
-    try {
-      while (pending) {
-        pending = false;
-        await drainExternalTabs();
-        await routeActiveTab();
-      }
-    } finally {
-      routing = false;
+    if (inflight) {
+      await inflight;
+      return;
     }
+    inflight = (async () => {
+      try {
+        while (pending) {
+          pending = false;
+          await drainExternalTabs();
+          await routeActiveTab();
+          if (options.binding && !options.binding.isSyncing()) {
+            await options.binding.handleLayoutSettled();
+          }
+        }
+      } finally {
+        inflight = undefined;
+      }
+    })();
+    await inflight;
   };
 
   const subscriptions: VsDisposable[] = [];

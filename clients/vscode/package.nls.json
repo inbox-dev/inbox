@@ -8,7 +8,20 @@
   "config.externalOpenMode.ask": "Close the binary-error tab and ask whether to open, reveal, or copy the file.",
   "config.externalOpenMode.off": "Disable automatic external opening.",
   "config.externalOpenExtensions": "File extensions treated as external-app artifacts when VS Code has no custom viewer for them.",
+  "config.splitSyncMode": "How the right artifact pane stays bound to the active task receipt on the left.",
+  "config.splitSyncMode.taskScoped": "Task-scoped right pane: switching left tasks stashes/closes clean unpinned artifacts from the previous task and restores the next task's artifacts.",
+  "config.splitSyncMode.followFocus": "Follow focus: keep right-pane tabs open, reveal matching artifacts on left switch, and pull the left pane to match when focusing a bound right artifact.",
+  "config.splitSyncMode.warnOnly": "Warn only: never auto-close or auto-switch tabs; rely on mismatch status bar, tab badges, and Cmd+S confirmation.",
+  "config.autoAdvanceAfterAction": "Automatically open the next pending Inbox task after running close, later, or keep from the quick action palette.",
   "command.openLinkBeside": "Inbox: Open Link Beside Receipt",
   "command.pasteVisual": "Inbox: Paste into Inbox Document",
-  "command.pasteClipboard": "Inbox: Paste Clipboard as Attachment"
+  "command.pasteClipboard": "Inbox: Paste Clipboard as Attachment",
+  "command.switchTask": "Inbox: Switch Task (All Statuses)",
+  "command.openReceiptLink": "Inbox: Open Receipt Artifact or Link in Split",
+  "command.focusReply": "Inbox: Focus Reply Section",
+  "command.toggleSplitFocus": "Inbox: Toggle Focus Between Receipt and Artifact Pane",
+  "command.quickAction": "Inbox: Run Task Action (close / later / keep / stop)",
+  "command.nextPendingTask": "Inbox: Next Pending Task",
+  "command.alignSplitToRight": "Inbox: Switch Left Pane to Right Artifact's Task",
+  "command.guardedSave": "Inbox: Save Reply (Guarded on Split Mismatch)"
 }

@@ -138,6 +138,26 @@
             ".m4a"
           ],
           "description": "%config.externalOpenExtensions%"
+        },
+        "inbox.splitSyncMode": {
+          "type": "string",
+          "enum": [
+            "task-scoped",
+            "follow-focus",
+            "warn-only"
+          ],
+          "enumDescriptions": [
+            "%config.splitSyncMode.taskScoped%",
+            "%config.splitSyncMode.followFocus%",
+            "%config.splitSyncMode.warnOnly%"
+          ],
+          "default": "task-scoped",
+          "description": "%config.splitSyncMode%"
+        },
+        "inbox.autoAdvanceAfterAction": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.autoAdvanceAfterAction%"
         }
       }
     },
@@ -154,6 +174,39 @@
         "command": "inbox.pasteClipboard",
         "title": "%command.pasteClipboard%",
         "icon": "$(clippy)"
+      },
+      {
+        "command": "inbox.switchTask",
+        "title": "%command.switchTask%"
+      },
+      {
+        "command": "inbox.openReceiptLink",
+        "title": "%command.openReceiptLink%"
+      },
+      {
+        "command": "inbox.focusReply",
+        "title": "%command.focusReply%"
+      },
+      {
+        "command": "inbox.toggleSplitFocus",
+        "title": "%command.toggleSplitFocus%"
+      },
+      {
+        "command": "inbox.quickAction",
+        "title": "%command.quickAction%"
+      },
+      {
+        "command": "inbox.nextPendingTask",
+        "title": "%command.nextPendingTask%"
+      },
+      {
+        "command": "inbox.alignSplitToRight",
+        "title": "%command.alignSplitToRight%",
+        "icon": "$(warning)"
+      },
+      {
+        "command": "inbox.guardedSave",
+        "title": "%command.guardedSave%"
       }
     ],
     "keybindings": [
@@ -168,10 +221,61 @@
         "key": "ctrl+alt+v",
         "mac": "cmd+alt+v",
         "when": "inbox.pasteEditor"
+      },
+      {
+        "command": "inbox.switchTask",
+        "key": "ctrl+shift+j",
+        "mac": "cmd+shift+j",
+        "when": "inbox.inWorkspaceWindow"
+      },
+      {
+        "command": "inbox.openReceiptLink",
+        "key": "ctrl+shift+o",
+        "mac": "cmd+shift+o",
+        "when": "inbox.inWorkspaceWindow"
+      },
+      {
+        "command": "inbox.focusReply",
+        "key": "ctrl+shift+r",
+        "mac": "cmd+shift+r",
+        "when": "inbox.inWorkspaceWindow"
+      },
+      {
+        "command": "inbox.toggleSplitFocus",
+        "key": "ctrl+alt+l",
+        "mac": "ctrl+cmd+l",
+        "when": "inbox.inWorkspaceWindow"
+      },
+      {
+        "command": "inbox.quickAction",
+        "key": "ctrl+shift+a",
+        "mac": "cmd+shift+a",
+        "when": "inbox.inWorkspaceWindow"
+      },
+      {
+        "command": "inbox.guardedSave",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "inbox.pasteEditor && inbox.splitMismatch"
+      },
+      {
+        "command": "workbench.action.quickOpenSelectNext",
+        "key": "ctrl+j",
+        "when": "inQuickOpen && inbox.quickPickOpen"
+      },
+      {
+        "command": "workbench.action.quickOpenSelectPrevious",
+        "key": "ctrl+k",
+        "when": "inQuickOpen && inbox.quickPickOpen"
       }
     ],
     "menus": {
       "editor/title": [
+        {
+          "command": "inbox.alignSplitToRight",
+          "when": "inbox.splitMismatch",
+          "group": "navigation@0"
+        },
         {
           "command": "inbox.pasteClipboard",
           "when": "activeCustomEditorId == 'vscode.markdown.editor' && inbox.pasteEditor",

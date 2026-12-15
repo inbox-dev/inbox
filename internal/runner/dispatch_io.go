@@ -102,7 +102,7 @@ func (s *Service) resolveProtocol(cfg settings.Config, task, goal, parent string
 	}
 	if caps.InlineDeveloperInstructions {
 		if !resume {
-			return true, staticInboxProtocol(s.paths, cfg) + "\n" + taskBindingBlock(s.paths.Root, task, goal, parent, cfg.Language)
+			return true, staticInboxProtocol(s.paths, cfg) + "\n" + taskStartBlock(s.paths.Root, task, goal, parent, cfg.Language, false)
 		}
 		return true, ""
 	}

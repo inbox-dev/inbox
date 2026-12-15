@@ -71,6 +71,14 @@ func taskBindingBlock(root, task, goal, parent, _ string) string {
 	return strings.TrimSpace(b.String())
 }
 
+func taskStartBlock(root, task, goal, parent, lang string, resume bool) string {
+	base := taskBindingBlock(root, task, goal, parent, lang)
+	if related := relatedIdeasBlock(root, task, resume); related != "" {
+		return base + "\n\n" + related
+	}
+	return base
+}
+
 // resolveHookBinary returns the absolute path of the inbox binary suitable for
 // invoking from harness hooks, or empty string when running inside `go test`.
 func resolveHookBinary(root string) string {
@@ -230,7 +238,8 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 	case "session-start":
 		goal := strings.TrimSpace(os.Getenv("INBOX_GOAL"))
 		parent := strings.TrimSpace(os.Getenv("INBOX_PARENT_TASK_ID"))
-		msg := taskBindingBlock(wsRoot, taskDir, goal, parent, lang)
+		resume := strings.TrimSpace(os.Getenv("INBOX_SESSION_ID")) != ""
+		msg := taskStartBlock(wsRoot, taskDir, goal, parent, lang, resume)
 		// Safety net: if AGENTS.md is missing, include the static protocol inline.
 		if _, err := os.Stat(filepath.Join(wsRoot, "AGENTS.md")); errors.Is(err, os.ErrNotExist) {
 			cfg, err := settings.Load(workspace.New(wsRoot))

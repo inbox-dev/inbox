@@ -16,13 +16,34 @@ const (
 	maxProjectReadBytes    = 4096
 )
 
-func buildClassificationPrompt(paths workspace.Paths, cfg settings.Config, projects []string, needSlug, needProject bool, taskText string) string {
+func buildClassificationPrompt(paths workspace.Paths, cfg settings.Config, projects []string, needSlug, needProject, needIdeas bool, taskText string) string {
 	excerpt := taskText[:min(len(taskText), 4000)]
-	if !needProject || len(projects) == 0 {
-		return fmt.Sprintf("Name and route this task. Return only one JSON object with keys slug and project. slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q, or \"\" (empty string) when the task is a general question or does not belong to any listed project. Do not call tools or read files. Need slug: %t. Need project: %t. Task:\n<<<\n%s\n>>>", projects, needSlug, needProject, excerpt)
+	ideasCatalog := ""
+	if needIdeas {
+		ideasCatalog, _ = buildIdeasMatchCatalog(paths)
 	}
-	catalog := buildProjectCatalog(paths, cfg, projects)
-	return fmt.Sprintf("Name and route this task. Return only one JSON object with keys slug and project. slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q, or \"\" (empty string) when the task is a general question or does not belong to any listed project. Match the task to the single best project using both project names and descriptions below. Do not call tools or read files. Need slug: %t. Need project: %t.\nRegistered projects:\n%s\nTask:\n<<<\n%s\n>>>", projects, needSlug, needProject, catalog, excerpt)
+	var b strings.Builder
+	if ideasCatalog != "" {
+		b.WriteString("Name, route, and match deferred ideas for this task. Return only one JSON object with keys slug, project, and matched_ideas. ")
+	} else {
+		b.WriteString("Name and route this task. Return only one JSON object with keys slug and project. ")
+	}
+	fmt.Fprintf(&b, "slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q, or \"\" (empty string) when the task is a general question or does not belong to any listed project. ", projects)
+	if needProject && len(projects) > 0 {
+		b.WriteString("Match the task to the single best project using both project names and descriptions below. ")
+	}
+	if ideasCatalog != "" {
+		b.WriteString("matched_ideas must be a JSON array of 0 to 2 idea ids whose trigger condition or deferred design is genuinely relevant to this task's problem, workflow, or goal (match semantically even when phrased differently); default to [] when unrelated and NEVER match merely because the project name is the same. ")
+	}
+	fmt.Fprintf(&b, "Do not call tools or read files. Need slug: %t. Need project: %t.", needSlug, needProject)
+	if needProject && len(projects) > 0 {
+		b.WriteString("\nRegistered projects:\n" + buildProjectCatalog(paths, cfg, projects))
+	}
+	if ideasCatalog != "" {
+		b.WriteString("\nActive deferred ideas (id | project | when | what):\n" + ideasCatalog)
+	}
+	b.WriteString("\nTask:\n<<<\n" + excerpt + "\n>>>")
+	return b.String()
 }
 
 func buildProjectCatalog(paths workspace.Paths, cfg settings.Config, projects []string) string {

@@ -15,7 +15,7 @@ func syncReceiptMetaFields(meta *workspace.Meta, cfg settings.Config) {
 	meta.ReceiptProject = activeProjectKey(meta.Project)
 }
 
-func applyResolvedNaming(taskPath string, cfg settings.Config, meta *workspace.Meta, chosen classification) error {
+func applyResolvedNaming(paths workspace.Paths, taskPath string, cfg settings.Config, meta *workspace.Meta, chosen classification) error {
 	if meta.Naming.Slug {
 		meta.Title = chosen.Slug
 	}
@@ -23,6 +23,9 @@ func applyResolvedNaming(taskPath string, cfg settings.Config, meta *workspace.M
 	if meta.Naming.Project && strings.TrimSpace(meta.Project) == "" {
 		meta.Project = chosen.Project
 		projectUpdated = true
+	}
+	if meta.Naming.MatchIdeas && meta.Round == 0 {
+		meta.MatchedIdeas = applyMatchedIdeas(paths, chosen.MatchedIdeas)
 	}
 	meta.Naming = nil
 	if projectUpdated {
@@ -105,7 +108,7 @@ func (s *Service) syncTaskProject(cfg settings.Config, t workspace.Task, taskPat
 	meta.ReceiptProject = newKey
 	if meta.Naming != nil {
 		meta.Naming.Project = false
-		if !meta.Naming.Slug {
+		if !meta.Naming.Slug && !meta.Naming.MatchIdeas {
 			meta.Naming = nil
 		}
 	}

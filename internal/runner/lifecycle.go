@@ -40,6 +40,8 @@ func (s *Service) handleReply(ctx context.Context, cfg settings.Config, t worksp
 		}
 		s.stopSubtasks(t.Path, cfg, true)
 		return s.setStatus(t.Path, cfg, "closed", i18n.T(cfg.Language, "runner.status.closed"))
+	case cmdKeep:
+		return s.handleKeepReply(ctx, cfg, t, meta, active, priorPending)
 	case cmdLater:
 		if active != nil {
 			s.interrupt(t.ID)
@@ -201,10 +203,7 @@ func (s *Service) task(ctx context.Context, cfg settings.Config, t workspace.Tas
 		return s.fail(taskPath, cfg, i18n.T(cfg.Language, "runner.fault.interrupted_before_reply"))
 	}
 	if active == nil && t.Status == "closed" {
-		if err := s.sweepScratch(taskPath, cfg, meta); err != nil {
-			return err
-		}
-		if err := s.sweepClosedStreams(taskPath, cfg, meta); err != nil {
+		if err := s.maintainClosedTask(ctx, cfg, taskPath, meta); err != nil {
 			return err
 		}
 	}
@@ -220,7 +219,7 @@ func saveDirectDraft(task string, cfg settings.Config, meta *workspace.Meta, rec
 	_, draft := workspace.SplitAnswer(receipt)
 	draft = cleanAnswer(draft)
 	cmd := parseReplyCommand(draft)
-	if draft == "" || draft == meta.LastAnswer || cmd == cmdLater || cmd == cmdClose || cmd == cmdStop {
+	if draft == "" || draft == meta.LastAnswer || cmd == cmdLater || cmd == cmdClose || cmd == cmdKeep || cmd == cmdStop {
 		return nil
 	}
 	saved, copiedSources, err := copyAttachmentsWithCleanup(filepath.Dir(filepath.Dir(task)), filepath.Join(task, "receipt.md"), task, draft)

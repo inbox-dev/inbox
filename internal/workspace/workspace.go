@@ -2,8 +2,6 @@
 package workspace
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -431,6 +429,8 @@ type Meta struct {
 	ContextTokens       int64           `json:"context_tokens,omitempty"`
 	ContextWindow       int64           `json:"context_window,omitempty"`
 	Steps               int             `json:"steps,omitempty"`
+	Keep                *PendingKeep    `json:"keep,omitempty"`
+	MatchedIdeas        []string        `json:"matched_ideas,omitempty"`
 }
 
 // IsSubtask reports whether this task was spawned under a parent Inbox task.
@@ -529,31 +529,4 @@ func List(p Paths) ([]Task, error) {
 		out = append(out, Task{ID: entry.Name(), Path: task, Status: fields["status"], Meta: meta})
 	}
 	return out, nil
-}
-
-// QueueReply persists user intent independently of a receipt being replaced.
-// The content key deduplicates the same draft while it is still pending.
-func QueueReply(task, text string) error {
-	if strings.TrimSpace(text) == "" {
-		return fmt.Errorf("reply is empty")
-	}
-	if len(text) > 8<<20 {
-		return fmt.Errorf("reply exceeds 8 MiB")
-	}
-	if _, err := os.Stat(filepath.Join(task, "receipt.md")); err != nil {
-		return err
-	}
-	dir := filepath.Join(task, ".run", "reply-inbox")
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	sum := sha256.Sum256([]byte(text))
-	name := hex.EncodeToString(sum[:]) + ".md"
-	path := filepath.Join(dir, name)
-	if _, err := os.Lstat(path); err == nil {
-		return nil
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	return AtomicWrite(path, []byte(text), 0600)
 }

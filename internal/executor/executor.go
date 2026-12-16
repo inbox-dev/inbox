@@ -83,6 +83,7 @@ type TurnState struct {
 	AgyDenied           []string
 	AgyResponseStep     string
 	AgyResponseBuf      string
+	WrittenPaths        []string
 }
 
 type Executor interface {

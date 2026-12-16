@@ -34,7 +34,10 @@ func buildExtractReplyHeadingSet() map[string]bool {
 // buildReceiptFromFinalReply turns an agent's natural final response into a
 // canonical receipt document: normalized links, safe summary prose, auto-extracted
 // deliverables, and an empty reply slot.
-func buildReceiptFromFinalReply(taskDir, wsRoot string, cfg settings.Config, meta workspace.Meta, rawFinal, status string) []byte {
+func buildReceiptFromFinalReply(taskDir, wsRoot string, cfg settings.Config, meta *workspace.Meta, rawFinal, status string) []byte {
+	if meta == nil {
+		meta = &workspace.Meta{}
+	}
 	body := strings.TrimSpace(strings.ReplaceAll(rawFinal, "\r\n", "\n"))
 	if strings.HasPrefix(body, "---\n") {
 		fm, stripped := workspace.ReadDocument(body)
@@ -43,7 +46,7 @@ func buildReceiptFromFinalReply(taskDir, wsRoot string, cfg settings.Config, met
 		}
 		body = strings.TrimSpace(stripped)
 	}
-	if shouldAutoArchiveSubtask(meta) {
+	if shouldAutoArchiveSubtask(*meta) {
 		status = "closed"
 	}
 	if !workspace.IsAcceptedReceiptStatus(status) {
@@ -56,7 +59,7 @@ func buildReceiptFromFinalReply(taskDir, wsRoot string, cfg settings.Config, met
 
 	summaryBody, explicitArtifacts := detachArtifactsSection(body, taskDir, wsRoot)
 	roundStart := parseRoundStartTime(meta.RoundStarted)
-	artifacts := collectRoundArtifacts(explicitArtifacts, summaryBody, taskDir, wsRoot, meta.Project, roundStart)
+	artifacts := collectRoundArtifacts(explicitArtifacts, summaryBody, taskDir, wsRoot, meta, roundStart)
 
 	lang := cfg.Language
 	var out strings.Builder
@@ -130,9 +133,10 @@ func detachArtifactsSection(body, taskDir, wsRoot string) (string, []artifactEnt
 	}
 }
 
-func collectRoundArtifacts(explicit []artifactEntry, summaryBody, taskDir, wsRoot, project string, roundStart time.Time) []artifactEntry {
+func collectRoundArtifacts(explicit []artifactEntry, summaryBody, taskDir, wsRoot string, meta *workspace.Meta, roundStart time.Time) []artifactEntry {
+	scope := newSessionArtifactScope(taskDir, wsRoot, meta, roundStart)
 	seen := map[string]struct{}{}
-	out := make([]artifactEntry, 0, len(explicit)+4)
+	out := make([]artifactEntry, 0, len(explicit)+len(meta.Artifacts)+4)
 	addEntry := func(entry artifactEntry) {
 		if len(entry.links) == 0 || allArtifactTargetsSeen(entry.links, seen) {
 			return
@@ -143,12 +147,24 @@ func collectRoundArtifacts(explicit []artifactEntry, summaryBody, taskDir, wsRoo
 		}
 	}
 	for _, entry := range explicit {
-		addEntry(entry)
+		if scope.allowEntry(entry) {
+			addEntry(entry)
+		}
 	}
 	for _, entry := range extractBodyArtifactEntries(summaryBody, taskDir, wsRoot) {
-		addEntry(entry)
+		if scope.allowEntry(entry) {
+			addEntry(entry)
+		}
 	}
-	for _, entry := range scanRoundDiskArtifacts(taskDir, wsRoot, project, roundStart) {
+	for _, rel := range meta.Artifacts {
+		target := "/" + encodeMarkdownLinkPath(rel)
+		addEntry(artifactEntry{
+			text:  "- [" + filepath.Base(rel) + "](" + target + ")",
+			links: []string{target},
+		})
+	}
+	for _, entry := range scanRoundDiskArtifacts(wsRoot, meta.Project, roundStart) {
+		scope.bindEntryLinks(entry)
 		addEntry(entry)
 	}
 	return out
@@ -243,10 +259,6 @@ func isWorkspaceDeliverablePath(localPath, wsRoot string) bool {
 	if strings.HasPrefix(slash, "projects/") {
 		parts := strings.Split(slash, "/")
 		return len(parts) >= 4 && parts[2] == "artifacts"
-	}
-	if strings.HasPrefix(slash, ".inbox/tasks/") {
-		parts := strings.Split(slash, "/")
-		return len(parts) >= 5 && parts[3] == "scratch"
 	}
 	return false
 }

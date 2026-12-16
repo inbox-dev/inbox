@@ -267,7 +267,7 @@ func readFinalReplyText(task string, state *eventState) string {
 	return strings.TrimSpace(final)
 }
 
-func (s *Service) loadCompletedReceiptDraft(task string, cfg settings.Config, meta workspace.Meta, state *eventState, draft, classifiedStatus string) ([]byte, bool) {
+func (s *Service) loadCompletedReceiptDraft(task string, cfg settings.Config, meta *workspace.Meta, state *eventState, draft, classifiedStatus string) ([]byte, bool) {
 	next, err := os.ReadFile(draft)
 	if errors.Is(err, os.ErrNotExist) {
 		final := readFinalReplyText(task, state)

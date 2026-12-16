@@ -17,16 +17,23 @@ func TestMergePreviousReceiptArtifactsCarriesDedupsAndPrunes(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(wsRoot, "projects", "demo", "artifacts"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(taskDir, "scratch"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	liveLog := filepath.Join(taskDir, "scratch", "history-push.log")
-	liveReport := filepath.Join(taskDir, "scratch", "incident-report.md")
+	liveLog := filepath.Join(wsRoot, "projects", "demo", "artifacts", "history-push.md")
+	liveReport := filepath.Join(wsRoot, "projects", "demo", "artifacts", "incident-report.md")
+	scratchNote := filepath.Join(taskDir, "scratch", "temp-notes.md")
 	if err := os.WriteFile(liveLog, []byte("ok\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(liveReport, []byte("# report\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(scratchNote, []byte("temp\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -39,9 +46,10 @@ status: review
 
 ## 产物
 
-- 实时日志：[history-push.log](/.inbox/tasks/task-1/scratch/history-push.log)（已至 92.5%）
-- 事故报告初稿：[incident-report.md](/.inbox/tasks/task-1/scratch/incident-report.md)
-- 已删临时文件：[deleted.log](/.inbox/tasks/task-1/scratch/deleted.log)
+- 实时日志：[history-push.md](/projects/demo/artifacts/history-push.md)（已至 92.5%）
+- 事故报告初稿：[incident-report.md](/projects/demo/artifacts/incident-report.md)
+- 临时草稿：[temp-notes.md](/.inbox/tasks/task-1/scratch/temp-notes.md)
+- 已删临时文件：[deleted.md](/projects/demo/artifacts/deleted.md)
 - 早期 MR：[!50 feat: stateless import](https://gitlab.example.com/repo/-/merge_requests/50)
 - 无新增文件。
 
@@ -58,7 +66,7 @@ status: review
 ## 产物
 
 - 修复 MR：[!57 fix: retry disconnects](https://gitlab.example.com/repo/-/merge_requests/57)
-- 实时灌库日志：[history-push.log](/.inbox/tasks/task-1/scratch/history-push.log)（已至 93.3%）
+- 实时灌库日志：[history-push.md](/projects/demo/artifacts/history-push.md)（已至 93.3%）
 `
 	merged := mergePreviousReceiptArtifacts(curBody, taskDir, wsRoot, "zh")
 
@@ -66,7 +74,7 @@ status: review
 		t.Fatalf("missing current MR !57:\n%s", merged)
 	}
 	if !strings.Contains(merged, "93.3%") || strings.Contains(merged, "92.5%") {
-		t.Fatalf("expected updated history-push.log entry only:\n%s", merged)
+		t.Fatalf("expected updated history-push.md entry only:\n%s", merged)
 	}
 	if !strings.Contains(merged, "incident-report.md") {
 		t.Fatalf("expected live incident-report.md to be carried forward:\n%s", merged)
@@ -74,7 +82,10 @@ status: review
 	if !strings.Contains(merged, "merge_requests/50") {
 		t.Fatalf("expected external MR !50 to be carried forward:\n%s", merged)
 	}
-	if strings.Contains(merged, "deleted.log") {
+	if strings.Contains(merged, "temp-notes.md") {
+		t.Fatalf("expected scratch file to be pruned on carry-forward:\n%s", merged)
+	}
+	if strings.Contains(merged, "deleted.md") {
 		t.Fatalf("expected deleted local file to be pruned:\n%s", merged)
 	}
 	if strings.Contains(merged, "无新增文件") {
@@ -253,10 +264,12 @@ status: review
 	}
 
 	merged := mergePreviousReceiptArtifacts("## 摘要\n\n本轮完成。\n", taskDir, wsRoot, "zh")
-	if strings.Contains(merged, "handoff.go") {
-		t.Fatalf("expected external repo source file to be excluded from carried artifacts:\n%s", merged)
+	for _, unwanted := range []string{"handoff.go", "helper.py"} {
+		if strings.Contains(merged, unwanted) {
+			t.Fatalf("expected non-deliverable %q to be excluded from carried artifacts:\n%s", unwanted, merged)
+		}
 	}
-	for _, want := range []string{"architecture.md", "helper.py", "merge_requests/57"} {
+	for _, want := range []string{"architecture.md", "merge_requests/57"} {
 		if !strings.Contains(merged, want) {
 			t.Fatalf("expected %q to be carried forward:\n%s", want, merged)
 		}

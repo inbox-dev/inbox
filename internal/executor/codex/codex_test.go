@@ -169,3 +169,16 @@ func TestParseStreamLineAndResumeHint(t *testing.T) {
 		t.Fatalf("unexpected resume hint: %s", hint)
 	}
 }
+
+func TestParseStreamLineRecordsFileChanges(t *testing.T) {
+	e := Executor{}
+	var state executor.TurnState
+	line := `{"type":"item.completed","item":{"type":"file_change","changes":[{"path":"projects/a/artifacts/spec.md","kind":"add"},{"path":"projects/a/artifacts/old.md","kind":"delete"},{"path":"projects/a/artifacts/plan.md","kind":"update"}]}}`
+	if err := e.ParseStreamLine([]byte(line), &state); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"projects/a/artifacts/spec.md", "projects/a/artifacts/plan.md"}
+	if !slices.Equal(state.WrittenPaths, want) {
+		t.Fatalf("written paths = %v, want %v", state.WrittenPaths, want)
+	}
+}

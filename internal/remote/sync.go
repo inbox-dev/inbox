@@ -57,8 +57,10 @@ func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 	}
 	cleanupRetiredIndexMirrors(remoteDir, &st)
 	cleanupRetiredRootExtras(remoteDir, &st)
+	syncObsidianPlugin(p, remoteDir, &st)
 	evictStaleCache(remoteDir, cfg, &st, activeCache, now)
 	hideEmptyLaterDir(remoteDir, cfg.ViewStyle)
+	st.Initialized = true
 	if err := saveState(p, st); err != nil {
 		errs = append(errs, err)
 	}
@@ -68,8 +70,9 @@ func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 // Status reports current remote sync configuration and state for CLI display.
 func Status(p workspace.Paths, cfg settings.Config) StatusSnapshot {
 	snap := StatusSnapshot{
-		Enabled:    cfg.Remote.Enabled,
-		SubmitMode: cfg.Remote.EffectiveSubmitMode(),
+		Enabled:          cfg.Remote.Enabled,
+		SubmitMode:       cfg.Remote.EffectiveSubmitMode(),
+		NotifyConfigured: strings.TrimSpace(cfg.Remote.NotifyURL) != "",
 	}
 	if dir, err := cfg.Remote.ResolvedDir(); err == nil {
 		snap.Dir = dir
@@ -188,6 +191,7 @@ func handleNewEdit(p workspace.Paths, remoteDir, newPath, raw, curHash string, c
 		return err
 	}
 	st.New = fileRecord{RelPath: "new.md", LocalHash: baseHash, RemoteHash: hashString(nextDoc), TakenHash: curHash, LastWrittenAt: now}
+	notifyPushAsync(cfg, pushAckPayload(cfg.Language, remoteDir, "new.md", "", "new", rewritten))
 	slog.Info("remote new task", "queued", qName)
 	return nil
 }

@@ -36,23 +36,26 @@ type cacheRecord struct {
 }
 
 type syncState struct {
-	New   fileRecord             `json:"new"`
-	Pull  fileRecord             `json:"pull"`
-	Tasks map[string]fileRecord  `json:"tasks"`
-	Index map[string]string      `json:"index,omitempty"`
-	Cache map[string]cacheRecord `json:"cache,omitempty"`
+	Initialized  bool                   `json:"initialized,omitempty"`
+	New          fileRecord             `json:"new"`
+	Pull         fileRecord             `json:"pull"`
+	Tasks        map[string]fileRecord  `json:"tasks"`
+	Index        map[string]string      `json:"index,omitempty"`
+	Cache        map[string]cacheRecord `json:"cache,omitempty"`
+	PluginHashes map[string]string      `json:"plugin_hashes,omitempty"`
 }
 
 // StatusSnapshot summarizes remote sync health for CLI status commands.
 type StatusSnapshot struct {
-	Enabled      bool   `json:"enabled"`
-	Dir          string `json:"dir,omitempty"`
-	SubmitMode   string `json:"submit_mode,omitempty"`
-	DirExists    bool   `json:"dir_exists"`
-	TrackedTasks int    `json:"tracked_tasks"`
-	CachedFiles  int    `json:"cached_files"`
-	PulledFiles  int    `json:"pulled_files"`
-	LastError    string `json:"last_error,omitempty"`
+	Enabled          bool   `json:"enabled"`
+	Dir              string `json:"dir,omitempty"`
+	SubmitMode       string `json:"submit_mode,omitempty"`
+	NotifyConfigured bool   `json:"notify_configured"`
+	DirExists        bool   `json:"dir_exists"`
+	TrackedTasks     int    `json:"tracked_tasks"`
+	CachedFiles      int    `json:"cached_files"`
+	PulledFiles      int    `json:"pulled_files"`
+	LastError        string `json:"last_error,omitempty"`
 }
 
 func statePath(p workspace.Paths) string {
@@ -61,9 +64,10 @@ func statePath(p workspace.Paths) string {
 
 func loadState(p workspace.Paths) (syncState, error) {
 	st := syncState{
-		Tasks: map[string]fileRecord{},
-		Index: map[string]string{},
-		Cache: map[string]cacheRecord{},
+		Tasks:        map[string]fileRecord{},
+		Index:        map[string]string{},
+		Cache:        map[string]cacheRecord{},
+		PluginHashes: map[string]string{},
 	}
 	raw, err := os.ReadFile(statePath(p))
 	if errors.Is(err, os.ErrNotExist) {
@@ -83,6 +87,9 @@ func loadState(p workspace.Paths) (syncState, error) {
 	}
 	if st.Cache == nil {
 		st.Cache = map[string]cacheRecord{}
+	}
+	if st.PluginHashes == nil {
+		st.PluginHashes = map[string]string{}
 	}
 	return st, nil
 }

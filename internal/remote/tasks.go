@@ -80,9 +80,15 @@ func syncOneTask(p workspace.Paths, remoteDir string, task workspace.Task, desir
 	if rec.RelPath != "" && rec.RelPath != desiredRel {
 		_ = os.Remove(filepath.Join(remoteDir, filepath.FromSlash(rec.RelPath)))
 	}
+	shouldNotify := st.Initialized && (rec.Status != task.Status || (rec.LocalHash != "" && rec.LocalHash != localHash))
 	st.Tasks[task.ID] = fileRecord{
 		RelPath: desiredRel, LocalHash: localHash, RemoteHash: desiredRemoteHash,
 		Status: task.Status, LastWrittenAt: now,
+	}
+	if shouldNotify {
+		if payload, ok := pushTaskReadyPayload(cfg.Language, remoteDir, desiredRel, displayTaskName(task), task.Status, task.Meta.Fault, string(rawReceipt)); ok {
+			notifyPushAsync(cfg, payload)
+		}
 	}
 	return nil
 }
@@ -123,6 +129,7 @@ func consumeRemoteTaskEdits(remoteDir, remotePath string, task workspace.Task, c
 		} else {
 			writeReceiptAck(cand, string(data), cfg.Language, act.Action, answer, rec, now)
 		}
+		notifyPushAsync(cfg, pushAckPayload(cfg.Language, remoteDir, rec.RelPath, displayTaskName(task), act.Action, answer))
 		slog.Info("remote reply queued", "task", task.ID, "action", act.Action, "conflict_copy", isConflict)
 		return true, nil
 	}
@@ -227,6 +234,13 @@ func countTaskStems(tasks []workspace.Task) map[string]int {
 		counts[name]++
 	}
 	return counts
+}
+
+func displayTaskName(t workspace.Task) string {
+	if workspace.SafeID(t.Meta.Title) {
+		return t.Meta.Title
+	}
+	return t.ID
 }
 
 func remoteStem(t workspace.Task, counts map[string]int) string {

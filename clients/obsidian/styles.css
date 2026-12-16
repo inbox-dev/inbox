@@ -18,3 +18,42 @@
 .markdown-preview-view :is(h1, h2, h3, h4, h5, h6) + blockquote {
   margin-top: 0.6em;
 }
+
+.inbox-mobile-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--background-secondary);
+  border-top: 1px solid var(--background-modifier-border);
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.inbox-mobile-btn {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.inbox-mobile-btn.mod-primary {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.inbox-mobile-btn.mod-success {
+  color: var(--color-green, #16a34a);
+  border-color: var(--color-green, #16a34a);
+}
+
+.inbox-mobile-btn.mod-muted {
+  color: var(--text-muted);
+}

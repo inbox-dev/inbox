@@ -27,7 +27,7 @@ export default defineConfig([
     },
   },
   {
-    entry: { main: 'obsidian/src/entry.ts' },
+    entry: { '.desktop': 'obsidian/src/entry.ts' },
     outDir: 'dist/obsidian',
     format: ['cjs'],
     platform: 'node',
@@ -38,6 +38,23 @@ export default defineConfig([
     },
     dts: false,
     clean: true,
+    outputOptions: {
+      entryFileNames: '[name].js',
+      exports: 'default',
+    },
+  },
+  {
+    entry: { '.mobile': 'obsidian/src/mobile-entry.ts' },
+    outDir: 'dist/obsidian',
+    format: ['cjs'],
+    platform: 'neutral',
+    target: 'es2022',
+    deps: {
+      neverBundle: ['obsidian'],
+      alwaysBundle: [/^@inbox\//],
+    },
+    dts: false,
+    clean: false,
     outputOptions: {
       entryFileNames: '[name].js',
       exports: 'default',

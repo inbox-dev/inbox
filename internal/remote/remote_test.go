@@ -2,6 +2,10 @@ package remote
 
 import (
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -402,5 +406,68 @@ func TestDetectProvidersAndCheckFile(t *testing.T) {
 	RemoveCheckFile(checkPath)
 	if _, err := os.Stat(checkPath); !os.IsNotExist(err) {
 		t.Fatal("expected check file removed")
+	}
+}
+
+func TestPushNotificationsAndObsidianPluginSync(t *testing.T) {
+	var gotPath, gotTitle, gotClick, gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotTitle = r.Header.Get("Title")
+		gotClick = r.Header.Get("Click")
+		raw, _ := io.ReadAll(r.Body)
+		gotBody = string(raw)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	link := BuildObsidianDeepLink("/tmp/InboxRemote", "action/quick-greeting.md")
+	if link != "obsidian://open?vault=InboxRemote&file=action%2Fquick-greeting" {
+		t.Fatalf("unexpected obsidian deep link: %q", link)
+	}
+	payload := PushPayload{
+		Event: "task_ready", Title: "Inbox · 已完成", Body: "quick-greeting", DeepLink: link,
+	}
+	if err := SendPush(context.Background(), srv.URL+"/bark-key", payload); err != nil {
+		t.Fatalf("SendPush failed: %v", err)
+	}
+	if gotPath != "/bark-key" || !strings.Contains(gotBody, "quick-greeting") || !strings.Contains(gotBody, link) {
+		t.Fatalf("unexpected push request: path=%q title=%q click=%q body=%q", gotPath, gotTitle, gotClick, gotBody)
+	}
+
+	// Verify auto-mirror of installed workspace Obsidian plugin into remote vault.
+	p, remoteDir, cfg := setupRemoteWorkspace(t)
+	srcPlugin := filepath.Join(p.Root, ".obsidian", "plugins", "inbox-agents")
+	if err := os.MkdirAll(srcPlugin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"main.js":       "// mobile+desktop bundle",
+		"manifest.json": `{"id":"inbox-agents","isDesktopOnly":false}`,
+		"styles.css":    ".inbox-mobile-bar{}",
+	} {
+		if err := os.WriteFile(filepath.Join(srcPlugin, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(remoteDir, ".obsidian"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(remoteDir, ".obsidian", "community-plugins.json"), []byte("[\"other-plugin\"]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Sync(context.Background(), p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(remoteDir, ".obsidian", "plugins", "inbox-agents", "main.js")); err != nil || string(raw) != "// mobile+desktop bundle" {
+		t.Fatalf("expected plugin main.js mirrored into remote vault: err=%v raw=%q", err, string(raw))
+	}
+	var enabled []string
+	rawEnabled, err := os.ReadFile(filepath.Join(remoteDir, ".obsidian", "community-plugins.json"))
+	if err != nil || json.Unmarshal(rawEnabled, &enabled) != nil {
+		t.Fatalf("failed reading remote community-plugins.json: err=%v raw=%q", err, string(rawEnabled))
+	}
+	if len(enabled) != 2 || enabled[0] != "other-plugin" || enabled[1] != "inbox-agents" {
+		t.Fatalf("expected existing plugins preserved and inbox-agents added, got %v", enabled)
 	}
 }

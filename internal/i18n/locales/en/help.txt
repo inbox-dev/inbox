@@ -17,7 +17,7 @@ inbox [--workspace PATH] COMMAND
   service plan|install|uninstall  Background service
   update [--check] [--notes] [--skip-clients] [--no-restart]  Upgrade Inbox & installed plugins
   client install vscode|obsidian  Install editor companion plugin into an existing workspace
-  remote init|status|sync|off    Sync active Markdown files to a cloud folder for mobile control
+  remote init|notify|status|sync|off  Sync active Markdown files to a cloud folder for mobile control
   api <subcommand>               Client Interface v1 JSON commands
   version
 

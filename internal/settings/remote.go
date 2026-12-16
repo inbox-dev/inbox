@@ -21,6 +21,7 @@ type Remote struct {
 	Enabled             bool   `json:"enabled,omitempty"`
 	Dir                 string `json:"dir,omitempty"`
 	SubmitMode          string `json:"submit_mode,omitempty"`
+	NotifyURL           string `json:"notify_url,omitempty"`
 	QuietSeconds        int    `json:"quiet_seconds,omitempty"`
 	DoingRefreshSeconds int    `json:"doing_refresh_seconds,omitempty"`
 	MaxArtifactKB       int    `json:"max_artifact_kb,omitempty"`
@@ -94,8 +95,11 @@ func validatePhoneAndRemote(c Config) error {
 }
 
 func validateRemote(r Remote) error {
-	if strings.ContainsAny(r.Dir, "\r\n\x00") || strings.ContainsAny(r.SubmitMode, "\r\n\x00") {
+	if strings.ContainsAny(r.Dir, "\r\n\x00") || strings.ContainsAny(r.SubmitMode, "\r\n\x00") || strings.ContainsAny(r.NotifyURL, " \t\r\n\x00") {
 		return fmt.Errorf("remote config cannot contain control characters")
+	}
+	if u := strings.TrimSpace(r.NotifyURL); u != "" && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+		return fmt.Errorf("remote notify_url must start with http:// or https://")
 	}
 	mode := strings.ToLower(strings.TrimSpace(r.SubmitMode))
 	if mode != "" && mode != "checkbox" && mode != "quiet" {

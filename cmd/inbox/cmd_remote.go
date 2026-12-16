@@ -21,7 +21,7 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-const remoteUsage = "remote init|status|sync|off"
+const remoteUsage = "remote init|notify|status|sync|off"
 
 func remoteCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
@@ -31,6 +31,8 @@ func remoteCommand(p workspace.Paths, args []string, in io.Reader, out io.Writer
 	switch args[0] {
 	case "init":
 		return remoteInitCommand(p, args[1:], in, out)
+	case "notify":
+		return remoteNotifyCommand(p, args[1:], out)
 	case "status":
 		return remoteStatusCommand(p, out)
 	case "sync":
@@ -156,6 +158,55 @@ func runRemoteCheckLoop(remoteDir, viewStyle, lang string, out io.Writer) error 
 			}
 		}
 	}
+}
+
+func remoteNotifyCommand(p workspace.Paths, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("remote notify", flag.ContinueOnError)
+	fs.SetOutput(out)
+	testOnly := fs.Bool("test", false, "send a test push notification")
+	disable := fs.Bool("off", false, "disable remote push notifications")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := settings.Load(p)
+	if err != nil {
+		return err
+	}
+	if *disable {
+		cfg.Remote.NotifyURL = ""
+		if err := settings.Save(p, cfg); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, promptText(cfg.Language, "Remote push notifications disabled.", "已关闭手机推送通知。"))
+		return nil
+	}
+	if fs.NArg() == 1 {
+		cfg.Remote.NotifyURL = strings.TrimSpace(fs.Arg(0))
+		if err := settings.Save(p, cfg); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, promptText(cfg.Language, "Saved remote notify_url.", "已保存手机推送地址。"))
+		*testOnly = true
+	} else if fs.NArg() > 1 || (!*testOnly && fs.NArg() == 0) {
+		return errors.New("remote notify <BARK_OR_NTFY_URL> | --test | --off")
+	}
+	if strings.TrimSpace(cfg.Remote.NotifyURL) == "" {
+		return errors.New("remote notify_url is not configured (run `inbox remote notify <URL>`)")
+	}
+	remoteDir, _ := cfg.Remote.ResolvedDir()
+	payload := remote.PushPayload{
+		Event:    "test",
+		Title:    promptText(cfg.Language, "Inbox · Test Notification", "Inbox · 推送连通测试"),
+		Body:     promptText(cfg.Language, "Tap to jump straight into Obsidian new.md", "点一下直接跳进 Obsidian 的 new.md"),
+		DeepLink: remote.BuildObsidianDeepLink(remoteDir, "new.md"),
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := remote.SendPush(ctx, cfg.Remote.NotifyURL, payload); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, promptText(cfg.Language, "✓ Test push notification sent.", "✓ 测试推送已发送，请查看手机通知。"))
+	return nil
 }
 
 func remoteStatusCommand(p workspace.Paths, out io.Writer) error {

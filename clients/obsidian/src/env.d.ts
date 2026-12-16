@@ -37,13 +37,27 @@ declare module 'obsidian' {
     getValue?(): string;
     setValue?(content: string): void;
     replaceSelection(replacement: string): void;
+    lastLine?(): number;
+    setCursor?(pos: { line: number; ch: number }): void;
+    scrollIntoView?(
+      range: { from: { line: number; ch: number }; to: { line: number; ch: number } },
+      center?: boolean,
+    ): void;
+    focus?(): void;
   }
+
+  export const Platform: {
+    isMobile?: boolean;
+    isDesktop?: boolean;
+  };
 
   export interface App {
     vault: {
       adapter: { getBasePath?: () => string };
       getAbstractFileByPath(path: string): VaultFile | null;
       cachedRead?(file: VaultFile): Promise<string>;
+      read?(file: VaultFile): Promise<string>;
+      modify?(file: VaultFile, data: string): Promise<void>;
       on?(event: string, callback: (...args: any[]) => unknown): unknown;
     };
     workspace: {

@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/notice"
@@ -79,10 +81,32 @@ func doctorWithRepo(p workspace.Paths, repoHint string, out io.Writer) error {
 		fmt.Fprintln(out, i18n.T(lang, "cli.doctor.fail.notes_macos"))
 		failures++
 	}
+	failures += doctorRemote(p, cfg, out)
 	fmt.Fprintln(out, i18n.Tf(lang, "cli.doctor.platform", runtime.GOOS, runtime.GOARCH, p.Root))
 	doctorAlignment(p, cfg, repoHint, out)
 	if failures > 0 {
 		return errors.New(i18n.Tf(lang, "cli.doctor.summary.failures", failures))
 	}
 	return nil
+}
+
+func doctorRemote(p workspace.Paths, cfg settings.Config, out io.Writer) int {
+	if !cfg.Remote.Enabled {
+		return 0
+	}
+	dir, err := cfg.Remote.ResolvedDir()
+	if err != nil || dir == "" {
+		fmt.Fprintf(out, "FAIL remote sync dir invalid: %v\n", err)
+		return 1
+	}
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		fmt.Fprintf(out, "FAIL remote sync dir unavailable: %s\n", dir)
+		return 1
+	}
+	if raw, readErr := os.ReadFile(filepath.Join(p.State(), "remote-error.txt")); readErr == nil && strings.TrimSpace(string(raw)) != "" {
+		fmt.Fprintf(out, "WARN remote sync last error: %s\n", strings.TrimSpace(string(raw)))
+	}
+	fmt.Fprintf(out, "OK   remote sync dir: %s (%s)\n", dir, cfg.Remote.EffectiveSubmitMode())
+	return 0
 }

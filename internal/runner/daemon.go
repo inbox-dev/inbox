@@ -8,10 +8,7 @@ import (
 	"github.com/inbox-dev/inbox/internal/channel"
 	"github.com/inbox-dev/inbox/internal/executor/builtin"
 	"github.com/inbox-dev/inbox/internal/i18n"
-	"github.com/inbox-dev/inbox/internal/importer"
 	"github.com/inbox-dev/inbox/internal/lock"
-	"github.com/inbox-dev/inbox/internal/notice"
-	"github.com/inbox-dev/inbox/internal/phone"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/templates"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -129,21 +126,6 @@ func acquireWatcherLock(ctx context.Context, path string, wait time.Duration) (*
 }
 
 var executors = builtin.NewRegistry()
-
-var channels = newChannelRegistry()
-
-func newChannelRegistry() *channel.Registry {
-	registry := channel.NewRegistry()
-	for _, source := range []channel.InboundChannel{importer.CodexChannel{}, phone.AppleNotesChannel{}} {
-		if err := registry.RegisterInbound(source); err != nil {
-			panic(err)
-		}
-	}
-	if err := registry.RegisterNotifier(notice.DesktopNotifier{}); err != nil {
-		panic(err)
-	}
-	return registry
-}
 
 var services sync.Map // keyed by canonical root for a CLI Run/Tick in one process
 

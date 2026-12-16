@@ -41,6 +41,7 @@ type Config struct {
 	NotificationCommand string                  `json:"notification_command,omitempty"`
 	Unattended          bool                    `json:"unattended"`
 	Phone               Phone                   `json:"phone"`
+	Remote              Remote                  `json:"remote,omitzero"`
 	CodexImport         bool                    `json:"codex_import"`
 	Plugins             map[string]PluginConfig `json:"plugins,omitempty"`
 	Subtask             SubtaskConfig           `json:"subtask,omitempty"`
@@ -359,13 +360,8 @@ func Validate(c Config) error {
 	if c.NotificationCommand != "" && (!filepath.IsAbs(c.NotificationCommand) || strings.ContainsAny(c.NotificationCommand, "\r\n\x00")) {
 		return fmt.Errorf("notification command must be an absolute path")
 	}
-	for _, value := range []string{c.Phone.Account, c.Phone.Folder} {
-		if strings.ContainsAny(value, "\r\n\x00") {
-			return fmt.Errorf("phone account and folder cannot contain control characters")
-		}
-	}
-	if c.Phone.Enabled && (strings.TrimSpace(c.Phone.Account) == "" || strings.TrimSpace(c.Phone.Folder) == "") {
-		return fmt.Errorf("enabled phone sync needs account and folder")
+	if err := validatePhoneAndRemote(c); err != nil {
+		return err
 	}
 	if err := validateSubtask(c); err != nil {
 		return err

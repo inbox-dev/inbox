@@ -13,9 +13,9 @@ Inbox uses **Release Please** with independent component versions so public rele
 ## Normal Release Flow
 
 1. Merge PRs to `main` using Conventional Commits (`feat:`, `fix:`, `perf:`, `feat!:`).
-2. `.github/workflows/release-please.yml` automatically opens or updates a single Release PR (`chore(main): release ...`).
+2. When ready to cut a release, manually trigger `.github/workflows/release-please.yml` (`Actions → Release Please → Run workflow`, or `gh workflow run release-please.yml`) to open or update the single Release PR (`chore: release main`). Ordinary pushes to `main` do not open Release PRs.
 3. Merge the Release PR once its required checks (`go-check`, `clients-check`, `shell-check`) are green.
-4. Merging the Release PR automatically:
+4. Merging the Release PR updates `.release-please-manifest.json` on `main`, which automatically triggers `release-please.yml` and:
    - creates the git tag and GitHub Release;
    - builds, signs, and notarizes all 6 platform binaries and 4 Homebrew bottles (`.github/workflows/release.yml`);
    - updates `inbox-dev/homebrew-tap` (`Formula/inbox.rb`);

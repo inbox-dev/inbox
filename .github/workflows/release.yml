@@ -183,7 +183,7 @@ jobs:
           sh scripts/build.sh dist
 
       - name: Overlay signed and notarized macOS binaries
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: macos-binaries
           path: dist-macos

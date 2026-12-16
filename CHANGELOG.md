@@ -2,6 +2,15 @@
 
 All notable changes to Inbox are documented in this file.
 
+## [0.1.6](https://github.com/inbox-dev/inbox/compare/v0.1.5...v0.1.6) (2026-12-16)
+
+
+### Features
+
+* **deploy,doctor:** auto-sync local clients in deploy-local.sh and downgrade release lag to info ([#43](https://github.com/inbox-dev/inbox/issues/43)) ([265f1f4](https://github.com/inbox-dev/inbox/commit/265f1f441f386b23f3d97581474083704a65327a))
+* **runner:** sort receipt subtasks and artifacts newest-first and fold beyond 6 ([#46](https://github.com/inbox-dev/inbox/issues/46)) ([16acfdb](https://github.com/inbox-dev/inbox/commit/16acfdbfd56929ce8e1426c595a34eb2ac35966a))
+* **sounds:** bundle default notification sounds on workspace init ([#47](https://github.com/inbox-dev/inbox/issues/47)) ([2a5a557](https://github.com/inbox-dev/inbox/commit/2a5a557755b77f286f862b71020daa3d2d4a4764))
+
 ## [0.1.5](https://github.com/inbox-dev/inbox/compare/v0.1.4...v0.1.5) (2026-12-16)
 
 

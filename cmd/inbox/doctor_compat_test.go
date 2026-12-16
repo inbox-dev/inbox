@@ -47,7 +47,7 @@ func TestReportReleaseAlignment(t *testing.T) {
 
 	buf.Reset()
 	reportReleaseAlignment(repo, &buf)
-	if got := buf.String(); !strings.Contains(got, "[warn] release drift: main is 1 commit(s) ahead of latest release tag v0.1.0") {
-		t.Fatalf("expected release drift warning, got %q", got)
+	if got := buf.String(); !strings.Contains(got, "[info] pending release: main is 1 commit(s) ahead of latest release tag v0.1.0") {
+		t.Fatalf("expected pending release info, got %q", got)
 	}
 }

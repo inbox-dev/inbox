@@ -11,7 +11,7 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-const maxFlatReceiptArtifacts = 8
+const maxFlatReceiptArtifacts = 6
 
 var (
 	artifactsHeadingRE = regexp.MustCompile(`^## (?:` + joinRegexAlts(i18n.AllValues("receipt.heading.artifacts"), "产物", "Artifacts") + `)[ \t]*$`)
@@ -37,30 +37,28 @@ type artifactSectionRange struct {
 
 // mergePreviousReceiptArtifacts carries forward still-valid linked artifact
 // entries from TASK/.run/prev-receipt.md into the new receipt body so multi-round
-// handoffs do not silently drop prior MRs, reports, or deliverables.
+// handoffs do not silently drop prior MRs, reports, or deliverables, and ensures
+// artifacts are ordered newest-first with entries beyond maxFlatReceiptArtifacts folded.
 func mergePreviousReceiptArtifacts(body, taskDir, wsRoot, lang string) string {
-	prevRaw, err := os.ReadFile(filepath.Join(taskDir, ".run", "prev-receipt.md"))
-	if err != nil || len(prevRaw) == 0 {
-		return body
-	}
-	prevHead, _ := workspace.SplitAnswer(string(prevRaw))
-	_, prevBody := workspace.ReadDocument(prevHead)
-	prevSec := findArtifactsSection(prevBody)
-	if !prevSec.found {
-		return body
-	}
-	prevEntries := parseArtifactEntries(prevSec.bodyString)
-	if len(prevEntries) == 0 {
-		return body
-	}
 	normBody := strings.ReplaceAll(body, "\r\n", "\n")
 	curSec := findArtifactsSection(normBody)
 	var curEntries []artifactEntry
 	if curSec.found {
 		curEntries = parseArtifactEntries(curSec.bodyString)
 	}
+	sortedCur, reordered := sortArtifactEntriesNewestFirst(curEntries, taskDir, wsRoot)
+
+	var prevEntries []artifactEntry
+	if prevRaw, err := os.ReadFile(filepath.Join(taskDir, ".run", "prev-receipt.md")); err == nil && len(prevRaw) > 0 {
+		prevHead, _ := workspace.SplitAnswer(string(prevRaw))
+		_, prevBody := workspace.ReadDocument(prevHead)
+		if prevSec := findArtifactsSection(prevBody); prevSec.found {
+			prevEntries = parseArtifactEntries(prevSec.bodyString)
+		}
+	}
+
 	seen := make(map[string]struct{})
-	for _, entry := range curEntries {
+	for _, entry := range sortedCur {
 		for _, link := range entry.links {
 			seen[normalizeArtifactTarget(link)] = struct{}{}
 		}
@@ -76,9 +74,11 @@ func mergePreviousReceiptArtifacts(body, taskDir, wsRoot, lang string) string {
 		}
 	}
 	if len(carried) == 0 {
-		return body
+		if !curSec.found || (!reordered && len(sortedCur) <= maxFlatReceiptArtifacts) {
+			return body
+		}
 	}
-	rendered := renderMergedArtifacts(curEntries, carried, lang)
+	rendered := renderMergedArtifacts(sortedCur, carried, lang)
 	if curSec.found {
 		out := strings.TrimRight(normBody[:curSec.bodyStart], "\n") + "\n\n" + rendered
 		if suffix := strings.TrimLeft(normBody[curSec.end:], "\n"); strings.TrimSpace(suffix) != "" {
@@ -297,51 +297,4 @@ func unescapeArtifactPath(p string) string {
 		p = decoded
 	}
 	return filepath.Clean(p)
-}
-
-func renderMergedArtifacts(current, carried []artifactEntry, lang string) string {
-	total := len(current) + len(carried)
-	var visible []artifactEntry
-	var folded []artifactEntry
-
-	if total <= maxFlatReceiptArtifacts {
-		visible = append(visible, current...)
-		visible = append(visible, carried...)
-	} else {
-		visible = append(visible, current...)
-		remainingSlots := maxFlatReceiptArtifacts - len(current)
-		if remainingSlots > 0 {
-			if remainingSlots > len(carried) {
-				remainingSlots = len(carried)
-			}
-			visible = append(visible, carried[:remainingSlots]...)
-			folded = carried[remainingSlots:]
-		} else {
-			folded = carried
-		}
-	}
-
-	var b strings.Builder
-	for i, entry := range visible {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString(entry.text)
-	}
-	if len(folded) > 0 {
-		if b.Len() > 0 {
-			b.WriteString("\n\n")
-		}
-		b.WriteString("<details>\n<summary>")
-		b.WriteString(i18n.Tf(lang, "receipt.artifacts.earlier_summary", len(folded)))
-		b.WriteString("</summary>\n\n")
-		for i, entry := range folded {
-			if i > 0 {
-				b.WriteByte('\n')
-			}
-			b.WriteString(entry.text)
-		}
-		b.WriteString("\n\n</details>")
-	}
-	return b.String()
 }

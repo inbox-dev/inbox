@@ -148,6 +148,7 @@
   "receipt.session.progress": "进度：%s",
   "receipt.session.quota": "额度：%s",
   "receipt.session.subtasks": "子任务（%d）：",
+  "receipt.session.subtasks_earlier_summary": "更早子任务（%d）",
   "receipt.session.subtasks_usage": "子任务汇总：%s",
   "receipt.session.terminal_resume": "在终端继续：",
   "receipt.status_prefix": "> 状态：",

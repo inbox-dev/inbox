@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -358,9 +359,9 @@ func TestFormatSubtasksSectionOrderedListMultipleItems(t *testing.T) {
 
 	wantZH := strings.Join([]string{
 		"- 子任务（3）：",
-		"  1. [mr1-readonly-review](/.inbox/tasks/mr1-readonly-review/receipt.md) (`closed` · `model-light/medium`)",
+		"  1. [mr3-readonly-review](/.inbox/tasks/mr3-readonly-review/receipt.md) (`queued`)",
 		"  2. [mr2-readonly-review](/.inbox/tasks/mr2-readonly-review/receipt.md) (`running` · `model-alt`)",
-		"  3. [mr3-readonly-review](/.inbox/tasks/mr3-readonly-review/receipt.md) (`queued`)",
+		"  3. [mr1-readonly-review](/.inbox/tasks/mr1-readonly-review/receipt.md) (`closed` · `model-light/medium`)",
 		"- 子任务汇总：input 200K · cache 1.2M · output 18K",
 		"",
 	}, "\n")
@@ -370,14 +371,71 @@ func TestFormatSubtasksSectionOrderedListMultipleItems(t *testing.T) {
 
 	wantEN := strings.Join([]string{
 		"- Subtasks (3):",
-		"  1. [mr1-readonly-review](/.inbox/tasks/mr1-readonly-review/receipt.md) (`closed` · `model-light/medium`)",
+		"  1. [mr3-readonly-review](/.inbox/tasks/mr3-readonly-review/receipt.md) (`queued`)",
 		"  2. [mr2-readonly-review](/.inbox/tasks/mr2-readonly-review/receipt.md) (`running` · `model-alt`)",
-		"  3. [mr3-readonly-review](/.inbox/tasks/mr3-readonly-review/receipt.md) (`queued`)",
+		"  3. [mr1-readonly-review](/.inbox/tasks/mr1-readonly-review/receipt.md) (`closed` · `model-light/medium`)",
 		"- Subtasks total: input 200K · cache 1.2M · output 18K",
 		"",
 	}, "\n")
 	if got := formatSubtasksSection(parentDir, "en"); got != wantEN {
 		t.Fatalf("formatSubtasksSection(en) mismatch:\n--- want ---\n%s\n--- got ---\n%s", wantEN, got)
+	}
+}
+
+func TestFormatSubtasksSectionFoldsBeyondSixNewestFirst(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	parentDir := p.Task("parent-many")
+	if err := os.MkdirAll(filepath.Join(parentDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 1; i <= 8; i++ {
+		id := fmt.Sprintf("sub-%d", i)
+		childDir := p.Task(id)
+		if err := os.MkdirAll(filepath.Join(childDir, ".run"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := workspace.WriteMeta(childDir, workspace.Meta{
+			Parent: "parent-many",
+			Usage:  json.RawMessage(`{"input_tokens":1000,"output_tokens":500}`),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := workspace.RecordSubtask(parentDir, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	gotZH := formatSubtasksSection(parentDir, "zh")
+	wantZH := strings.Join([]string{
+		"- 子任务（8）：",
+		"  1. [sub-8](/.inbox/tasks/sub-8/receipt.md) (`queued`)",
+		"  2. [sub-7](/.inbox/tasks/sub-7/receipt.md) (`queued`)",
+		"  3. [sub-6](/.inbox/tasks/sub-6/receipt.md) (`queued`)",
+		"  4. [sub-5](/.inbox/tasks/sub-5/receipt.md) (`queued`)",
+		"  5. [sub-4](/.inbox/tasks/sub-4/receipt.md) (`queued`)",
+		"  6. [sub-3](/.inbox/tasks/sub-3/receipt.md) (`queued`)",
+		"",
+		"  <details>",
+		"  <summary>更早子任务（2）</summary>",
+		"",
+		"  7. [sub-2](/.inbox/tasks/sub-2/receipt.md) (`queued`)",
+		"  8. [sub-1](/.inbox/tasks/sub-1/receipt.md) (`queued`)",
+		"",
+		"  </details>",
+		"- 子任务汇总：input 8.0K · output 4.0K",
+		"",
+	}, "\n")
+	if gotZH != wantZH {
+		t.Fatalf("formatSubtasksSection(zh) mismatch:\n--- want ---\n%s\n--- got ---\n%s", wantZH, gotZH)
+	}
+
+	gotEN := formatSubtasksSection(parentDir, "en")
+	if !strings.Contains(gotEN, "  <summary>Earlier subtasks (2)</summary>") {
+		t.Fatalf("expected English earlier subtasks fold summary:\n%s", gotEN)
 	}
 }
 

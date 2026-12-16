@@ -2,6 +2,15 @@
 
 All notable changes to Inbox are documented in this file.
 
+## [0.1.5](https://github.com/inbox-dev/inbox/compare/v0.1.4...v0.1.5) (2026-12-16)
+
+
+### Features
+
+* **runner,executor:** bind session-written project artifacts and exclude scratch from receipts ([#42](https://github.com/inbox-dev/inbox/issues/42)) ([5d021a4](https://github.com/inbox-dev/inbox/commit/5d021a468c20a5bc14f0413a65e6ae5c7c174915))
+* **runner,workspace:** add keep trigger-ideas memory with pre-start recall ([#39](https://github.com/inbox-dev/inbox/issues/39)) ([2df2926](https://github.com/inbox-dev/inbox/commit/2df292636b155704005fdc1d7eb4ec492aea12a3))
+* **vscode,runner,sdk:** keyboard-first hub, task-bound split guard, external binary open, and English-only commands ([#41](https://github.com/inbox-dev/inbox/issues/41)) ([6b83950](https://github.com/inbox-dev/inbox/commit/6b839508aa9cb9bfbbc9f67ab4fb6b74ad0f18d2))
+
 ## [0.1.4](https://github.com/inbox-dev/inbox/compare/v0.1.3...v0.1.4) (2026-12-15)
 
 

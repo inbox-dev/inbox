@@ -90,8 +90,8 @@ func consumeRemoteTaskEdits(remoteDir, remotePath string, task workspace.Task, c
 	candidates := append([]string{remotePath}, findConflictCopies(remotePath)...)
 	for i, cand := range candidates {
 		isConflict := i > 0
-		data, err := os.ReadFile(cand)
-		if err != nil {
+		data, ready, err := readRemoteFile(cand)
+		if err != nil || !ready {
 			continue
 		}
 		h := hashBytes(data)
@@ -130,9 +130,13 @@ func hasUnconsumedDraft(path string, rec fileRecord) bool {
 	if rec.RemoteHash == "" {
 		return false
 	}
-	data, err := os.ReadFile(path)
+	data, ready, err := readRemoteFile(path)
 	if err != nil {
 		return false
+	}
+	if !ready {
+		// Treat a dataless cloud stub mid-download as protected so we never clobber an inbound mobile edit.
+		return true
 	}
 	h := hashBytes(data)
 	return h != rec.RemoteHash && h != rec.TakenHash

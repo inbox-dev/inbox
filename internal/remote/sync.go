@@ -18,7 +18,7 @@ import (
 var nowFunc = time.Now
 
 // Sync mirrors active workspace tasks into the user's configured sync directory
-// and ingests edits, replies, drop-box requests, and on-demand pull requests back.
+// and ingests edits, replies, and opt-in pull requests back.
 func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 	if !cfg.Remote.Enabled {
 		return nil
@@ -45,9 +45,6 @@ func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 	}
 	now := nowFunc().Unix()
 	var errs []error
-	if err := syncDropBox(p, remoteDir, cfg, now); err != nil {
-		errs = append(errs, err)
-	}
 	if err := syncNewDoc(p, remoteDir, cfg, &st, now); err != nil {
 		errs = append(errs, err)
 	}
@@ -58,8 +55,9 @@ func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 	if err := syncActiveTasks(p, remoteDir, cfg, &st, activeCache, now); err != nil {
 		errs = append(errs, err)
 	}
-	syncProjectIndexes(p, remoteDir, &st)
-	evictExpiredCache(remoteDir, cfg, &st, activeCache, now)
+	cleanupRetiredIndexMirrors(remoteDir, &st)
+	cleanupRetiredRootExtras(remoteDir, &st)
+	evictStaleCache(remoteDir, cfg, &st, activeCache, now)
 	hideEmptyLaterDir(remoteDir, cfg.ViewStyle)
 	if err := saveState(p, st); err != nil {
 		errs = append(errs, err)
@@ -98,7 +96,7 @@ func Status(p workspace.Paths, cfg settings.Config) StatusSnapshot {
 
 func ensureRemoteDirs(remoteDir, viewStyle string) error {
 	views := workspace.ViewsForStyle(viewStyle)
-	for _, sub := range []string{"", "new", views.Action, views.Doing, views.Done} {
+	for _, sub := range []string{"", views.Action, views.Doing, views.Done} {
 		dir := remoteDir
 		if sub != "" {
 			dir = filepath.Join(remoteDir, sub)
@@ -110,6 +108,18 @@ func ensureRemoteDirs(remoteDir, viewStyle string) error {
 	return nil
 }
 
+func cleanupRetiredRootExtras(remoteDir string, st *syncState) {
+	dropDir := filepath.Join(remoteDir, "new")
+	if entries, err := os.ReadDir(dropDir); err == nil && len(entries) == 0 {
+		_ = os.Remove(dropDir)
+	}
+	if st.Pull.RemoteHash != "" && st.Pull.TakenHash == "" {
+		if removeIfUnmodified(filepath.Join(remoteDir, "pull.md"), st.Pull.RemoteHash, remoteDir) {
+			st.Pull = fileRecord{}
+		}
+	}
+}
+
 func hideEmptyLaterDir(remoteDir, viewStyle string) {
 	laterDir := filepath.Join(remoteDir, workspace.ViewsForStyle(viewStyle).Later)
 	entries, err := os.ReadDir(laterDir)
@@ -118,46 +128,13 @@ func hideEmptyLaterDir(remoteDir, viewStyle string) {
 	}
 }
 
-func syncDropBox(p workspace.Paths, remoteDir string, cfg settings.Config, now int64) error {
-	dropDir := filepath.Join(remoteDir, "new")
-	entries, err := os.ReadDir(dropDir)
-	if err != nil {
-		return err
-	}
-	quietSec := min(cfg.Remote.EffectiveQuietSeconds(), 2)
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".md") || strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		path := filepath.Join(dropDir, entry.Name())
-		if !isQuietFile(path, quietSec, now) {
-			continue
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil || strings.TrimSpace(string(raw)) == "" {
-			continue
-		}
-		rewritten, err := copyRemoteImages(remoteDir, path, filepath.Join(p.Queue(), ".attachments"), ".inbox/queue/.attachments/", string(raw))
-		if err != nil {
-			return err
-		}
-		qName := fmt.Sprintf("remote-drop-%s.md", hashString(entry.Name() + "\n" + rewritten)[:12])
-		if err := workspace.AtomicWrite(filepath.Join(p.Queue(), qName), []byte(strings.TrimRight(rewritten, "\n")+"\n"), 0600); err != nil {
-			return err
-		}
-		_ = os.Remove(path)
-		slog.Info("remote drop-box intake", "file", entry.Name(), "queued", qName)
-	}
-	return nil
-}
-
 func syncNewDoc(p workspace.Paths, remoteDir string, cfg settings.Config, st *syncState, now int64) error {
 	mode := cfg.Remote.EffectiveSubmitMode()
 	newPath := filepath.Join(remoteDir, "new.md")
 	desired := appendNewControls(string(templates.ComposeForConfig(cfg)), mode)
 	desiredHash := hashString(desired)
 
-	raw, err := os.ReadFile(newPath)
+	raw, ready, err := readRemoteFile(newPath)
 	if errors.Is(err, os.ErrNotExist) {
 		if writeErr := workspace.AtomicWrite(newPath, []byte(desired), 0600); writeErr != nil {
 			return writeErr
@@ -167,6 +144,9 @@ func syncNewDoc(p workspace.Paths, remoteDir string, cfg settings.Config, st *sy
 	}
 	if err != nil {
 		return err
+	}
+	if !ready {
+		return nil
 	}
 	curHash := hashBytes(raw)
 	if curHash != st.New.RemoteHash && curHash != st.New.TakenHash {
@@ -194,7 +174,8 @@ func handleNewEdit(p workspace.Paths, remoteDir, newPath, raw, curHash, desired,
 	if err != nil {
 		return err
 	}
-	qName := fmt.Sprintf("remote-new-%s.md", hashString(rewritten)[:12])
+	// Use the canonical request-<12hex>.md prefix so runner auto-names and classifies the task.
+	qName := fmt.Sprintf("request-%s.md", hashString(rewritten)[:12])
 	if err := workspace.AtomicWrite(filepath.Join(p.Queue(), qName), []byte(rewritten), 0600); err != nil {
 		return err
 	}

@@ -38,16 +38,11 @@ func defaultPullTemplate(mode string) string {
 func syncPullDoc(p workspace.Paths, remoteDir string, cfg settings.Config, st *syncState, now int64) error {
 	mode := cfg.Remote.EffectiveSubmitMode()
 	pullPath := filepath.Join(remoteDir, "pull.md")
-	raw, err := os.ReadFile(pullPath)
+	raw, ready, err := readRemoteFile(pullPath)
 	if errors.Is(err, os.ErrNotExist) {
-		doc := defaultPullTemplate(mode)
-		if writeErr := workspace.AtomicWrite(pullPath, []byte(doc), 0600); writeErr != nil {
-			return writeErr
-		}
-		st.Pull = fileRecord{RelPath: "pull.md", RemoteHash: hashString(doc), LastWrittenAt: now}
 		return nil
 	}
-	if err != nil {
+	if err != nil || !ready {
 		return err
 	}
 	curHash := hashBytes(raw)

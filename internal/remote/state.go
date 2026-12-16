@@ -1,15 +1,20 @@
 package remote
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
@@ -153,4 +158,28 @@ func conflictBaseStem(name string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// readRemoteFile reads a file from the cloud sync folder. On macOS iCloud Drive,
+// a freshly synced dataless stub can transiently return EDEADLK; in that case
+// we trigger a best-effort background download and report ready=false.
+func readRemoteFile(path string) (data []byte, ready bool, err error) {
+	data, err = os.ReadFile(path)
+	if err == nil {
+		return data, true, nil
+	}
+	if errors.Is(err, syscall.EDEADLK) {
+		triggerCloudDownload(path)
+		return nil, false, nil
+	}
+	return nil, false, err
+}
+
+func triggerCloudDownload(path string) {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = exec.CommandContext(ctx, "brctl", "download", path).Run()
 }

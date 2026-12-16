@@ -224,7 +224,7 @@ func TestSyncQuietModeVerbatimOverwrite(t *testing.T) {
 	}
 }
 
-func TestSyncNewDocAndDropBoxIntake(t *testing.T) {
+func TestSyncNewDocAnonymousQueueAndCleanLayout(t *testing.T) {
 	p, remoteDir, cfg := setupRemoteWorkspace(t)
 	origNow := nowFunc
 	curTime := time.Now().Add(10 * time.Second)
@@ -234,28 +234,29 @@ func TestSyncNewDocAndDropBoxIntake(t *testing.T) {
 	if err := Sync(context.Background(), p, cfg); err != nil {
 		t.Fatal(err)
 	}
-	// 1. Submit via new.md checkbox.
+	// Root stays clean: no duplicate new/ folder, no default pull.md, no raw HTML comments in new.md.
+	if _, err := os.Stat(filepath.Join(remoteDir, "new")); !os.IsNotExist(err) {
+		t.Fatalf("expected no duplicate new/ folder in remote root")
+	}
+	if _, err := os.Stat(filepath.Join(remoteDir, "pull.md")); !os.IsNotExist(err) {
+		t.Fatalf("expected pull.md to stay opt-in (not created by default)")
+	}
 	newPath := filepath.Join(remoteDir, "new.md")
 	rawNew, err := os.ReadFile(newPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	editedNew := strings.Replace(string(rawNew), "- [ ] send", "- [x] send", 1) + "\nSummarize weekly metrics\n"
-	if err := os.WriteFile(newPath, []byte(editedNew), 0600); err != nil {
-		t.Fatal(err)
+	if strings.Contains(string(rawNew), "<!--") {
+		t.Fatalf("expected clean new.md without raw HTML comments, got:\n%s", string(rawNew))
 	}
-	// 2. Submit via new/ drop-box (e.g. iOS Shortcut) with an attached image.
-	imgPath := filepath.Join(remoteDir, "new", "shot.png")
+	imgPath := filepath.Join(remoteDir, "shot.png")
 	if err := os.WriteFile(imgPath, []byte("fakepngbytes"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	dropPath := filepath.Join(remoteDir, "new", "voice-note.md")
-	if err := os.WriteFile(dropPath, []byte("Check this screenshot\n\n![shot](shot.png)\n"), 0600); err != nil {
+	editedNew := strings.Replace(string(rawNew), "- [ ] send", "- [x] send", 1) + "\nSummarize weekly metrics\n\n![shot](shot.png)\n"
+	if err := os.WriteFile(newPath, []byte(editedNew), 0600); err != nil {
 		t.Fatal(err)
 	}
-	oldMod := curTime.Add(-5 * time.Second)
-	_ = os.Chtimes(dropPath, oldMod, oldMod)
-
 	if err := Sync(context.Background(), p, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -263,17 +264,14 @@ func TestSyncNewDocAndDropBoxIntake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mdCount := 0
+	var queuedNames []string
 	for _, e := range entries {
 		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
-			mdCount++
+			queuedNames = append(queuedNames, e.Name())
 		}
 	}
-	if mdCount != 2 {
-		t.Fatalf("expected 2 queued requests (new.md + drop-box), got %d", mdCount)
-	}
-	if _, err := os.Stat(dropPath); !os.IsNotExist(err) {
-		t.Fatalf("expected drop-box file removed after intake")
+	if len(queuedNames) != 1 || !strings.HasPrefix(queuedNames[0], "request-") || len(strings.TrimSuffix(strings.TrimPrefix(queuedNames[0], "request-"), ".md")) != 12 {
+		t.Fatalf("expected single canonical request-<12hex>.md queue file for auto-naming, got %v", queuedNames)
 	}
 	resetNew, _ := os.ReadFile(newPath)
 	if !strings.Contains(string(resetNew), "- [ ] send") || strings.Contains(string(resetNew), "Summarize weekly metrics") {
@@ -305,23 +303,22 @@ func TestSyncArtifactsPullAndTTLEviction(t *testing.T) {
 	if err := Sync(context.Background(), p, cfg); err != nil {
 		t.Fatal(err)
 	}
-	// Small artifact and INDEX mirrored to exact matching path + link rewritten to ../projects/...
+	// Small .md artifact mirrored to exact matching path + link rewritten to ../projects/...;
+	// project INDEX files are NOT spammed into remote.
 	if _, err := os.Stat(filepath.Join(remoteDir, "projects", "demo", "artifacts", "brief.md")); err != nil {
 		t.Fatalf("expected active small artifact mirrored: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(remoteDir, "projects", "INDEX.md")); err != nil {
-		t.Fatalf("expected projects/INDEX.md mirrored: %v", err)
+	if _, err := os.Stat(filepath.Join(remoteDir, "projects", "INDEX.md")); !os.IsNotExist(err) {
+		t.Fatalf("expected projects/INDEX.md NOT auto-mirrored by default")
 	}
 	mirroredReceipt, _ := os.ReadFile(filepath.Join(remoteDir, "done", "art-task.md"))
 	if !strings.Contains(string(mirroredReceipt), "](../projects/demo/artifacts/brief.md)") {
 		t.Fatalf("expected portable relative link in mirrored receipt:\n%s", string(mirroredReceipt))
 	}
 
-	// Pull progress.log on-demand via pull.md + reject path traversal / config.json.
+	// Opt-in pull.md: user creates pull.md to pull progress.log on-demand + reject traversal / config.json.
 	pullPath := filepath.Join(remoteDir, "pull.md")
-	pullRaw, _ := os.ReadFile(pullPath)
-	pullReq := strings.Replace(string(pullRaw), "- [ ] pull", "- [x] pull", 1) +
-		"\ntasks/task-art/progress.log\n../outside.txt\nsettings/config.json\n"
+	pullReq := "# Pull to Cloud\n\n- [x] pull\n\ntasks/task-art/progress.log\n../outside.txt\nsettings/config.json\n"
 	if err := os.WriteFile(pullPath, []byte(pullReq), 0600); err != nil {
 		t.Fatal(err)
 	}

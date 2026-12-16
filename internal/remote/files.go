@@ -14,47 +14,25 @@ import (
 
 var mdLinkRE = regexp.MustCompile(`(!?\[[^\]]*\]\()([^)\s]+)(\))`)
 
-func syncProjectIndexes(p workspace.Paths, remoteDir string, st *syncState) {
-	candidates := []string{"projects/INDEX.md"}
-	if entries, err := os.ReadDir(p.ProjectsDir()); err == nil {
-		for _, entry := range entries {
-			if entry.IsDir() {
-				candidates = append(candidates, filepath.ToSlash(filepath.Join("projects", entry.Name(), "INDEX.md")))
-			}
-		}
-	}
-	seen := map[string]bool{}
-	for _, rel := range candidates {
-		src := filepath.Join(p.Root, filepath.FromSlash(rel))
-		data, err := os.ReadFile(src)
-		if err != nil {
-			continue
-		}
-		seen[rel] = true
-		h := hashBytes(data)
-		dst := filepath.Join(remoteDir, filepath.FromSlash(rel))
-		if st.Index[rel] == h {
-			if _, statErr := os.Stat(dst); statErr == nil {
-				continue
-			}
-		}
-		if err := workspace.AtomicWrite(dst, data, 0600); err == nil {
-			st.Index[rel] = h
-		}
-	}
+var autoMirrorExts = map[string]bool{
+	".md": true, ".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true, ".svg": true,
+}
+
+func cleanupRetiredIndexMirrors(remoteDir string, st *syncState) {
 	for rel, prevHash := range st.Index {
-		if seen[rel] {
-			continue
+		if removeIfUnmodified(filepath.Join(remoteDir, filepath.FromSlash(rel)), prevHash, remoteDir) {
+			delete(st.Index, rel)
 		}
-		removeIfUnmodified(filepath.Join(remoteDir, filepath.FromSlash(rel)), prevHash, remoteDir)
-		delete(st.Index, rel)
 	}
 }
 
-// mirrorTaskFiles copies small local attachments and project artifacts referenced
-// in an active receipt to matching paths inside remoteDir and rewrites links
-// to portable relative paths (../...) for mirrored targets.
+// mirrorTaskFiles copies small human-readable Markdown/image files referenced by
+// active action/done receipts to matching paths inside remoteDir and rewrites
+// their links to portable relative paths (../...).
 func mirrorTaskFiles(p workspace.Paths, task workspace.Task, receipt, remoteDir string, cfg settings.Config, st *syncState, activeCache map[string]bool, now int64) string {
+	if task.Status == "later" || task.Status == "running" {
+		return receipt
+	}
 	maxBytes := int64(cfg.Remote.EffectiveMaxArtifactKB()) * 1024
 	return mdLinkRE.ReplaceAllStringFunc(receipt, func(match string) string {
 		parts := mdLinkRE.FindStringSubmatch(match)
@@ -78,29 +56,29 @@ func resolveMirrorTarget(p workspace.Paths, task workspace.Task, href string) (l
 		return "", "", false
 	}
 	cleanHref := strings.SplitN(strings.SplitN(href, "#", 2)[0], "?", 2)[0]
+	if !autoMirrorExts[strings.ToLower(filepath.Ext(cleanHref))] {
+		return "", "", false
+	}
 	if strings.HasPrefix(cleanHref, "/projects/") {
 		return safeLocalFile(p.Root, strings.TrimPrefix(cleanHref, "/"))
 	}
 	taskPrefix := "/.inbox/tasks/" + task.ID + "/"
 	if strings.HasPrefix(cleanHref, taskPrefix) {
-		return resolveTaskLocalTarget(p, task.ID, strings.TrimPrefix(cleanHref, taskPrefix))
+		return resolveTaskAttachmentTarget(p, task.ID, strings.TrimPrefix(cleanHref, taskPrefix))
 	}
-	if strings.HasPrefix(cleanHref, "attachments/") || strings.HasPrefix(cleanHref, "scratch/") {
-		return resolveTaskLocalTarget(p, task.ID, cleanHref)
+	if strings.HasPrefix(cleanHref, "attachments/") {
+		return resolveTaskAttachmentTarget(p, task.ID, cleanHref)
 	}
 	return "", "", false
 }
 
-func resolveTaskLocalTarget(p workspace.Paths, taskID, sub string) (string, string, bool) {
+func resolveTaskAttachmentTarget(p workspace.Paths, taskID, sub string) (string, string, bool) {
 	sub = filepath.ToSlash(filepath.Clean(sub))
-	if strings.HasPrefix(sub, "../") || sub == ".." {
+	if strings.HasPrefix(sub, "../") || sub == ".." || !strings.HasPrefix(sub, "attachments/") {
 		return "", "", false
 	}
-	if strings.HasPrefix(sub, "attachments/") || strings.HasPrefix(sub, "scratch/") {
-		local := filepath.Join(p.Task(taskID), filepath.FromSlash(sub))
-		return local, filepath.ToSlash(filepath.Join("tasks", taskID, sub)), true
-	}
-	return "", "", false
+	local := filepath.Join(p.Task(taskID), filepath.FromSlash(sub))
+	return local, filepath.ToSlash(filepath.Join("tasks", taskID, sub)), true
 }
 
 func safeLocalFile(root, rel string) (string, string, bool) {
@@ -122,7 +100,7 @@ func ensureMirroredFile(p workspace.Paths, localPath, remoteDir, remoteRel strin
 	}
 	dst := filepath.Join(remoteDir, filepath.FromSlash(remoteRel))
 	if existing, ok := st.Cache[remoteRel]; ok {
-		if curRemote, readErr := os.ReadFile(dst); readErr == nil && hashBytes(curRemote) != existing.Hash {
+		if curRemote, ready, readErr := readRemoteFile(dst); readErr == nil && ready && hashBytes(curRemote) != existing.Hash {
 			return remoteRel, true
 		}
 	}
@@ -146,7 +124,7 @@ func ensureMirroredFile(p workspace.Paths, localPath, remoteDir, remoteRel strin
 	return remoteRel, true
 }
 
-func evictExpiredCache(remoteDir string, cfg settings.Config, st *syncState, activeCache map[string]bool, now int64) {
+func evictStaleCache(remoteDir string, cfg settings.Config, st *syncState, activeCache map[string]bool, now int64) {
 	ttl := int64(cfg.Remote.EffectiveCacheDays()) * 86400
 	keys := make([]string, 0, len(st.Cache))
 	for k := range st.Cache {
@@ -158,7 +136,8 @@ func evictExpiredCache(remoteDir string, cfg settings.Config, st *syncState, act
 			continue
 		}
 		rec := st.Cache[rel]
-		if now-rec.SyncedAt < ttl {
+		// Explicitly pulled files live until TTL; unreferenced auto-mirrored files clean up immediately.
+		if rec.Pulled && now-rec.SyncedAt < ttl {
 			continue
 		}
 		if removeIfUnmodified(filepath.Join(remoteDir, filepath.FromSlash(rel)), rec.Hash, remoteDir) {
@@ -172,11 +151,11 @@ func removeIfUnmodified(path, expectedHash, stopRoot string) bool {
 }
 
 func removeIfUnmodifiedOrTaken(path, expectedHash, takenHash, stopRoot string) bool {
-	data, err := os.ReadFile(path)
+	data, ready, err := readRemoteFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return true
 	}
-	if err != nil {
+	if err != nil || !ready {
 		return false
 	}
 	curHash := hashBytes(data)
@@ -227,8 +206,8 @@ func copyRemoteImages(remoteDir, docPath, destDir, linkPrefix, body string) (str
 		if !isSubPath(remoteDir, src) {
 			return match
 		}
-		data, err := os.ReadFile(src)
-		if err != nil || len(data) > 15*1024*1024 {
+		data, ready, err := readRemoteFile(src)
+		if err != nil || !ready || len(data) > 15*1024*1024 {
 			return match
 		}
 		name := "remote-" + hashBytes(data)[:12] + strings.ToLower(filepath.Ext(src))

@@ -60,24 +60,22 @@ func extractReplyHeadingLine(text string, headLen int) string {
 }
 
 func appendNewControls(template, mode string) string {
-	text := normalizeNewlines(template)
-	if mode != "checkbox" {
-		return text
-	}
-	if hasControlCheckbox(text, "send") {
-		return text
-	}
-	return strings.TrimRight(text, "\n") + "\n\n" + newCheckboxBlock
-}
-
-func hasControlCheckbox(text, name string) bool {
-	for _, line := range strings.Split(normalizeNewlines(text), "\n") {
-		m := checkboxLineRE.FindStringSubmatch(line)
-		if len(m) == 3 && strings.EqualFold(m[2], name) {
-			return true
+	fm, body := workspace.ReadDocument(normalizeNewlines(template))
+	cleaned := strings.TrimSpace(htmlCommentRE.ReplaceAllString(body, ""))
+	var out string
+	if mode == "checkbox" {
+		if cleaned != "" {
+			out = cleaned + "\n\n" + newCheckboxBlock
+		} else {
+			out = "\n" + newCheckboxBlock
 		}
+	} else {
+		out = cleaned + "\n"
 	}
-	return false
+	if len(fm) > 0 {
+		return workspace.Document(fm, out)
+	}
+	return out
 }
 
 func stripControlLines(text string) string {

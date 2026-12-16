@@ -1,10 +1,15 @@
 name: Release Please
 
 on:
+  workflow_dispatch:
+  # Only auto-run on main when a merged Release PR updates the manifest so
+  # tags and GitHub Releases are created automatically without opening Release
+  # PRs on ordinary pushes to main.
   push:
     branches:
       - main
-  workflow_dispatch:
+    paths:
+      - '.release-please-manifest.json'
 
 permissions:
   contents: write

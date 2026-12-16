@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/inbox-dev/inbox/compare/vscode-v1.0.2...vscode-v1.1.0) (2026-12-16)
+
+
+### Features
+
+* **vscode,runner,sdk:** keyboard-first hub, task-bound split guard, external binary open, and English-only commands ([#41](https://github.com/inbox-dev/inbox/issues/41)) ([6b83950](https://github.com/inbox-dev/inbox/commit/6b839508aa9cb9bfbbc9f67ab4fb6b74ad0f18d2))
+
 ## [1.0.2](https://github.com/inbox-dev/inbox/compare/vscode-v1.0.1...vscode-v1.0.2) (2026-12-11)
 
 

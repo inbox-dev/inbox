@@ -167,6 +167,7 @@ func collectRoundArtifacts(explicit []artifactEntry, summaryBody, taskDir, wsRoo
 		scope.bindEntryLinks(entry)
 		addEntry(entry)
 	}
+	out, _ = sortArtifactEntriesNewestFirst(out, taskDir, wsRoot)
 	return out
 }
 

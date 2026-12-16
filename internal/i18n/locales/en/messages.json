@@ -148,6 +148,7 @@
   "receipt.session.progress": "Progress: %s",
   "receipt.session.quota": "Quota: %s",
   "receipt.session.subtasks": "Subtasks (%d):",
+  "receipt.session.subtasks_earlier_summary": "Earlier subtasks (%d)",
   "receipt.session.subtasks_usage": "Subtasks total: %s",
   "receipt.session.terminal_resume": "Continue in terminal:",
   "receipt.status_prefix": "> Status: ",

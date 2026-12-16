@@ -12,7 +12,10 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-const childRequestExcerptMaxRunes = 60
+const (
+	childRequestExcerptMaxRunes = 60
+	maxFlatReceiptSubtasks      = 6
+)
 
 func formatParentTaskLine(taskDir, parentID, lang string) string {
 	parentID = strings.TrimSpace(parentID)
@@ -33,7 +36,8 @@ func formatSubtasksSection(parentTaskDir, lang string) string {
 	items := make([]string, 0, len(refs))
 	var sumIn, sumCache, sumOut float64
 	hasUsage := false
-	for _, ref := range refs {
+	for i := len(refs) - 1; i >= 0; i-- {
+		ref := refs[i]
 		childDir := filepath.Join(tasksDir, ref.ID)
 		receiptPath := filepath.Join(childDir, "receipt.md")
 		status := "queued"
@@ -48,10 +52,25 @@ func formatSubtasksSection(parentTaskDir, lang string) string {
 		}
 		items = append(items, formatSubtaskItem(ref.ID, childDir, receiptPath, parentTaskDir, status, meta))
 	}
+	visible := items
+	var folded []string
+	if len(items) > maxFlatReceiptSubtasks {
+		visible = items[:maxFlatReceiptSubtasks]
+		folded = items[maxFlatReceiptSubtasks:]
+	}
 	var b strings.Builder
 	b.WriteString("- " + i18n.Tf(lang, "receipt.session.subtasks", len(refs)) + "\n")
-	for i, item := range items {
+	for i, item := range visible {
 		fmt.Fprintf(&b, "  %d. %s\n", i+1, item)
+	}
+	if len(folded) > 0 {
+		b.WriteString("\n  <details>\n  <summary>")
+		b.WriteString(i18n.Tf(lang, "receipt.session.subtasks_earlier_summary", len(folded)))
+		b.WriteString("</summary>\n\n")
+		for i, item := range folded {
+			fmt.Fprintf(&b, "  %d. %s\n", len(visible)+i+1, item)
+		}
+		b.WriteString("\n  </details>\n")
 	}
 	if hasUsage {
 		parts := []string{"input " + formatTokenCount(sumIn)}

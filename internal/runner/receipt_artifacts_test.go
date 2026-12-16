@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -146,8 +147,8 @@ func TestMergePreviousReceiptArtifactsFoldsAndUnwrapsAcrossRounds(t *testing.T) 
 	round2Body := "## 摘要\n\n第 2 轮。\n\n## 产物\n\n- MR !10: [MR !10](https://gitlab.example.com/repo/-/merge_requests/10)\n"
 	merged2 := mergePreviousReceiptArtifacts(round2Body, taskDir, wsRoot, "zh")
 
-	if !strings.Contains(merged2, "<details>\n<summary>更早产物（2）</summary>\n\n") {
-		t.Fatalf("expected 2 earliest artifacts folded in round 2:\n%s", merged2)
+	if !strings.Contains(merged2, "<details>\n<summary>更早产物（4）</summary>\n\n") {
+		t.Fatalf("expected 4 earliest artifacts folded in round 2:\n%s", merged2)
 	}
 	if strings.Count(merged2, "<details>") != 1 {
 		t.Fatalf("expected single details block in round 2:\n%s", merged2)
@@ -161,8 +162,8 @@ func TestMergePreviousReceiptArtifactsFoldsAndUnwrapsAcrossRounds(t *testing.T) 
 	round3Body := "## 摘要\n\n第 3 轮。\n\n## 产物\n\n- MR !11: [MR !11](https://gitlab.example.com/repo/-/merge_requests/11)\n"
 	merged3 := mergePreviousReceiptArtifacts(round3Body, taskDir, wsRoot, "zh")
 
-	if !strings.Contains(merged3, "<details>\n<summary>更早产物（3）</summary>\n\n") {
-		t.Fatalf("expected 3 earliest artifacts folded in round 3 without double-wrapping:\n%s", merged3)
+	if !strings.Contains(merged3, "<details>\n<summary>更早产物（5）</summary>\n\n") {
+		t.Fatalf("expected 5 earliest artifacts folded in round 3 without double-wrapping:\n%s", merged3)
 	}
 	if strings.Count(merged3, "<details>") != 1 {
 		t.Fatalf("expected single details block in round 3:\n%s", merged3)
@@ -273,5 +274,65 @@ status: review
 		if !strings.Contains(merged, want) {
 			t.Fatalf("expected %q to be carried forward:\n%s", want, merged)
 		}
+	}
+}
+
+func TestSingleRoundArtifactsSortNewestFirstAndFoldBeyondSix(t *testing.T) {
+	wsRoot := t.TempDir()
+	taskDir := filepath.Join(wsRoot, ".inbox", "tasks", "task-single-round")
+	artDir := filepath.Join(wsRoot, "projects", "demo", "artifacts")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(artDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	baseTime := time.Now().Add(-10 * time.Minute)
+	var bullets strings.Builder
+	for i := 1; i <= 8; i++ {
+		name := fmt.Sprintf("report-%d.md", i)
+		p := filepath.Join(artDir, name)
+		if err := os.WriteFile(p, []byte("ok\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mt := baseTime.Add(time.Duration(i) * time.Minute)
+		if err := os.Chtimes(p, mt, mt); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&bullets, "- [%s](/projects/demo/artifacts/%s)\n", name, name)
+	}
+
+	body := "## 摘要\n\n本轮产出 8 份报告。\n\n## 产物\n\n" + bullets.String()
+	merged := mergePreviousReceiptArtifacts(body, taskDir, wsRoot, "zh")
+
+	if !strings.Contains(merged, "<details>\n<summary>更早产物（2）</summary>\n\n") {
+		t.Fatalf("expected 2 oldest artifacts folded:\n%s", merged)
+	}
+	detailsIdx := strings.Index(merged, "<details>")
+	if detailsIdx < 0 {
+		t.Fatalf("missing <details> block:\n%s", merged)
+	}
+	visiblePart := merged[:detailsIdx]
+	foldedPart := merged[detailsIdx:]
+
+	// Visible part should be report-8 down to report-3 in newest-to-oldest order.
+	prevIdx := -1
+	for i := 8; i >= 3; i-- {
+		needle := fmt.Sprintf("report-%d.md", i)
+		idx := strings.Index(visiblePart, needle)
+		if idx < 0 {
+			t.Fatalf("expected %s in visible part:\n%s", needle, visiblePart)
+		}
+		if idx < prevIdx {
+			t.Fatalf("expected %s after newer report in visible part:\n%s", needle, visiblePart)
+		}
+		prevIdx = idx
+	}
+	// Folded part should contain report-2 then report-1.
+	idx2 := strings.Index(foldedPart, "report-2.md")
+	idx1 := strings.Index(foldedPart, "report-1.md")
+	if idx2 < 0 || idx1 < 0 || idx2 > idx1 {
+		t.Fatalf("expected report-2.md before report-1.md in folded part:\n%s", foldedPart)
 	}
 }

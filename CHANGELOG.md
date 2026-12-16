@@ -2,6 +2,13 @@
 
 All notable changes to Inbox are documented in this file.
 
+## [0.1.6](https://github.com/inbox-dev/inbox/compare/v0.1.5...v0.1.6) (2026-12-16)
+
+
+### Features
+
+* **deploy,doctor:** auto-sync local clients in deploy-local.sh and downgrade release lag to info ([#43](https://github.com/inbox-dev/inbox/issues/43)) ([265f1f4](https://github.com/inbox-dev/inbox/commit/265f1f441f386b23f3d97581474083704a65327a))
+
 ## [0.1.5](https://github.com/inbox-dev/inbox/compare/v0.1.4...v0.1.5) (2026-12-16)
 
 

@@ -1,5 +1,5 @@
 {
-  ".": "0.1.5",
+  ".": "0.1.6",
   "clients/vscode": "1.1.0",
   "clients/obsidian": "1.1.0"
 }

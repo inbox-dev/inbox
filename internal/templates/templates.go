@@ -3,9 +3,10 @@ package templates
 import (
 	"bytes"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,9 @@ import (
 
 //go:embed contract.md
 var defaultContract []byte
+
+//go:embed sounds/*.wav
+var defaultSounds embed.FS
 
 // Hashes of previously shipped stock contracts that may be upgraded
 // automatically. User-edited contracts are never overwritten.
@@ -134,9 +138,41 @@ func Install(p workspace.Paths, language string, configs ...settings.Config) err
 	}
 	mcp := filepath.Join(p.Root, "settings", "mcp.json")
 	if _, err := os.Lstat(mcp); os.IsNotExist(err) {
-		return workspace.AtomicWrite(mcp, []byte("{}\n"), 0600)
+		if err := workspace.AtomicWrite(mcp, []byte("{}\n"), 0600); err != nil {
+			return err
+		}
 	} else if err != nil {
 		return err
+	}
+	return installSounds(p)
+}
+
+func installSounds(p workspace.Paths) error {
+	entries, err := fs.ReadDir(defaultSounds, "sounds")
+	if err != nil {
+		return err
+	}
+	soundsDir := filepath.Join(p.Root, "settings", "sounds")
+	if err := os.MkdirAll(soundsDir, 0700); err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		target := filepath.Join(soundsDir, entry.Name())
+		if _, err := os.Lstat(target); err == nil {
+			continue
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		data, err := defaultSounds.ReadFile("sounds/" + entry.Name())
+		if err != nil {
+			return err
+		}
+		if err := workspace.AtomicWrite(target, data, 0600); err != nil {
+			return err
+		}
 	}
 	return nil
 }

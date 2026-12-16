@@ -207,7 +207,7 @@ func Defaults() Config {
 		Engines:          defaultEngines(),
 		NativeConfigMode: "inherit", Editor: "auto",
 		PollSeconds: 2, QuietSeconds: 5, ReviewSeconds: 3600,
-		ScratchDays: 14, Notifications: true, NotificationSound: map[string]string{},
+		ScratchDays: 14, Notifications: true, NotificationSound: defaultNotificationSounds(),
 		Phone:   Phone{Account: "iCloud", Folder: "Inbox"},
 		Plugins: map[string]PluginConfig{"dreaming": {}},
 	}

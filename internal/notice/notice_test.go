@@ -95,6 +95,7 @@ func TestDarwinNotifierArgsAndViewTargets(t *testing.T) {
 
 	// 1. Default editor uses portable file:// URI and safe argument vector.
 	cfg := settings.Defaults()
+	cfg.NotificationSound = nil
 	cfg.NotificationCommand = command
 	if err := Send(context.Background(), cfg, root, "task-1", "review"); err != nil {
 		t.Fatal(err)
@@ -258,6 +259,7 @@ func TestDarwinNotifierDiscoveryAndNoOsascriptFallback(t *testing.T) {
 	}
 	defaultMacNotifiers = []string{brewNotifier}
 	cfg := settings.Defaults()
+	cfg.NotificationSound = nil
 	if err := Send(context.Background(), cfg, root, "task-path", "review"); err != nil || len(calls) != 1 || calls[0] != pathNotifier {
 		t.Fatalf("expected PATH notifier, err=%v calls=%v", err, calls)
 	}

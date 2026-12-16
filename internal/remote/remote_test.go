@@ -274,8 +274,22 @@ func TestSyncNewDocAnonymousQueueAndCleanLayout(t *testing.T) {
 		t.Fatalf("expected single canonical request-<12hex>.md queue file for auto-naming, got %v", queuedNames)
 	}
 	resetNew, _ := os.ReadFile(newPath)
-	if !strings.Contains(string(resetNew), "- [ ] send") || strings.Contains(string(resetNew), "Summarize weekly metrics") {
-		t.Fatalf("expected new.md reset cleanly, got:\n%s", string(resetNew))
+	if !strings.Contains(string(resetNew), "- [ ] send") || !strings.Contains(string(resetNew), "> ✓ Received") || !strings.Contains(string(resetNew), "Summarize weekly metrics") {
+		t.Fatalf("expected new.md reset with received ack banner, got:\n%s", string(resetNew))
+	}
+	// A subsequent sync with no new user text must NOT re-queue the ack banner as a new task.
+	if err := Sync(context.Background(), p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	entries2, _ := os.ReadDir(p.Queue())
+	mdCount2 := 0
+	for _, e := range entries2 {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
+			mdCount2++
+		}
+	}
+	if mdCount2 != 1 {
+		t.Fatalf("ack banner in new.md must not re-trigger intake, got %d queued files", mdCount2)
 	}
 }
 

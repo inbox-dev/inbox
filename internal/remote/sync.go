@@ -150,9 +150,9 @@ func syncNewDoc(p workspace.Paths, remoteDir string, cfg settings.Config, st *sy
 	}
 	curHash := hashBytes(raw)
 	if curHash != st.New.RemoteHash && curHash != st.New.TakenHash {
-		return handleNewEdit(p, remoteDir, newPath, string(raw), curHash, desired, desiredHash, cfg, st, now)
+		return handleNewEdit(p, remoteDir, newPath, string(raw), curHash, cfg, st, now)
 	}
-	if curHash == st.New.RemoteHash && desiredHash != st.New.RemoteHash {
+	if curHash == st.New.RemoteHash && desiredHash != st.New.LocalHash {
 		if err := workspace.AtomicWrite(newPath, []byte(desired), 0600); err != nil {
 			return err
 		}
@@ -161,7 +161,7 @@ func syncNewDoc(p workspace.Paths, remoteDir string, cfg settings.Config, st *sy
 	return nil
 }
 
-func handleNewEdit(p workspace.Paths, remoteDir, newPath, raw, curHash, desired, desiredHash string, cfg settings.Config, st *syncState, now int64) error {
+func handleNewEdit(p workspace.Paths, remoteDir, newPath, raw, curHash string, cfg settings.Config, st *syncState, now int64) error {
 	mode := cfg.Remote.EffectiveSubmitMode()
 	if mode != "checkbox" && !isQuietFile(newPath, cfg.Remote.EffectiveQuietSeconds(), now) {
 		return nil
@@ -179,10 +179,15 @@ func handleNewEdit(p workspace.Paths, remoteDir, newPath, raw, curHash, desired,
 	if err := workspace.AtomicWrite(filepath.Join(p.Queue(), qName), []byte(rewritten), 0600); err != nil {
 		return err
 	}
-	if err := workspace.AtomicWrite(newPath, []byte(desired), 0600); err != nil {
+	baseTemplate := string(templates.ComposeForConfig(cfg))
+	baseHash := hashString(appendNewControls(baseTemplate, mode))
+	ts := time.Unix(now, 0).Local().Format("15:04:05")
+	ack := formatAckBanner(cfg.Language, "new task", rewritten, ts)
+	nextDoc := appendNewControlsWithAck(baseTemplate, mode, ack)
+	if err := workspace.AtomicWrite(newPath, []byte(nextDoc), 0600); err != nil {
 		return err
 	}
-	st.New = fileRecord{RelPath: "new.md", LocalHash: desiredHash, RemoteHash: desiredHash, TakenHash: curHash, LastWrittenAt: now}
+	st.New = fileRecord{RelPath: "new.md", LocalHash: baseHash, RemoteHash: hashString(nextDoc), TakenHash: curHash, LastWrittenAt: now}
 	slog.Info("remote new task", "queued", qName)
 	return nil
 }

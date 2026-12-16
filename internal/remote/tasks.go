@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -119,11 +120,28 @@ func consumeRemoteTaskEdits(remoteDir, remotePath string, task workspace.Task, c
 		rec.TakenHash = h
 		if isConflict {
 			_ = os.Remove(cand)
+		} else {
+			writeReceiptAck(cand, string(data), cfg.Language, act.Action, answer, rec, now)
 		}
 		slog.Info("remote reply queued", "task", task.ID, "action", act.Action, "conflict_copy", isConflict)
 		return true, nil
 	}
 	return false, nil
+}
+
+func writeReceiptAck(remotePath, raw, lang, action, answer string, rec *fileRecord, now int64) {
+	head, _ := workspace.SplitAnswer(normalizeNewlines(raw))
+	if head == normalizeNewlines(raw) {
+		return
+	}
+	heading := extractReplyHeadingLine(normalizeNewlines(raw), len(head))
+	ts := time.Unix(now, 0).Local().Format("15:04:05")
+	ack := formatAckBanner(lang, action, answer, ts)
+	acked := strings.TrimRight(head, "\n") + "\n\n" + heading + "\n\n" + ack + "\n"
+	if err := workspace.AtomicWrite(remotePath, []byte(acked), 0600); err == nil {
+		rec.RemoteHash = hashString(acked)
+		rec.TakenHash = rec.RemoteHash
+	}
 }
 
 func hasUnconsumedDraft(path string, rec fileRecord) bool {

@@ -11,6 +11,7 @@ import (
 var (
 	checkboxLineRE = regexp.MustCompile(`^\s*-\s*\[([ xX])\]\s*(send|close|later|pull|confirm)\b.*$`)
 	htmlCommentRE  = regexp.MustCompile(`(?s)<!--.*?-->`)
+	ackLineRE      = regexp.MustCompile(`(?m)^>\s*✓[^\n]*\n?`)
 )
 
 const (
@@ -60,27 +61,63 @@ func extractReplyHeadingLine(text string, headLen int) string {
 }
 
 func appendNewControls(template, mode string) string {
+	return appendNewControlsWithAck(template, mode, "")
+}
+
+func appendNewControlsWithAck(template, mode, ack string) string {
 	fm, body := workspace.ReadDocument(normalizeNewlines(template))
-	cleaned := strings.TrimSpace(htmlCommentRE.ReplaceAllString(body, ""))
-	var out string
-	if mode == "checkbox" {
-		if cleaned != "" {
-			out = cleaned + "\n\n" + newCheckboxBlock
-		} else {
-			out = "\n" + newCheckboxBlock
-		}
-	} else {
-		out = cleaned + "\n"
+	cleaned := strings.TrimSpace(ackLineRE.ReplaceAllString(htmlCommentRE.ReplaceAllString(body, ""), ""))
+	var parts []string
+	if strings.TrimSpace(ack) != "" {
+		parts = append(parts, strings.TrimSpace(ack))
 	}
+	if cleaned != "" {
+		parts = append(parts, cleaned)
+	}
+	if mode == "checkbox" {
+		parts = append(parts, strings.TrimRight(newCheckboxBlock, "\n"))
+	}
+	out := strings.Join(parts, "\n\n") + "\n"
 	if len(fm) > 0 {
 		return workspace.Document(fm, out)
 	}
 	return out
 }
 
+func formatAckBanner(lang, action, snippet, ts string) string {
+	short := compactSnippet(snippet, 40)
+	if strings.HasPrefix(strings.ToLower(lang), "zh") {
+		if short != "" {
+			return "> ✓ 已收到（" + ts + "）：「" + short + "」已入队处理"
+		}
+		return "> ✓ 已收到（" + ts + "）：" + action + " 已入队处理"
+	}
+	if short != "" {
+		return "> ✓ Received (" + ts + "): \"" + short + "\" queued"
+	}
+	return "> ✓ Received (" + ts + "): " + action + " queued"
+}
+
+func compactSnippet(raw string, maxRunes int) string {
+	_, body := workspace.ReadDocument(normalizeNewlines(raw))
+	for _, line := range strings.Split(stripCommentsAndControls(body), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		runes := []rune(trimmed)
+		if len(runes) > maxRunes {
+			return string(runes[:maxRunes]) + "…"
+		}
+		return trimmed
+	}
+	return ""
+}
+
 func stripControlLines(text string) string {
+	cleaned := ackLineRE.ReplaceAllString(normalizeNewlines(text), "")
 	var kept []string
-	for _, line := range strings.Split(normalizeNewlines(text), "\n") {
+	for _, line := range strings.Split(cleaned, "\n") {
 		if checkboxLineRE.MatchString(line) {
 			continue
 		}
@@ -158,7 +195,8 @@ func checkedControls(text string) map[string]bool {
 
 func stripCommentsAndControls(body string) string {
 	noComments := htmlCommentRE.ReplaceAllString(normalizeNewlines(body), "")
-	return stripControlLines(noComments)
+	noAck := ackLineRE.ReplaceAllString(noComments, "")
+	return stripControlLines(noAck)
 }
 
 func extractTrailingSendWord(text string) (string, bool) {

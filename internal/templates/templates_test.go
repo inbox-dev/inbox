@@ -91,3 +91,46 @@ func TestComposeMatchesFreshInputAndHasNoTaskBody(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallWritesDefaultSoundsWithoutOverwritingCustom(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(p, "en"); err != nil {
+		t.Fatal(err)
+	}
+	expected := []string{
+		"closed.wav",
+		"error.wav",
+		"later.wav",
+		"needs-you.wav",
+		"review.wav",
+		"started.wav",
+		"your-todo.wav",
+	}
+	for _, name := range expected {
+		data, err := os.ReadFile(filepath.Join(p.Root, "settings", "sounds", name))
+		if err != nil {
+			t.Fatalf("missing default sound %s: %v", name, err)
+		}
+		if len(data) < 44 || string(data[:4]) != "RIFF" {
+			t.Fatalf("invalid wav header for %s", name)
+		}
+	}
+	customPath := filepath.Join(p.Root, "settings", "sounds", "needs-you.wav")
+	customBytes := []byte("custom-sound")
+	if err := os.WriteFile(customPath, customBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(p, "en"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(customPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, customBytes) {
+		t.Fatal("custom sound file was overwritten")
+	}
+}

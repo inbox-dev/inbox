@@ -243,7 +243,7 @@ func reportReleaseAlignment(repoDir string, out io.Writer) {
 		fmt.Fprintf(out, "  [ok] main matches latest release tag (%s)\n", tag)
 		return
 	}
-	fmt.Fprintf(out, "  [warn] release drift: main is %s commit(s) ahead of latest release tag %s (merge Release PR to publish)\n", ahead, tag)
+	fmt.Fprintf(out, "  [info] pending release: main is %s commit(s) ahead of latest release tag %s (merge Release PR when ready)\n", ahead, tag)
 }
 
 func reportVSCodeAlignment(repoDir string, out io.Writer) {

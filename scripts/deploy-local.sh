@@ -16,6 +16,7 @@ Options:
   --sign-identifier ID    macOS codesign identifier (default: $INBOX_CODESIGN_IDENTIFIER, existing binary Identifier, or local.inbox)
   --no-sign               Skip macOS codesigning
   --no-restart            Do not restart the local.inbox LaunchAgent after replacing the binary
+  --no-clients            Skip syncing local VS Code / Obsidian clients with main
   --reload-plist          Update LaunchAgent plist (AbandonProcessGroup + ExitTimeOut) and reload via bootout + bootstrap
   --allow-dirty           Allow deploying from a non-main branch or dirty working tree (debugging only)
   --allow-unpushed        Allow deploying commits not yet pushed to origin/main (emergency/debugging only)
@@ -56,6 +57,7 @@ sign_identity=${INBOX_CODESIGN_IDENTITY:-}
 sign_identifier=${INBOX_CODESIGN_IDENTIFIER:-}
 do_sign=true
 do_restart=true
+do_clients=true
 do_reload_plist=false
 allow_dirty=false
 allow_unpushed=false
@@ -75,6 +77,7 @@ while [ "$#" -gt 0 ]; do
       ;;
     --no-sign) do_sign=false; shift ;;
     --no-restart) do_restart=false; shift ;;
+    --no-clients) do_clients=false; shift ;;
     --reload-plist) do_reload_plist=true; shift ;;
     --allow-dirty) allow_dirty=true; shift ;;
     --allow-unpushed) allow_unpushed=true; shift ;;
@@ -265,6 +268,98 @@ if command -v git >/dev/null 2>&1 && git -C "$repo" rev-parse --verify origin/ma
   fi
 fi
 
+sync_local_clients() {
+  [ -d "$repo/clients" ] || return 0
+  has_vscode=false
+  if command -v code >/dev/null 2>&1; then
+    for _ext in "$HOME"/.vscode/extensions/inbox-dev.inbox-*; do
+      if [ -d "$_ext" ]; then
+        has_vscode=true
+        break
+      fi
+    done
+  fi
+  obsidian_plugin_dir="$workspace/.obsidian/plugins/inbox-agents"
+  has_obsidian=false
+  if [ -d "$obsidian_plugin_dir" ]; then
+    has_obsidian=true
+  fi
+  if ! "$has_vscode" && ! "$has_obsidian"; then
+    return 0
+  fi
+
+  clients_tree=''
+  if ! "$allow_dirty" && command -v git >/dev/null 2>&1; then
+    clients_tree=$(git -C "$repo" rev-parse HEAD:clients 2>/dev/null || true)
+  fi
+  stamp_file="$state_dir/clients-tree.sha"
+  last_tree=''
+  if [ -f "$stamp_file" ]; then
+    last_tree=$(tr -d '[:space:]' < "$stamp_file" 2>/dev/null || true)
+  fi
+
+  needs_sync=false
+  if [ -z "$clients_tree" ] || [ "$clients_tree" != "$last_tree" ]; then
+    needs_sync=true
+  fi
+  if "$has_vscode" && ! "$needs_sync"; then
+    repo_vs_ver=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$repo/clients/vscode/package.json" | head -n 1)
+    if [ -n "$repo_vs_ver" ] && [ ! -d "$HOME/.vscode/extensions/inbox-dev.inbox-$repo_vs_ver" ]; then
+      needs_sync=true
+    fi
+  fi
+  if "$has_obsidian" && ! "$needs_sync"; then
+    repo_ob_ver=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$repo/clients/obsidian/manifest.json" | head -n 1)
+    inst_ob_ver=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$obsidian_plugin_dir/manifest.json" 2>/dev/null | head -n 1)
+    if [ -n "$repo_ob_ver" ] && [ "$repo_ob_ver" != "$inst_ob_ver" ]; then
+      needs_sync=true
+    fi
+  fi
+
+  if ! "$needs_sync"; then
+    return 0
+  fi
+  if ! command -v pnpm >/dev/null 2>&1; then
+    echo "Warning: pnpm not found; skipping local client sync." >&2
+    return 0
+  fi
+
+  echo "Syncing local clients from main..."
+  if [ ! -d "$repo/clients/node_modules" ]; then
+    pnpm --dir "$repo/clients" install --frozen-lockfile
+  fi
+  pnpm --dir "$repo/clients" build
+
+  if "$has_vscode"; then
+    vsix_dir=$(mktemp -d "${TMPDIR:-/tmp}/inbox-vscode.XXXXXX")
+    vsix_tmp="$vsix_dir/inbox.vsix"
+    if (cd "$repo/clients/vscode" && pnpm exec vsce package --no-dependencies -o "$vsix_tmp") && code --install-extension "$vsix_tmp" --force; then
+      echo "Synced local VS Code extension."
+    else
+      rm -rf "$vsix_dir"
+      fail 'failed to package/install local VS Code extension (pass --no-clients to skip)'
+    fi
+    rm -rf "$vsix_dir"
+  fi
+
+  if "$has_obsidian"; then
+    for asset in main.js manifest.json styles.css; do
+      if [ -f "$repo/clients/dist/obsidian/$asset" ]; then
+        cp "$repo/clients/dist/obsidian/$asset" "$obsidian_plugin_dir/$asset"
+      fi
+    done
+    echo "Synced local Obsidian plugin ($obsidian_plugin_dir)."
+  fi
+
+  if [ -n "$clients_tree" ]; then
+    printf '%s\n' "$clients_tree" > "$stamp_file"
+  fi
+}
+
+if "$do_clients"; then
+  sync_local_clients
+fi
+
 if [ -f "$workspace/settings/config.json" ]; then
-  "$target" --workspace "$workspace" doctor --repo "$repo" | grep -E '^(alignment:|  \[(ok|warn)\])' || true
+  "$target" --workspace "$workspace" doctor --repo "$repo" | grep -E '^(alignment:|  \[(ok|warn|info)\])' || true
 fi

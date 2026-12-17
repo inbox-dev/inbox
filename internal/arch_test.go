@@ -212,7 +212,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/lifecycle.go":           590,
 		"internal/settings/config.go":            396,
 		"internal/workspace/projects.go":         623,
-		"internal/workspace/workspace.go":        532,
+		"internal/workspace/workspace.go":        529,
 	}
 	maxFuncLines := map[string]int{
 		"cmd/inbox/cmd_config.go:setConfig":                            81,

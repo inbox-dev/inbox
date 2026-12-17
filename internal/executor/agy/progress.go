@@ -14,6 +14,10 @@ func (Executor) ParseProgressLine(event map[string]json.RawMessage, turn executo
 	var step map[string]json.RawMessage
 	_ = json.Unmarshal(event[kind], &step)
 	switch kind {
+	case "init":
+		if cmds := parseAgyExpandedCommands(step["expanded_commands"]); len(cmds) > 0 {
+			return []executor.ProgressEvent{{Entry: "slash: " + strings.Join(cmds, ", ")}}
+		}
 	case "step_update":
 		return parseAgyStepUpdate(step, state)
 	case "result":
@@ -163,6 +167,14 @@ func formatAgyToolParams(name string, rawParams json.RawMessage, state *executor
 			return role + " (" + typ + ")"
 		}
 		return firstNonEmpty(role, typ)
+	case "swarm":
+		return formatAgySwarmParams(str("action", "Action"), str("name", "Name"), str("title", "Title"))
+	case "post_message":
+		return state.CompactOneLine(str("message", "body", "content", "Message"))
+	case "read_board":
+		return firstNonEmpty(str("since", "filter"), "board")
+	case "swarm_wait":
+		return firstNonEmpty(str("reason", "until"), "waiting for board")
 	case "search_web", "grep_search", "find_by_name":
 		return str("query", "Query", "Pattern")
 	}

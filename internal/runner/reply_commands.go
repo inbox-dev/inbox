@@ -65,6 +65,9 @@ const (
 	cmdNow     replyCommand = "now"
 	cmdRestore replyCommand = "restore"
 	cmdQueue   replyCommand = "queue"
+	cmdCompact replyCommand = "compact"
+	cmdModel   replyCommand = "model"
+	cmdEffort  replyCommand = "effort"
 )
 
 var queueReplyPrefixes = []string{
@@ -78,19 +81,34 @@ var keepReplyPrefixes = []string{
 }
 
 func parseReplyCommand(raw string) replyCommand {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "stop":
+	trimmed := strings.TrimSpace(raw)
+	switch strings.ToLower(trimmed) {
+	case "stop", "/stop":
 		return cmdStop
-	case "close", "closed", "archive", "archived":
+	case "close", "closed", "archive", "archived", "/close", "/closed", "/archive", "/archived":
 		return cmdClose
-	case "keep", "idea":
+	case "keep", "idea", "/keep", "/idea":
 		return cmdKeep
-	case "later":
+	case "later", "/later":
 		return cmdLater
-	case "now":
+	case "now", "/now":
 		return cmdNow
-	case "restore":
+	case "restore", "/restore":
 		return cmdRestore
+	case "/compact":
+		return cmdCompact
+	}
+	if name, _, ok := parseLeadingSlashCommand(trimmed); ok {
+		switch name {
+		case "keep", "idea":
+			return cmdKeep
+		case "compact":
+			return cmdCompact
+		case "model":
+			return cmdModel
+		case "effort":
+			return cmdEffort
+		}
 	}
 	if _, ok := extractKeepReply(raw); ok {
 		return cmdKeep
@@ -108,6 +126,9 @@ func extractKeepReply(raw string) (string, bool) {
 		if strings.HasPrefix(lower, prefix) {
 			return strings.TrimSpace(trimmed[len(prefix):]), true
 		}
+	}
+	if name, args, ok := parseLeadingSlashCommand(trimmed); ok && (name == "keep" || name == "idea") && args != "" {
+		return args, true
 	}
 	return "", false
 }
@@ -215,6 +236,9 @@ func (s *Service) processTaskReply(ctx context.Context, cfg settings.Config, t w
 	}
 	meta.LastAnswer = rawAnswer
 	if err := workspace.WriteMeta(t.Path, *meta); err != nil {
+		return err
+	}
+	if handled, err := s.handleSlashReply(ctx, cfg, t, meta, active, cmd, priorPending); handled {
 		return err
 	}
 	return s.handleReply(ctx, cfg, t, meta, active, cmd, priorPending)

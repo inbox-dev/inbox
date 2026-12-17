@@ -88,6 +88,11 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 			state.SessionID = id
 		}
 	}
+	if kind == "init" {
+		if cmds := parseAgyExpandedCommands(info["expanded_commands"]); len(cmds) > 0 {
+			state.ExpandedCommands = cmds
+		}
+	}
 	if kind == "step_update" {
 		handleAgyStepUpdate(info, state)
 	}
@@ -293,6 +298,7 @@ func (Executor) Capabilities() executor.Capabilities {
 		LogFailureToProgress:      true,
 		WorkspaceHooksProtocol:    true,
 		AsyncQuotaProbe:           true,
+		NativeSlashCommands:       true,
 	}
 }
 
@@ -329,4 +335,6 @@ var (
 	_ executor.QuotaFormatter       = Executor{}
 	_ executor.Classifier           = Executor{}
 	_ executor.ProgressParser       = Executor{}
+	_ executor.Compactor            = Executor{}
+	_ executor.SwarmStateReader     = Executor{}
 )

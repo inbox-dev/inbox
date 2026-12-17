@@ -86,6 +86,9 @@ func applyExitStateToMeta(meta *workspace.Meta, task, engine string, state *even
 	if state.steps > meta.Steps {
 		meta.Steps = state.steps
 	}
+	if len(state.expandedCommands) > 0 {
+		meta.ExpandedCommands = append([]string(nil), state.expandedCommands...)
+	}
 	meta.Artifacts = mergeSessionArtifacts(meta.Artifacts, state.writtenPaths, wsRoot)
 	if caps.ExternalSessionMetrics && quotaMeta.Started == meta.Started && quotaMeta.SessionID == meta.SessionID {
 		applyCodexRoundMetrics(meta, codexMetrics)

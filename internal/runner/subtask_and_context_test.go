@@ -620,6 +620,51 @@ func TestPreToolUseHookBlocksNativeSubagentsOnlyInsideInbox(t *testing.T) {
 		t.Fatalf("expected run_command to be allowed, got %s", out.String())
 	}
 
+	// 2b. Default allowlist allows capability-only invoke_subagent(TypeName=image-generator)
+	// while still denying general-purpose subagents (research/self).
+	out.Reset()
+	if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"toolCall":{"name":"invoke_subagent","args":{"TypeName":"image-generator","Role":"Asset Artist","Prompt":"studio photo"}}}`), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"decision":"allow"`) {
+		t.Fatalf("expected default allowlist to permit image-generator, got %s", out.String())
+	}
+	out.Reset()
+	if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"toolCall":{"name":"invoke_subagent","args":{"TypeName":"research","Role":"Researcher","Prompt":"scan"}}}`), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"decision":"deny"`) {
+		t.Fatalf("expected research subagent to remain denied, got %s", out.String())
+	}
+	if proto := staticInboxProtocol(p, cfg); !strings.Contains(proto, "`image-generator`") {
+		t.Fatalf("expected staticInboxProtocol to document allowlisted image-generator, got %s", proto)
+	}
+
+	// 2c. Explicit subtask.allow_native_types overrides the default allowlist.
+	cfg.Subtask.AllowNativeTypes = []string{"custom-media"}
+	if err := settings.Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"toolCall":{"name":"invoke_subagent","args":{"TypeName":"custom-media"}}}`), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"decision":"allow"`) {
+		t.Fatalf("expected custom-media to be allowed, got %s", out.String())
+	}
+	out.Reset()
+	if err := HandleHook(p, "pre-tool-use", strings.NewReader(`{"toolCall":{"name":"invoke_subagent","args":{"TypeName":"image-generator"}}}`), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"decision":"deny"`) {
+		t.Fatalf("expected image-generator to be denied when excluded from explicit allow_native_types, got %s", out.String())
+	}
+	cfg.Subtask.AllowNativeTypes = []string{}
+	if proto := staticInboxProtocol(p, cfg); strings.Contains(proto, "except allowlisted") {
+		t.Fatalf("expected empty allow_native_types to omit exception clause, got %s", proto)
+	}
+	cfg.Subtask.AllowNativeTypes = nil
+
 	// 3. Opt-out via subtask.block_native=false allows invoke_subagent.
 	off := false
 	cfg.Subtask.BlockNative = &off

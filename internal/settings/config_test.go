@@ -141,6 +141,18 @@ func TestValidateSubtaskConfig(t *testing.T) {
 	if c.EffectiveSubtaskMaxConcurrent() != DefaultSubtaskMaxConcurrent || !c.EffectiveSubtaskBlockNative() {
 		t.Fatalf("unexpected effective subtask flags")
 	}
+	if !c.AllowsNativeSubagentType("image-generator") || !c.AllowsNativeSubagentType(" Image-Generator ") || c.AllowsNativeSubagentType("research") {
+		t.Fatalf("unexpected default allow_native_types behavior: %v", c.EffectiveSubtaskAllowNativeTypes())
+	}
+	c.Subtask.AllowNativeTypes = []string{}
+	if c.AllowsNativeSubagentType("image-generator") {
+		t.Fatalf("explicit empty allow_native_types should disallow image-generator")
+	}
+	c.Subtask.AllowNativeTypes = []string{" Image-Generator ", "custom-tool", "custom-tool", ""}
+	if got := c.EffectiveSubtaskAllowNativeTypes(); len(got) != 2 || got[0] != "image-generator" || got[1] != "custom-tool" {
+		t.Fatalf("unexpected normalized allow_native_types: %v", got)
+	}
+	c.Subtask.AllowNativeTypes = nil
 
 	c.Subtask.MaxConcurrent = -1
 	if err := Validate(c); err == nil {

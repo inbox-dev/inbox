@@ -46,11 +46,23 @@ func staticInboxProtocol(p workspace.Paths, cfg settings.Config) string {
 		b.WriteString("\n\n")
 	}
 
-	b.WriteString(protocolRulesHeading + "\n\n" + protocolRuleRecurring + "\n" + protocolRuleSubtasks + "\n")
+	b.WriteString(protocolRulesHeading + "\n\n" + protocolRuleRecurring + "\n" + formatProtocolRuleSubtasks(cfg) + "\n")
 	if instruction := strings.TrimSpace(plugins.Instruction(p, cfg)); instruction != "" {
 		b.WriteString("- " + instruction + "\n")
 	}
 	return strings.TrimSpace(b.String()) + "\n"
+}
+
+func formatProtocolRuleSubtasks(cfg settings.Config) string {
+	allowed := cfg.EffectiveSubtaskAllowNativeTypes()
+	if len(allowed) == 0 {
+		return protocolRuleSubtasks
+	}
+	quoted := make([]string, len(allowed))
+	for i, name := range allowed {
+		quoted[i] = "`" + name + "`"
+	}
+	return "- **Task-first (no native subagents)**: Never call built-in `invoke_subagent`, `define_subagent`, `run_workflow`, or `swarm` (blocked by Inbox hooks), except allowlisted capability-only `invoke_subagent` types (" + strings.Join(quoted, ", ") + "). Delegate any parallel, multi-module, or independent research/work as explicit Inbox tasks via `INBOX_BIN` (`subtask spawn` + `subtask wait --archive`) so every run is persisted and traceable in Inbox (parent/child provenance links are injected into receipts automatically by the daemon); do quick lookups directly in the current session."
 }
 
 func taskBindingBlock(root, task, goal, parent, _ string) string {
@@ -212,32 +224,7 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 
 	switch event {
 	case "pre-tool-use":
-		if reason := checkPreToolGuardrails(rawIn, wsRoot, taskDir, lang); reason != "" {
-			return writePreToolDeny(out, reason)
-		}
-		cfg, err := settings.Load(workspace.New(wsRoot))
-		if err == nil && !cfg.EffectiveSubtaskBlockNative() {
-			_, err := io.WriteString(out, "{\"decision\":\"allow\"}\n")
-			return err
-		}
-		var hookIn struct {
-			ToolCall struct {
-				Name string `json:"name"`
-			} `json:"toolCall"`
-		}
-		if len(rawIn) > 0 {
-			_ = json.Unmarshal(rawIn, &hookIn)
-		}
-		toolName := strings.ToLower(strings.TrimSpace(hookIn.ToolCall.Name))
-		if toolName == "swarm" && strings.TrimSpace(os.Getenv("INBOX_ALLOW_NATIVE_SWARM")) == "1" {
-			_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")
-			return err
-		}
-		if toolName == "invoke_subagent" || toolName == "define_subagent" || toolName == "run_workflow" || toolName == "swarm" {
-			return writePreToolDeny(out, nativeSubagentBlockReason(wsRoot, lang, toolName))
-		}
-		_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")
-		return err
+		return handlePreToolUseHook(rawIn, wsRoot, taskDir, lang, out)
 
 	case "session-start":
 		goal := strings.TrimSpace(os.Getenv("INBOX_GOAL"))
@@ -274,6 +261,41 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 	default:
 		return fmt.Errorf("unknown hook event %q (expected session-start, stop, or pre-tool-use)", event)
 	}
+}
+
+func handlePreToolUseHook(rawIn []byte, wsRoot, taskDir, lang string, out io.Writer) error {
+	if reason := checkPreToolGuardrails(rawIn, wsRoot, taskDir, lang); reason != "" {
+		return writePreToolDeny(out, reason)
+	}
+	cfg, err := settings.Load(workspace.New(wsRoot))
+	if err != nil {
+		cfg = settings.Defaults()
+	}
+	if !cfg.EffectiveSubtaskBlockNative() {
+		_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")
+		return err
+	}
+	var hookIn preToolHookPayload
+	if len(rawIn) > 0 {
+		_ = json.Unmarshal(rawIn, &hookIn)
+	}
+	toolName := strings.ToLower(strings.TrimSpace(hookIn.ToolCall.Name))
+	if toolName == "swarm" && strings.TrimSpace(os.Getenv("INBOX_ALLOW_NATIVE_SWARM")) == "1" {
+		_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")
+		return err
+	}
+	if toolName == "invoke_subagent" {
+		subagentType := firstStringArg(hookIn.ToolCall.Args, "TypeName", "typeName", "type_name", "type")
+		if cfg.AllowsNativeSubagentType(subagentType) {
+			_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")
+			return err
+		}
+	}
+	if toolName == "invoke_subagent" || toolName == "define_subagent" || toolName == "run_workflow" || toolName == "swarm" {
+		return writePreToolDeny(out, nativeSubagentBlockReason(wsRoot, lang, toolName))
+	}
+	_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")
+	return err
 }
 
 // cleanRequestForPrompt strips valid YAML frontmatter from request.md so the

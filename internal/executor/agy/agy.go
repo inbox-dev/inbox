@@ -207,8 +207,15 @@ func recordAgyStepUsage(rawUsage json.RawMessage, stepIdx int, hasStepIdx bool, 
 func handleAgyResult(info map[string]json.RawMessage, state *executor.TurnState) {
 	state.AgyRawStatus = executor.JSONString(info["status"])
 	state.Completed = state.AgyRawStatus == "SUCCESS"
-	if resp := executor.JSONString(info["response"]); resp != "" {
-		state.FinalMessage = resp
+	// agy's result.response concatenates every agent_response emitted during the
+	// round (including interim progress updates before background task wakeups),
+	// whereas step_update tracks each agent_response step separately. Keep the
+	// last completed step's text when observed, and fall back to result.response
+	// only when no step_update response arrived.
+	if strings.TrimSpace(state.FinalMessage) == "" {
+		if resp := executor.JSONString(info["response"]); resp != "" {
+			state.FinalMessage = resp
+		}
 	}
 	resultUsage := info["usage"]
 	if len(resultUsage) == 0 || string(resultUsage) == "null" {

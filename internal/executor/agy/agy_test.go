@@ -179,6 +179,29 @@ func TestParseStreamLineCapturesAgentResponseStepAndPreservesOnEmptyResult(t *te
 	}
 }
 
+func TestParseStreamLineKeepsLastAgentResponseOverConcatenatedResult(t *testing.T) {
+	e := Executor{}
+	var state executor.TurnState
+	lines := []string{
+		`{"event":"init","conversation_id":"conv-3","init":{}}`,
+		`{"event":"step_update","step_update":{"step_index":62,"state":"DONE","step_type":"agent_response","text_delta":"Running pre-push gate...\n"}}`,
+		`{"event":"step_update","step_update":{"step_index":64,"state":"DONE","step_type":"agent_response"}}`,
+		`{"event":"step_update","step_update":{"step_index":70,"state":"DONE","step_type":"agent_response","text_delta":"Pushing develop...\n"}}`,
+		`{"event":"step_update","step_update":{"step_index":76,"state":"ACTIVE","step_type":"agent_response","text_delta":"All synced, "}}`,
+		`{"event":"step_update","step_update":{"step_index":76,"state":"DONE","step_type":"agent_response","text_delta":"MR !1023 created.\n"}}`,
+		`{"event":"result","conversation_id":"conv-3","result":{"status":"SUCCESS","response":"Running pre-push gate...\nPushing develop...\nAll synced, MR !1023 created.\n"}}`,
+	}
+	for _, line := range lines {
+		if err := e.ParseStreamLine([]byte(line), &state); err != nil {
+			t.Fatalf("parse %s: %v", line, err)
+		}
+	}
+	want := "All synced, MR !1023 created.\n"
+	if !state.Completed || state.FinalMessage != want {
+		t.Fatalf("expected last agent_response %q, got %q", want, state.FinalMessage)
+	}
+}
+
 func TestBuildClassificationCommandTimeoutAndUnwrap(t *testing.T) {
 	e := Executor{}
 	cmd, err := e.BuildClassificationCommand(executor.Config{Model: "gemini-fast"}, "classify", "")

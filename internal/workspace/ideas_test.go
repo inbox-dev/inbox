@@ -140,3 +140,44 @@ func TestRecordIdeaMatchesCapsAtTwo(t *testing.T) {
 		t.Fatalf("LookupIdeas cap failed: %+v err=%v", lookedUp, err)
 	}
 }
+
+func TestUpdateIdeaPreservesActivityMetadata(t *testing.T) {
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	day1 := time.Date(2026, 11, 1, 10, 0, 0, 0, time.Local)
+	if _, err := UpsertIdea(p, IdeaCard{
+		ID:      "sandbox-runtime",
+		Project: "j-ai",
+		When:    "building sandbox runtime",
+		What:    "initial proposal",
+		Source:  "/.inbox/tasks/old/receipt.md",
+	}, day1, 10, 60); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RecordIdeaMatches(p, []string{"sandbox-runtime"}, day1.AddDate(0, 0, 5)); err != nil {
+		t.Fatal(err)
+	}
+
+	newWhat := "MVP deployed in staging; pending prod rollout"
+	newSource := "/.inbox/tasks/new/receipt.md"
+	updated, ok, err := UpdateIdea(p, "sandbox-runtime", IdeaPatch{What: &newWhat, Source: &newSource})
+	if err != nil || !ok {
+		t.Fatalf("UpdateIdea failed: ok=%v err=%v", ok, err)
+	}
+	if updated.What != newWhat || updated.Source != newSource {
+		t.Fatalf("unexpected updated fields: %+v", updated)
+	}
+	if updated.Created != "2026-11-01" || updated.LastMatched != "2026-11-06" || updated.MatchedCount != 1 {
+		t.Fatalf("UpdateIdea mutated activity metadata: %+v", updated)
+	}
+
+	if _, ok, err := UpdateIdea(p, "does-not-exist", IdeaPatch{What: &newWhat}); err != nil || ok {
+		t.Fatalf("expected missing idea to return ok=false, err=nil; got ok=%v err=%v", ok, err)
+	}
+	empty := "   "
+	if _, _, err := UpdateIdea(p, "sandbox-runtime", IdeaPatch{What: &empty}); err == nil {
+		t.Fatalf("expected empty what to return validation error")
+	}
+}

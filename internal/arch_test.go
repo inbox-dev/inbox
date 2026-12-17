@@ -230,7 +230,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/plugins/dreaming/auditor.go:SoftArchiveGroups":       129,
 		"internal/plugins/dreaming/collector.go:Collect":               138,
 		"internal/plugins/dreaming/commit.go:Commit":                   108,
-		"internal/plugins/dreaming/plugin.go:RunTool":                  167,
+		"internal/plugins/dreaming/plugin.go:RunTool":                  161,
 		"internal/plugins/dreaming/validator.go:Validate":              125,
 		"internal/runner/attachments.go:copyAttachmentsWithCleanup":    131,
 		"internal/runner/classification.go:classifyIntake":             82,

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
@@ -80,4 +81,57 @@ func resolveIdeaSourceAbs(root, source string) string {
 		return filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(source, "/")))
 	}
 	return source
+}
+
+func formatMatchedIdeasLine(taskDir string, matchedIDs []string, lang string) string {
+	if len(matchedIDs) == 0 {
+		return ""
+	}
+	root := filepath.Dir(filepath.Dir(filepath.Dir(taskDir)))
+	paths := workspace.New(root)
+	hotSet := ideaIDSet(paths.IdeasFile())
+	coldSet := ideaIDSet(paths.ColdIdeasFile())
+	seen := map[string]bool{}
+	items := make([]string, 0, len(matchedIDs))
+	for _, raw := range matchedIDs {
+		id := strings.TrimSpace(strings.ToLower(raw))
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		switch {
+		case hotSet[id]:
+			items = append(items, labeledIdeaLink(id, paths.IdeasFile(), taskDir))
+		case coldSet[id]:
+			items = append(items, labeledIdeaLink(id, paths.ColdIdeasFile(), taskDir))
+		default:
+			items = append(items, "`"+cleanInlineCode(id)+"`")
+		}
+	}
+	if len(items) == 0 {
+		return ""
+	}
+	return "- " + i18n.Tf(lang, "receipt.session.matched_ideas", strings.Join(items, " · ")) + "\n"
+}
+
+func ideaIDSet(path string) map[string]bool {
+	cards, err := workspace.ReadIdeas(path)
+	if err != nil || len(cards) == 0 {
+		return nil
+	}
+	set := make(map[string]bool, len(cards))
+	for _, c := range cards {
+		if id := strings.TrimSpace(strings.ToLower(c.ID)); id != "" {
+			set[id] = true
+		}
+	}
+	return set
+}
+
+func labeledIdeaLink(id, targetPath, fromTaskDir string) string {
+	link := workspace.ReceiptFileLink(targetPath, fromTaskDir)
+	if idx := strings.Index(link, "]("); idx > 0 && strings.HasSuffix(link, ")") {
+		return "[" + id + link[idx:len(link)-1] + "#" + id + ")"
+	}
+	return "`" + cleanInlineCode(id) + "`"
 }

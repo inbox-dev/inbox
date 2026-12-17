@@ -259,3 +259,63 @@ func TestPreStartIdeaMatchingAndRoundOneOnlyInjection(t *testing.T) {
 		t.Fatalf("Resume SessionStart must NOT re-inject [RELATED_IDEAS]:\n%s", outResume.String())
 	}
 }
+
+func TestSessionReceiptRendersMatchedIdeasLinks(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.Local)
+	if _, err := workspace.UpsertIdea(p, workspace.IdeaCard{
+		ID:   "active-idea",
+		When: "when active",
+		What: "active summary",
+	}, now, 30, 60); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.UpsertIdea(p, workspace.IdeaCard{
+		ID:   "retired-idea",
+		When: "when retired",
+		What: "retired summary",
+	}, now, 30, 60); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.RetireIdea(p, "retired-idea", "graduated", now); err != nil {
+		t.Fatal(err)
+	}
+
+	taskDir := p.Task("demo-matched-ideas")
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	baseReceipt := workspace.Document(map[string]string{"status": "needs-you"}, "Done.\n\n## Reply\n\n")
+
+	cfgEN := settings.Config{Language: "en"}
+	renderedEN := sessionReceipt(baseReceipt, taskDir, cfgEN, workspace.Meta{
+		MatchedIdeas: []string{"active-idea", "retired-idea", "deleted-idea"},
+	})
+	for _, want := range []string{
+		"- Matched ideas: ",
+		"[active-idea](/projects/ideas.md#active-idea)",
+		"[retired-idea](/projects/ideas-cold.md#retired-idea)",
+		"`deleted-idea`",
+	} {
+		if !strings.Contains(renderedEN, want) {
+			t.Fatalf("EN receipt missing %q:\n%s", want, renderedEN)
+		}
+	}
+
+	cfgZH := settings.Config{Language: "zh"}
+	cfgZH.Language = "zh"
+	renderedZH := sessionReceipt(baseReceipt, taskDir, cfgZH, workspace.Meta{
+		MatchedIdeas: []string{"active-idea"},
+	})
+	if !strings.Contains(renderedZH, "- 命中触发记忆：[active-idea](/projects/ideas.md#active-idea)") {
+		t.Fatalf("ZH receipt missing localized matched ideas line:\n%s", renderedZH)
+	}
+
+	renderedEmpty := sessionReceipt(baseReceipt, taskDir, cfgEN, workspace.Meta{})
+	if strings.Contains(renderedEmpty, "Matched ideas:") {
+		t.Fatalf("receipt with no matched ideas must omit the line:\n%s", renderedEmpty)
+	}
+}

@@ -432,6 +432,8 @@ type Meta struct {
 	Keep                *PendingKeep    `json:"keep,omitempty"`
 	MatchedIdeas        []string        `json:"matched_ideas,omitempty"`
 	Artifacts           []string        `json:"artifacts,omitempty"`
+	ActiveSlash         string          `json:"active_slash,omitempty"`
+	ExpandedCommands    []string        `json:"expanded_commands,omitempty"`
 }
 
 // IsSubtask reports whether this task was spawned under a parent Inbox task.
@@ -440,15 +442,10 @@ func (m Meta) IsSubtask() bool { return strings.TrimSpace(m.Parent) != "" }
 // ResetSession clears session-bound identity and telemetry for a fresh conversation.
 func (m *Meta) ResetSession() {
 	m.SessionID, m.ActiveProject = "", ""
-	m.ExecutionSessionID = ""
-	m.ExecutionStartedAt = ""
-	m.ExecutionStartEvent = ""
-	m.ContextTokens = 0
-	m.ContextWindow = 0
-	m.Steps = 0
-	m.Quota = nil
-	m.QuotaAt = ""
-	m.Usage = nil
+	m.ExecutionSessionID, m.ExecutionStartedAt, m.ExecutionStartEvent = "", "", ""
+	m.ContextTokens, m.ContextWindow, m.Steps = 0, 0, 0
+	m.Quota, m.QuotaAt, m.Usage = nil, "", nil
+	m.ActiveSlash, m.ExpandedCommands = "", nil
 }
 
 // AgyStartRetry schedules automatic re-dispatch after a zero-step transient startup failure.

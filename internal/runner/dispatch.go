@@ -37,6 +37,7 @@ type eventState struct {
 	agyTurnComplete     bool
 	agyDenied           []string
 	writtenPaths        []string
+	expandedCommands    []string
 	answer              string
 	resume              bool
 }
@@ -58,6 +59,9 @@ func (state *eventState) updateTurn(turn executor.TurnState) {
 	if len(turn.WrittenPaths) > 0 {
 		state.writtenPaths = append([]string(nil), turn.WrittenPaths...)
 	}
+	if len(turn.ExpandedCommands) > 0 {
+		state.expandedCommands = append([]string(nil), turn.ExpandedCommands...)
+	}
 }
 
 type dispatchTarget struct {
@@ -72,6 +76,7 @@ type dispatchTarget struct {
 	binary          string
 	resume          bool
 	projectSwitched bool
+	activeSlash     string
 }
 
 func (s *Service) start(parent context.Context, cfg settings.Config, task, answer string, resume bool) error {
@@ -158,10 +163,32 @@ func (s *Service) buildLaunchCommand(parent context.Context, cfg settings.Config
 	if err := os.MkdirAll(filepath.Join(task, "scratch"), 0755); err != nil {
 		return executor.Command{}, err
 	}
-	prompt := s.buildPrompt(task, request, answer, t.resume, nativeProtocol, cfg)
+	rawUserText := answer
+	if rawUserText == "" {
+		rawUserText = cleanRequestForPrompt(request)
+	}
+	routedUserText, activeSlash, allowNativeSwarm, err := routePromptSlashCommand(s.paths.Root, rawUserText, t.caps, cfg.Language)
+	if err != nil {
+		return executor.Command{}, err
+	}
+	t.activeSlash = activeSlash
+	if allowNativeSwarm {
+		taskEnv = append(taskEnv, "INBOX_ALLOW_NATIVE_SWARM=1")
+	}
+	effectiveAnswer := answer
+	effectiveRequest := request
+	if routedUserText != rawUserText {
+		if answer != "" {
+			effectiveAnswer = routedUserText
+		} else {
+			effectiveRequest = []byte(routedUserText)
+		}
+	}
+	prompt := s.buildPrompt(task, effectiveRequest, effectiveAnswer, t.resume, nativeProtocol, cfg)
 	if t.projectSwitched {
 		chatPath := filepath.Join(task, ".run", "chat.md")
-		prompt = fmt.Sprintf("[Project switched to %s; fresh session started in %s. Read %s for prior conversation context.]\n\n%s", activeProjectKey(t.meta.Project), t.project, chatPath, prompt)
+		notice := fmt.Sprintf("[Project switched to %s; fresh session started in %s. Read %s for prior conversation context.]", activeProjectKey(t.meta.Project), t.project, chatPath)
+		prompt = injectProjectSwitchedNotice(prompt, notice)
 	}
 	runDir := filepath.Join(task, ".run")
 	draft := filepath.Join(runDir, "next-receipt.md")
@@ -214,6 +241,8 @@ func applyRoundStartMeta(meta *workspace.Meta, t *dispatchTarget, pid int, start
 	meta.Runs = append(meta.Runs, run)
 	meta.Quota, meta.QuotaAt, meta.Usage, meta.Pending = nil, "", nil, ""
 	meta.RoundObjective = summarizeObjective(request, answer)
+	meta.ActiveSlash = t.activeSlash
+	meta.ExpandedCommands = nil
 	meta.Fault, meta.HandedBack, meta.HandoffStatus = "", false, ""
 }
 

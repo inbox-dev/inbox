@@ -84,6 +84,7 @@ type TurnState struct {
 	AgyResponseStep     string
 	AgyResponseBuf      string
 	WrittenPaths        []string
+	ExpandedCommands    []string
 }
 
 type Executor interface {
@@ -113,6 +114,29 @@ type Capabilities struct {
 	NativeSandboxConfig             bool
 	AsyncQuotaProbe                 bool
 	ExternalSessionMetrics          bool
+	NativeSlashCommands             bool
+}
+
+type Compactor interface {
+	BuildCompactCommand(sessionID string) ([]string, bool)
+}
+
+type SwarmWorker struct {
+	Name   string
+	Task   string
+	Status string
+}
+
+type SwarmSnapshot struct {
+	Title          string
+	Goal           string
+	Workers        []SwarmWorker
+	PlanPath       string
+	TranscriptPath string
+}
+
+type SwarmStateReader interface {
+	ReadSwarmState(sessionID string) *SwarmSnapshot
 }
 
 type CapabilitiesProvider interface {

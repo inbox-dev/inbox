@@ -229,6 +229,10 @@ func HandleHook(p workspace.Paths, event string, in io.Reader, out io.Writer) er
 			_ = json.Unmarshal(rawIn, &hookIn)
 		}
 		toolName := strings.ToLower(strings.TrimSpace(hookIn.ToolCall.Name))
+		if toolName == "swarm" && strings.TrimSpace(os.Getenv("INBOX_ALLOW_NATIVE_SWARM")) == "1" {
+			_, err = io.WriteString(out, "{\"decision\":\"allow\"}\n")
+			return err
+		}
 		if toolName == "invoke_subagent" || toolName == "define_subagent" || toolName == "run_workflow" || toolName == "swarm" {
 			return writePreToolDeny(out, nativeSubagentBlockReason(wsRoot, lang, toolName))
 		}

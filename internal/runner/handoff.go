@@ -77,12 +77,12 @@ func applyLiveStateToMeta(meta *workspace.Meta, st *eventState, wsRoot string) b
 	if st.steps > meta.Steps {
 		meta.Steps = st.steps
 	}
+	syncExpandedCommands(meta, st.expandedCommands)
 	meta.Artifacts = mergeSessionArtifacts(meta.Artifacts, st.writtenPaths, wsRoot)
 	return true
 }
 
-// prefetchReadyCodexMetrics snapshots Codex rollout metrics outside s.ioMu for
-// active Codex tasks whose next-receipt.md draft is already quiet on disk.
+// prefetchReadyCodexMetrics snapshots Codex rollout metrics outside s.ioMu.
 func (s *Service) prefetchReadyCodexMetrics() map[string]codexRoundMetrics {
 	type candidate struct {
 		id      string

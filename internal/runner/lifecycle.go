@@ -219,7 +219,7 @@ func saveDirectDraft(task string, cfg settings.Config, meta *workspace.Meta, rec
 	_, draft := workspace.SplitAnswer(receipt)
 	draft = cleanAnswer(draft)
 	cmd := parseReplyCommand(draft)
-	if draft == "" || draft == meta.LastAnswer || cmd == cmdLater || cmd == cmdClose || cmd == cmdKeep || cmd == cmdStop {
+	if draft == "" || draft == meta.LastAnswer || cmd == cmdLater || cmd == cmdClose || cmd == cmdKeep || cmd == cmdStop || cmd == cmdCompact || cmd == cmdModel || cmd == cmdEffort {
 		return nil
 	}
 	saved, copiedSources, err := copyAttachmentsWithCleanup(filepath.Dir(filepath.Dir(task)), filepath.Join(task, "receipt.md"), task, draft)

@@ -52,6 +52,9 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if subtasks := formatSubtasksSection(task, cfg.Language); subtasks != "" {
 		bullets = append(bullets, subtasks)
 	}
+	if slashBlock := formatSlashModeSection(task, cfg, meta); slashBlock != "" {
+		bullets = append(bullets, slashBlock)
+	}
 	section := "## " + i18n.T(cfg.Language, "receipt.heading.session") + "\n\n"
 	if len(bullets) > 0 {
 		section += strings.Join(bullets, "") + "\n"

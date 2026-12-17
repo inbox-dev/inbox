@@ -71,6 +71,61 @@ func PruneExpiredIdeas(p Paths, now time.Time, maxActive, ttlDays int) ([]string
 	return expiredIDs, evictedIDs, nil
 }
 
+// IdeaPatch describes optional fields to update in place on an active trigger card.
+type IdeaPatch struct {
+	Project *string
+	When    *string
+	What    *string
+	Source  *string
+}
+
+// UpdateIdea updates an existing active card in projects/ideas.md in place without
+// altering created, last_matched, or matched_count.
+func UpdateIdea(p Paths, id string, patch IdeaPatch) (IdeaCard, bool, error) {
+	targetID := strings.TrimSpace(strings.ToLower(id))
+	if targetID == "" {
+		return IdeaCard{}, false, errors.New("idea card id is empty")
+	}
+	hot, err := ReadIdeas(p.IdeasFile())
+	if err != nil || len(hot) == 0 {
+		return IdeaCard{}, false, err
+	}
+	for i := range hot {
+		if hot[i].ID != targetID {
+			continue
+		}
+		if patch.Project != nil {
+			proj := singleLine(*patch.Project)
+			if proj != "" && !SafeProjectName(proj) {
+				return IdeaCard{}, false, errors.New("invalid project name")
+			}
+			hot[i].Project = proj
+		}
+		if patch.When != nil {
+			when := singleLine(*patch.When)
+			if when == "" {
+				return IdeaCard{}, false, errors.New("idea card when cannot be empty")
+			}
+			hot[i].When = when
+		}
+		if patch.What != nil {
+			what := singleLine(*patch.What)
+			if what == "" {
+				return IdeaCard{}, false, errors.New("idea card what cannot be empty")
+			}
+			hot[i].What = what
+		}
+		if patch.Source != nil {
+			hot[i].Source = singleLine(*patch.Source)
+		}
+		if err := WriteIdeas(p.IdeasFile(), hot, false); err != nil {
+			return IdeaCard{}, false, err
+		}
+		return hot[i], true, nil
+	}
+	return IdeaCard{}, false, nil
+}
+
 // RetireIdea moves one active card by id to projects/ideas-cold.md with the given status.
 func RetireIdea(p Paths, id, status string, now time.Time) (bool, error) {
 	hot, err := ReadIdeas(p.IdeasFile())

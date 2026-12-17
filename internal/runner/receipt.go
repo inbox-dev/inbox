@@ -46,6 +46,9 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if parentLine := formatParentTaskLine(task, meta.Parent, cfg.Language); parentLine != "" {
 		bullets = append(bullets, parentLine)
 	}
+	if ideasLine := formatMatchedIdeasLine(task, meta.MatchedIdeas, cfg.Language); ideasLine != "" {
+		bullets = append(bullets, ideasLine)
+	}
 	if subtasks := formatSubtasksSection(task, cfg.Language); subtasks != "" {
 		bullets = append(bullets, subtasks)
 	}

@@ -139,7 +139,7 @@ func (Plugin) RunAction(p workspace.Paths, c settings.Config, action, query stri
 
 func (Plugin) RunTool(p workspace.Paths, cfg settings.Config, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("dreaming tool required: status|collect|audit-artifacts|archive-artifacts|validate|commit|prompts")
+		return errors.New("dreaming tool required: status|collect|audit-artifacts|archive-artifacts|ideas|validate|commit|prompts")
 	}
 	opts := DefaultOptions()
 	switch args[0] {
@@ -252,6 +252,9 @@ func (Plugin) RunTool(p workspace.Paths, cfg settings.Config, args []string, out
 		}
 		return encodeJSON(out, res)
 
+	case "ideas":
+		return runIdeasTool(p, args[1:], out)
+
 	case "validate":
 		fs := flag.NewFlagSet("validate", flag.ContinueOnError)
 		requireClean := fs.Bool("require-clean", false, "fail if knowledge git repo has uncommitted edits")
@@ -289,20 +292,24 @@ func (Plugin) RunTool(p workspace.Paths, cfg settings.Config, args []string, out
 		return err
 
 	case "prompts":
-		name := "consolidate-topic"
-		if len(args) > 1 && args[1] != "" {
-			name = args[1]
-		}
-		raw, err := promptFS.ReadFile("prompts/" + name + ".md")
-		if err != nil {
-			return fmt.Errorf("unknown prompt %q (available: consolidate-topic, compact-topic)", name)
-		}
-		_, err = out.Write(raw)
-		return err
+		return runPromptsTool(args[1:], out)
 
 	default:
 		return fmt.Errorf("unknown dreaming tool %q", args[0])
 	}
+}
+
+func runPromptsTool(args []string, out io.Writer) error {
+	name := "consolidate-topic"
+	if len(args) > 0 && args[0] != "" {
+		name = args[0]
+	}
+	raw, err := promptFS.ReadFile("prompts/" + name + ".md")
+	if err != nil {
+		return fmt.Errorf("unknown prompt %q (available: consolidate-topic, compact-topic, maintain-ideas)", name)
+	}
+	_, err = out.Write(raw)
+	return err
 }
 
 // MaintenanceTemplate returns the default nightly schedule document for Dreaming.

@@ -47,58 +47,6 @@ type Config struct {
 	Subtask             SubtaskConfig           `json:"subtask,omitempty"`
 }
 
-// SubtaskConfig controls explicit Inbox subtasks spawned by parent tasks.
-type SubtaskConfig struct {
-	Engine        string `json:"engine,omitempty"`
-	Model         string `json:"model,omitempty"`
-	Effort        string `json:"reasoning_effort,omitempty"`
-	MaxConcurrent int    `json:"max_concurrent,omitempty"`
-	BlockNative   *bool  `json:"block_native,omitempty"`
-}
-
-const (
-	DefaultSubtaskMaxConcurrent = 4
-	DefaultSubtaskEffort        = "medium"
-)
-
-func (c Config) EffectiveSubtaskMaxConcurrent() int {
-	if c.Subtask.MaxConcurrent > 0 {
-		return c.Subtask.MaxConcurrent
-	}
-	return DefaultSubtaskMaxConcurrent
-}
-
-func (c Config) EffectiveSubtaskBlockNative() bool {
-	if c.Subtask.BlockNative != nil {
-		return *c.Subtask.BlockNative
-	}
-	return true
-}
-
-// ResolveSubtaskDefaults returns the effective default engine, model, and effort
-// for subtasks when not explicitly overridden in the subtask request.
-func (c Config) ResolveSubtaskDefaults() (engine, model, effort string) {
-	engine = strings.TrimSpace(c.Subtask.Engine)
-	if engine == "" {
-		engine = strings.TrimSpace(c.DefaultExecutor)
-	}
-	model = strings.TrimSpace(c.Subtask.Model)
-	if model == "" {
-		if eng, ok := c.Engines[engine]; ok {
-			model = strings.TrimSpace(eng.Model)
-		}
-	}
-	effort = strings.ToLower(strings.TrimSpace(c.Subtask.Effort))
-	if effort == "" {
-		if adapter, ok := executors.Get(engine); ok && adapter.ValidateConfig(executor.Config{Effort: DefaultSubtaskEffort}) == nil {
-			effort = DefaultSubtaskEffort
-		} else if eng, ok := c.Engines[engine]; ok {
-			effort = strings.ToLower(strings.TrimSpace(eng.ReasoningEffort))
-		}
-	}
-	return engine, model, effort
-}
-
 // ResolveExecutorModel resolves raw engine/model values (including "engine/model"
 // shorthand and executor-ID-as-model notation) against configured engines.
 func (c Config) ResolveExecutorModel(rawEngine, rawModel string) (string, string, error) {

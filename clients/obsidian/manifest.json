@@ -6,5 +6,5 @@
   "description": "Lightweight companion for Inbox (Maildir for local AI agents): split layout, beside-link & log preview, and paste attachments.",
   "author": "Novice (@Nov1c444)",
   "authorUrl": "https://github.com/inbox-dev/inbox",
-  "isDesktopOnly": true
+  "isDesktopOnly": false
 }

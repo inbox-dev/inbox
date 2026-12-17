@@ -120,6 +120,8 @@ func dispatchCommand(p workspace.Paths, args []string, in io.Reader, out, errOut
 		return updateCommand(p, args[1:], out)
 	case "client":
 		return clientCommand(p, args[1:], out)
+	case "remote":
+		return remoteCommand(p, args[1:], in, out)
 	default:
 		return errors.New(i18n.Tf(language(p), "cli.unknown_command", args[0]))
 	}

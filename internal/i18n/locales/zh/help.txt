@@ -17,6 +17,7 @@ inbox [--workspace PATH] COMMAND
   service plan|install|uninstall  后台服务
   update [--check] [--notes] [--skip-clients] [--no-restart]  升级 Inbox 及已安装插件
   client install vscode|obsidian  为已有工作区补装编辑器插件
+  remote init|notify|status|sync|off  将活跃 Markdown 文件同步到网盘目录并配置手机推送
   api <subcommand>               Client Interface v1 JSON 接口命令
   version
 

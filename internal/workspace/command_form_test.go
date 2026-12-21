@@ -29,6 +29,16 @@ func TestSplitAnswerPartsAndCombine(t *testing.T) {
 		t.Fatalf("compact-only answer = %q, want /compact", ans)
 	}
 
+	// Frontmatter command combines with ## 回复 and works command-only.
+	fmDoc := "---\ncommand: \"goal\"\nstatus: \"needs-you\"\n---\n## 摘要\n\n完成。\n\n## 回复\n\n把重构收尾\n"
+	if _, ans := SplitAnswer(fmDoc); ans != "/goal 把重构收尾" {
+		t.Fatalf("frontmatter command answer = %q, want /goal 把重构收尾", ans)
+	}
+	fmOnly := "---\ncommand: \"close\"\nstatus: \"needs-you\"\n---\n## 摘要\n\n完成。\n\n## 回复\n\n"
+	if _, ans := SplitAnswer(fmOnly); ans != "close" {
+		t.Fatalf("frontmatter command-only answer = %q, want close", ans)
+	}
+
 	// User-authored ## Command earlier in the receipt (separated by another ## heading)
 	// must NOT be treated as the editable command section.
 	userHeading := "## Summary\n\n## Command\n\nrun make test\n\n## Notes\n\nDetails.\n\n## Reply\n\nlgtm\n"

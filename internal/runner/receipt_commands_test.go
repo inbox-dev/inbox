@@ -25,10 +25,10 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 		want    []string
 		absent  []string
 	}{
-		{"running", "en", "codex", "## Commands", "| Command (write under `## Command` or `## Reply` and save) | Action |", []string{"`stop`", "`next: <text>`", "`/swarm`", "`/plan`", "`/compact`", "## Command", "## Reply"}, []string{"`/goal`"}},
-		{"review", "en", "agy", "## Commands", "| Command (write under `## Command` or `## Reply` and save) | Action |", []string{"`/goal`", "`/swarm`", "`/plan`", "`/compact`", "`later`", "`close`", "## Command", "## Reply"}, nil},
-		{"later", "zh", "agy", "## 可用命令", "| 命令（填入 `## 命令` 或 `## 回复` 并保存） | 说明 |", []string{"`/goal`", "`now`", "`close`", "## 命令", "## 回复"}, nil},
-		{"closed", "zh", "agy", "## 可用命令", "| 命令（填入 `## 命令` 或 `## 回复` 并保存） | 说明 |", []string{"| `restore` |", "## 命令", "## 回复"}, []string{"`/goal`", "`/swarm`"}},
+		{"running", "en", "codex", "## Commands", "| Command (set `command:` in frontmatter and save) | Action |", []string{"command: \"\"", "`stop`", "`next: <text>`", "`/swarm`", "`/plan`", "`/compact`", "## Reply"}, []string{"`/goal`", "`/model", "## Command\n"}},
+		{"review", "en", "agy", "## Commands", "| Command (set `command:` in frontmatter and save) | Action |", []string{"command: \"\"", "`/goal`", "`/swarm`", "`/plan`", "`/compact`", "`later`", "`close`", "## Reply"}, []string{"`/model", "## Command\n"}},
+		{"later", "zh", "agy", "## 可用命令", "| 命令（填入顶部 `command:` 并保存） | 说明 |", []string{"command: \"\"", "`/goal`", "`now`", "`close`", "## 回复"}, []string{"`/model", "## 命令\n"}},
+		{"closed", "zh", "agy", "## 可用命令", "| 命令（填入顶部 `command:` 并保存） | 说明 |", []string{"command: \"\"", "| `restore` |", "## 回复"}, []string{"`/goal`", "`/swarm`", "`/model", "## 命令\n"}},
 	}
 
 	for _, tc := range cases {
@@ -67,23 +67,54 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 	if !strings.Contains(stripped, "Run `make build`.") {
 		t.Fatalf("user-authored Commands section was stripped:\n%s", stripped)
 	}
+
+	// Legacy PR #54 receipt with old table header and ## 命令 must upgrade cleanly without duplication.
+	legacy := "---\nstatus: \"needs-you\"\n---\n## 摘要\n\n完成。\n\n## 可用命令\n\n| 命令（填入 `## 命令` 或 `## 回复` 并保存） | 说明 |\n|---|---|\n| `/goal` | 彻底完成目标 |\n\n## 命令\n\n## 回复\n"
+	cfg := settings.Defaults()
+	cfg.Language = "zh"
+	upgraded := sessionReceipt(legacy, task, cfg, workspace.Meta{Engine: "agy", Model: "gemini-4-neon"})
+	if strings.Count(upgraded, "## 可用命令") != 1 || strings.Contains(upgraded, "## 命令\n") {
+		t.Fatalf("legacy receipt did not upgrade cleanly:\n%s", upgraded)
+	}
 }
 
 func TestComposeFormIntakeAndCommandNormalization(t *testing.T) {
-	raw := "\n<!-- comment -->\n\n## 可用命令\n\n| 命令（填入 `## 命令`，可留空） | 说明 |\n|---|---|\n| `/goal` | 彻底完成目标 |\n\n## 命令\n\ngoal\n\n## 任务\n\n完成模块重构\n"
-	body, titleSource := extractIntakeBody(raw, true)
+	fm := map[string]string{"project": "auto", "command": "goal"}
+	raw := "\n<!-- comment -->\n\n## 可用命令\n\n| 命令（填入顶部 `command:`，可留空） | 说明 |\n|---|---|\n| `/goal` | 彻底完成目标 |\n\n## 任务\n\n完成模块重构\n"
+	body, titleSource := extractIntakeBody(fm, raw, true)
 	if body != "/goal 完成模块重构" {
 		t.Fatalf("extractIntakeBody body = %q, want %q", body, "/goal 完成模块重构")
 	}
 	if titleSource != "完成模块重构" {
 		t.Fatalf("extractIntakeBody titleSource = %q, want %q", titleSource, "完成模块重构")
 	}
+	if _, stillHas := fm["command"]; stillHas {
+		t.Fatalf("expected command key removed from request frontmatter")
+	}
 
-	empty := "\n<!-- comment -->\n\n## 可用命令\n\n| 命令（填入 `## 命令`，可留空） | 说明 |\n|---|---|\n| `/goal` | 彻底完成目标 |\n\n## 命令\n\n## 任务\n\n> 2026-12-21 09:00 已收到 [old](.inbox/tasks/old/receipt.md)\n"
-	if !isEmptyComposeBody(empty) {
+	emptyFM := map[string]string{"project": "auto", "command": ""}
+	empty := "\n<!-- comment -->\n\n## 可用命令\n\n| 命令（填入顶部 `command:`，可留空） | 说明 |\n|---|---|\n| `/goal` | 彻底完成目标 |\n\n## 任务\n\n> 2026-12-21 09:00 已收到 [old](.inbox/tasks/old/receipt.md)\n"
+	if !isEmptyComposeBody(emptyFM, empty) {
 		t.Fatalf("expected empty compose form with accepted notice to be treated as empty")
 	}
-	if b, _ := extractIntakeBody(empty, true); strings.TrimSpace(b) != "" {
+	if b, _ := extractIntakeBody(emptyFM, empty, true); strings.TrimSpace(b) != "" {
 		t.Fatalf("empty compose form should produce empty intake body, got %q", b)
+	}
+}
+
+func TestPreserveReceiptDraftHandlesFrontmatterCommand(t *testing.T) {
+	current := "---\ncommand: \"goal\"\nstatus: \"running\"\n---\n## 摘要\n\n执行中。\n\n## 回复\n\n补跑回归\n"
+	next := "---\ncommand: \"\"\nstatus: \"needs-you\"\n---\n## 摘要\n\n已完成。\n\n## 回复\n\n"
+
+	preserved := preserveReceiptDraft(current, next, "", "zh")
+	fm, _ := workspace.ReadDocument(preserved)
+	if fm["command"] != "goal" || !strings.Contains(preserved, "补跑回归") {
+		t.Fatalf("expected unconsumed frontmatter command and reply preserved, got:\n%s", preserved)
+	}
+
+	cleared := preserveReceiptDraft(current, next, "/goal 补跑回归", "zh")
+	fmCleared, _ := workspace.ReadDocument(cleared)
+	if fmCleared["command"] != "" || strings.Contains(cleared, "补跑回归") {
+		t.Fatalf("expected consumed frontmatter command cleared, got:\n%s", cleared)
 	}
 }

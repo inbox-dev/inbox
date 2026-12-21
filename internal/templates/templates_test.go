@@ -80,11 +80,14 @@ func TestComposeMatchesFreshInputAndHasNoTaskBody(t *testing.T) {
 		if _, hasGoal := fields["goal"]; hasGoal {
 			t.Fatalf("%s: goal field must be removed", language)
 		}
-		if fields["project"] != "" || fields["engine"] != "codex" || fields["model"] != "" || fields["effort"] != "" {
+		if fields["project"] != "" || fields["engine"] != "codex" || fields["model"] != "" || fields["effort"] != "" || fields["command"] != "" {
 			t.Fatalf("%s: unexpected default fields: %v", language, fields)
 		}
-		if len(fields) != 4 {
+		if len(fields) != 5 {
 			t.Fatalf("%s: unexpected fields: %v", language, fields)
+		}
+		if strings.Contains(body, "## 命令\n") || strings.Contains(body, "## Command\n") {
+			t.Fatalf("%s: compose template should not contain separate Command heading:\n%s", language, body)
 		}
 		if cmd, tsk, isForm := workspace.ParseComposeForm(body); !isForm || cmd != "" || tsk != "" {
 			t.Fatalf("%s: fresh compose form must be empty: isForm=%v cmd=%q tsk=%q\n%s", language, isForm, cmd, tsk, body)

@@ -33,15 +33,22 @@ func cleanFormSection(raw string) string {
 	return strings.TrimSpace(strings.ReplaceAll(cleaned, "&nbsp;", ""))
 }
 
-// ReplyFormTail renders the receipt's editable command + reply form sections.
-func ReplyFormTail(lang, command, reply string) string {
-	cmdHeading := "## " + i18n.T(lang, "receipt.heading.command")
+// SplitAnswer splits a receipt into its read-only head and the effective user
+// answer, combining frontmatter `command:` (or legacy `## Command`) with `## Reply`.
+func SplitAnswer(text string) (head, answer string) {
+	fm, _ := ReadDocument(text)
+	head, legacyCmd, reply := SplitAnswerParts(text)
+	cmd := strings.TrimSpace(fm["command"])
+	if cmd == "" {
+		cmd = legacyCmd
+	}
+	return head, CombineCommandAndBody(cmd, reply)
+}
+
+// ReplyFormTail renders the receipt's editable reply section.
+func ReplyFormTail(lang, reply string) string {
 	replyHeading := "## " + i18n.T(lang, "receipt.heading.reply")
 	var b strings.Builder
-	b.WriteString(cmdHeading + "\n\n")
-	if c := strings.TrimSpace(command); c != "" {
-		b.WriteString(c + "\n\n")
-	}
 	b.WriteString(replyHeading + "\n\n")
 	if r := strings.TrimSpace(reply); r != "" {
 		b.WriteString(r + "\n")

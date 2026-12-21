@@ -443,8 +443,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 			if fields == nil {
 				fields = map[string]string{}
 			}
-			fields["status"] = status
-			fields["updated"] = workspace.FormatTimestamp(now)
+			fields["command"], fields["status"], fields["updated"] = "", status, workspace.FormatTimestamp(now)
 			if strings.TrimSpace(body) == "" {
 				body = "## " + i18n.T(cfg.Language, "receipt.heading.conclusion") + "\n"
 			}

@@ -98,16 +98,22 @@ func parseReplyCommand(raw string) replyCommand {
 	case "/compact":
 		return cmdCompact
 	}
-	if name, _, ok := parseLeadingSlashCommand(trimmed); ok {
+	if name, args, ok := parseLeadingSlashCommand(trimmed); ok {
 		switch name {
 		case "keep", "idea":
 			return cmdKeep
 		case "compact":
-			return cmdCompact
+			if args == "" {
+				return cmdCompact
+			}
 		case "model":
-			return cmdModel
+			if args == "" || isValidModelSlashArg(args) {
+				return cmdModel
+			}
 		case "effort":
-			return cmdEffort
+			if args == "" || isValidEffortSlashArg(args) {
+				return cmdEffort
+			}
 		}
 	}
 	if _, ok := extractKeepReply(raw); ok {

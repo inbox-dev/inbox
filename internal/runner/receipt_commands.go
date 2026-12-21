@@ -15,7 +15,10 @@ func engineSupportsNativeSlash(engine string) bool {
 	return false
 }
 
-func isEmptyComposeBody(body string) bool {
+func isEmptyComposeBody(fm map[string]string, body string) bool {
+	if strings.TrimSpace(fm["command"]) != "" {
+		return false
+	}
 	stripped := strings.TrimSpace(acceptedRE.ReplaceAllString(commentsRE.ReplaceAllString(body, ""), ""))
 	if cmd, tsk, isForm := workspace.ParseComposeForm(stripped); isForm {
 		return cmd == "" && tsk == ""
@@ -23,18 +26,29 @@ func isEmptyComposeBody(body string) bool {
 	return stripped == ""
 }
 
-func extractIntakeBody(raw string, compose bool) (body, titleSource string) {
+func extractIntakeBody(fm map[string]string, raw string, compose bool) (body, titleSource string) {
 	body = commentsRE.ReplaceAllString(raw, "")
 	if compose {
 		body = acceptedRE.ReplaceAllString(body, "")
 	}
 	titleSource = body
 	if compose {
-		if cmd, tsk, isForm := workspace.ParseComposeForm(body); isForm {
+		fmCmd := strings.TrimSpace(fm["command"])
+		delete(fm, "command")
+		if legacyCmd, tsk, isForm := workspace.ParseComposeForm(body); isForm {
+			cmd := fmCmd
+			if cmd == "" {
+				cmd = legacyCmd
+			}
 			body = workspace.CombineComposeCommandAndTask(cmd, tsk)
 			if tsk != "" {
 				titleSource = tsk
 			} else {
+				titleSource = body
+			}
+		} else if fmCmd != "" {
+			body = workspace.CombineComposeCommandAndTask(fmCmd, body)
+			if strings.TrimSpace(titleSource) == "" {
 				titleSource = body
 			}
 		}
@@ -43,13 +57,23 @@ func extractIntakeBody(raw string, compose bool) (body, titleSource string) {
 }
 
 func preserveReceiptDraft(current, next, lastAnswer, lang string) string {
-	_, pendingCmd, pendingReply := workspace.SplitAnswerParts(current)
+	curFM, _ := workspace.ReadDocument(current)
+	_, legacyCmd, pendingReply := workspace.SplitAnswerParts(current)
+	pendingCmd := strings.TrimSpace(curFM["command"])
+	if pendingCmd == "" {
+		pendingCmd = legacyCmd
+	}
 	pending := cleanAnswer(workspace.CombineCommandAndBody(pendingCmd, pendingReply))
 	if pending == "" || pending == lastAnswer {
 		return next
 	}
-	head, _ := workspace.SplitAnswer(next)
-	return strings.TrimRight(head, "\n") + "\n\n" + workspace.ReplyFormTail(lang, cleanAnswer(pendingCmd), cleanAnswer(pendingReply))
+	nextFM, nextBody := workspace.ReadDocument(next)
+	if pendingCmd != "" {
+		nextFM["command"] = cleanAnswer(pendingCmd)
+	}
+	head, _ := workspace.SplitAnswer(nextBody)
+	body := strings.TrimRight(head, "\n") + "\n\n" + workspace.ReplyFormTail(lang, cleanAnswer(pendingReply))
+	return workspace.Document(nextFM, body)
 }
 
 func commandsSection(status, engine, lang string) string {
@@ -66,7 +90,6 @@ func commandsSection(status, engine, lang string) string {
 	b.WriteString(i18n.T(lang, "receipt.commands.slash.swarm") + "\n")
 	b.WriteString(i18n.T(lang, "receipt.commands.slash.plan") + "\n")
 	b.WriteString(i18n.T(lang, "receipt.commands.slash.compact") + "\n")
-	b.WriteString(i18n.T(lang, "receipt.commands.slash.model_effort") + "\n")
 	switch status {
 	case "running":
 		b.WriteString(i18n.T(lang, "receipt.commands.running") + "\n")

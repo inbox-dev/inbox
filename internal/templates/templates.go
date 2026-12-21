@@ -81,6 +81,7 @@ func composeFrontmatter(cfg settings.Config) string {
 	b.WriteString(formatFrontmatterLine("engine", engine))
 	b.WriteString(formatFrontmatterLine("model", model))
 	b.WriteString(formatFrontmatterLine("effort", effort))
+	b.WriteString(formatFrontmatterLine("command", ""))
 	b.WriteString("---\n")
 	return b.String()
 }
@@ -105,7 +106,6 @@ func ComposeForConfig(cfg settings.Config) []byte {
 	}
 	b.WriteString(i18n.T(lang, "template.compose.commands.swarm") + "\n")
 	b.WriteString(i18n.T(lang, "template.compose.commands.plan") + "\n\n")
-	b.WriteString("## " + i18n.T(lang, "receipt.heading.command") + "\n\n")
 	b.WriteString("## " + i18n.T(lang, "template.compose.heading.task") + "\n")
 	return []byte(b.String())
 }

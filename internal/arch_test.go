@@ -209,9 +209,9 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/daemon.go":              451,
 		"internal/runner/handoff.go":             357,
 		"internal/runner/intake.go":              399,
-		"internal/runner/lifecycle.go":           584,
+		"internal/runner/lifecycle.go":           583,
 		"internal/workspace/projects.go":         623,
-		"internal/workspace/workspace.go":        505,
+		"internal/workspace/workspace.go":        500,
 	}
 	maxFuncLines := map[string]int{
 		"cmd/inbox/cmd_config.go:setConfig":                            81,
@@ -237,7 +237,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/dispatch.go:startWithOptions":                 81,
 		"internal/runner/intake.go:createNamed":                        99,
 		"internal/runner/intake.go:intakeSource":                       89,
-		"internal/runner/lifecycle.go:setStatus":                       83,
+		"internal/runner/lifecycle.go:setStatus":                       82,
 		"internal/runner/lifecycle.go:task":                            118,
 		"internal/runner/model_sync.go:syncTaskModel":                  122,
 		"internal/runner/peer.go:peer":                                 97,

@@ -106,7 +106,7 @@ func (s *Service) syncComposeTemplate(cfg settings.Config) error {
 			return err
 		}
 		fm, body := workspace.ReadDocument(string(raw))
-		if !isEmptyComposeBody(body) {
+		if !isEmptyComposeBody(fm, body) {
 			continue
 		}
 		currentFP := composeTemplateFingerprint(raw)
@@ -176,7 +176,7 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 		return err
 	}
 	fm, rawBody := workspace.ReadDocument(string(data))
-	body, titleSource := extractIntakeBody(rawBody, compose)
+	body, titleSource := extractIntakeBody(fm, rawBody, compose)
 	if strings.TrimSpace(body) == "" {
 		return nil
 	}

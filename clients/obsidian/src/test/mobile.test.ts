@@ -10,11 +10,52 @@ const state = vi.hoisted(() => ({
 vi.mock('obsidian', () => {
   class Plugin {
     app: any;
+    views = new Map<string, (leaf: any) => any>();
+    extensions: Array<{ exts: string[]; viewType: string }> = [];
     constructor(app: any) {
       this.app = app;
     }
+    registerView(type: string, creator: (leaf: any) => any) {
+      this.views.set(type, creator);
+    }
+    registerExtensions(exts: string[], viewType: string) {
+      this.extensions.push({ exts, viewType });
+    }
     registerEvent() {}
     addCommand() {}
+  }
+  class ItemView {
+    app: any;
+    leaf: any;
+    contentEl: any;
+    constructor(leaf: any) {
+      this.leaf = leaf;
+      this.app = leaf?.app;
+      this.contentEl = {
+        classes: [] as string[],
+        children: [] as any[],
+        empty() {
+          this.children = [];
+        },
+        addClass(cls: string) {
+          this.classes.push(cls);
+        },
+        createEl(tag: string, opts?: any) {
+          const el: any = { tag, ...opts };
+          this.children.push(el);
+          return el;
+        },
+      };
+    }
+  }
+  class FileView extends ItemView {
+    file: any = null;
+    async onLoadFile(file: any) {
+      this.file = file;
+    }
+    async onUnloadFile() {
+      this.file = null;
+    }
   }
   class Notice {
     constructor(message: string) {
@@ -23,11 +64,14 @@ vi.mock('obsidian', () => {
   }
   return {
     Plugin,
+    ItemView,
+    FileView,
     Notice,
     Platform: { isMobile: true, isDesktop: false },
   };
 });
 
+import { HTML_EXTENSIONS, HTML_PREVIEW_VIEW, type HtmlPreviewView } from '../html-view.ts';
 import { applyMobileAction, classifyRemotePath, clearNewDraft, InboxMobilePlugin } from '../mobile.ts';
 
 beforeEach(() => {
@@ -107,6 +151,37 @@ test('InboxMobilePlugin triggers instant toast and writes checkbox directly to v
   plugin.onunload();
 });
 
+test('HtmlPreviewView registers html/htm extensions and renders sandboxed iframe srcdoc', async () => {
+  const html = '<!doctype html><html><body><h1>Mobile Report</h1></body></html>';
+  const file = { path: 'projects/demo/artifacts/report.html', basename: 'report', name: 'report.html' };
+  const app: any = {
+    vault: {
+      adapter: {},
+      getAbstractFileByPath: () => file,
+      read: async () => html,
+    },
+    workspace: {
+      getMostRecentLeaf: () => null,
+      getLeavesOfType: () => [],
+      on: () => ({}),
+    },
+  };
+  const plugin: any = new InboxMobilePlugin(app);
+  plugin.onload();
+  expect(plugin.views.has(HTML_PREVIEW_VIEW)).toBe(true);
+  expect(plugin.extensions).toContainEqual({ exts: HTML_EXTENSIONS, viewType: HTML_PREVIEW_VIEW });
+
+  const view: HtmlPreviewView = plugin.views.get(HTML_PREVIEW_VIEW)({ app });
+  await view.onLoadFile(file);
+  expect(view.getDisplayText()).toBe('report');
+  const frame: any = view.getIframe();
+  expect(frame?.tag).toBe('iframe');
+  expect(frame?.attr?.sandbox).toBe('allow-scripts allow-forms');
+  expect(frame?.srcdoc).toBe(html);
+  await view.onUnloadFile(file);
+  expect(view.getIframe()).toBeUndefined();
+});
+
 test('built dist/obsidian/main.js loads on Obsidian Mobile with zero Node/Electron requires', () => {
   const bundlePath = path.resolve(import.meta.dirname, '../../../dist/obsidian/main.js');
   if (!fs.existsSync(bundlePath)) return;
@@ -117,11 +192,22 @@ test('built dist/obsidian/main.js loads on Obsidian Mobile with zero Node/Electr
     constructor(app: any) {
       this.app = app;
     }
+    registerView() {}
+    registerExtensions() {}
     registerEvent() {}
     addCommand() {}
   }
+  class FakeItemView {
+    leaf: any;
+    constructor(leaf: any) {
+      this.leaf = leaf;
+    }
+  }
+  class FakeFileView extends FakeItemView {}
   const fakeObsidian = {
     Plugin: FakePlugin,
+    ItemView: FakeItemView,
+    FileView: FakeFileView,
     Notice: class {},
     Platform: { isMobile: true, isDesktop: false },
   };

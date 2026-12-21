@@ -29,6 +29,8 @@ declare module 'obsidian' {
   }
 
   export interface VaultFile {
+    basename?: string;
+    name?: string;
     extension?: string;
     path?: string;
   }
@@ -82,6 +84,7 @@ declare module 'obsidian' {
     loadData(): Promise<any>;
     saveData(data: any): Promise<void>;
     registerView(type: string, creator: (leaf: WorkspaceLeaf) => ItemView): void;
+    registerExtensions?(extensions: string[], viewType: string): void;
     addCommand?(command: {
       id: string;
       name: string;
@@ -109,6 +112,12 @@ declare module 'obsidian' {
     getDisplayText(): string;
     getIcon(): string;
     onOpen(): Promise<void> | void;
+  }
+
+  export class FileView extends ItemView {
+    file: VaultFile | null;
+    onLoadFile(file: VaultFile): Promise<void>;
+    onUnloadFile(file: VaultFile): Promise<void>;
   }
 
   export const MarkdownRenderer: {

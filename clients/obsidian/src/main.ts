@@ -34,6 +34,7 @@ import {
   TaskStore,
   type WorkspaceRef,
 } from '../../sdk/src/index.ts';
+import { registerHtmlPreview } from './html-view.ts';
 import {
   extractReceiptLinks,
   findVisibleTaskRelPath,
@@ -305,6 +306,7 @@ export class InboxObsidianPlugin extends Plugin {
   async onload(): Promise<void> {
     this.store = new TaskStore(discoverWorkspaces(this.workspaceRoots()));
     this.registerView(PREVIEW_VIEW, (leaf) => new InboxPreviewView(leaf, this));
+    registerHtmlPreview(this);
 
     // 1. Split layout: track the primary Inbox leaf and route secondary files opened in it to the right split.
     this.syncInitialPrimaryLeaf();

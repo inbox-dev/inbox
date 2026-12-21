@@ -29,9 +29,20 @@ func cleanupRetiredIndexMirrors(remoteDir string, st *syncState) {
 
 // mirrorTaskFiles copies small human-readable Markdown/image files referenced by
 // active action/done receipts to matching paths inside remoteDir and rewrites
-// their links to portable relative paths (../...).
+// their links to portable relative paths (../...) or, when remote.preview is
+// enabled, to tokenized read-only HTTP preview URLs for browser-native viewing.
 func mirrorTaskFiles(p workspace.Paths, task workspace.Task, receipt, remoteDir string, cfg settings.Config, st *syncState, activeCache map[string]bool, now int64) string {
-	if task.Status == "later" || task.Status == "running" {
+	previewBase := ""
+	previewToken := ""
+	if cfg.Remote.Preview.Enabled {
+		if base := cfg.Remote.Preview.EffectiveBaseURL(); base != "" {
+			if tok, err := ensurePreviewToken(p); err == nil {
+				previewBase, previewToken = base, tok
+			}
+		}
+	}
+	canMirror := task.Status != "later" && task.Status != "running"
+	if !canMirror && previewBase == "" {
 		return receipt
 	}
 	maxBytes := int64(cfg.Remote.EffectiveMaxArtifactKB()) * 1024
@@ -40,13 +51,29 @@ func mirrorTaskFiles(p workspace.Paths, task workspace.Task, receipt, remoteDir 
 		if len(parts) != 4 {
 			return match
 		}
-		localPath, remoteRel, ok := resolveMirrorTarget(p, task, parts[2])
-		if !ok {
-			return match
+		isImageEmbed := strings.HasPrefix(parts[1], "![")
+		href := parts[2]
+		ext := strings.ToLower(filepath.Ext(strings.SplitN(strings.SplitN(href, "#", 2)[0], "?", 2)[0]))
+		// When preview is enabled, keep .md notes and inline ![image] embeds mirrored
+		// for native Obsidian reading, and route all other files (.html, .mp3, .mp4,
+		// .pdf, .log, external editor project links, etc.) to the browser preview server.
+		if previewBase != "" && !isImageEmbed && (ext != ".md" || strings.HasPrefix(href, "/.inbox/tasks/") || isExternalLocalHref(cfg, href)) {
+			if previewURL, ok := resolvePreviewURLForHref(p, cfg, task, href, previewBase, previewToken); ok {
+				return parts[1] + previewURL + parts[3]
+			}
 		}
-		if syncedRel, ready := ensureMirroredFile(p, localPath, remoteDir, remoteRel, maxBytes, st, now); ready {
-			activeCache[syncedRel] = true
-			return parts[1] + "../" + syncedRel + parts[3]
+		if canMirror {
+			if localPath, remoteRel, ok := resolveMirrorTarget(p, task, href); ok {
+				if syncedRel, ready := ensureMirroredFile(p, localPath, remoteDir, remoteRel, maxBytes, st, now); ready {
+					activeCache[syncedRel] = true
+					return parts[1] + "../" + syncedRel + parts[3]
+				}
+			}
+		}
+		if previewBase != "" {
+			if previewURL, ok := resolvePreviewURLForHref(p, cfg, task, href, previewBase, previewToken); ok {
+				return parts[1] + previewURL + parts[3]
+			}
 		}
 		return match
 	})

@@ -45,6 +45,10 @@ func buildCommandsTableHeaders() map[string]bool {
 		"| Command (set `command:` in frontmatter and save) | Action |":          true,
 		"| 命令（填入顶部 `command:`，可留空） | 说明 |":                                       true,
 		"| Command (set `command:` in frontmatter, optional) | Action |":         true,
+		"| 顶部 `command` | 说明 |":                                                  true,
+		"| 下方回复 | 说明 |":                                                          true,
+		"| Frontmatter `command` | Action |":                                     true,
+		"| Reply | Action |":                                                     true,
 	}
 	for _, list := range [][]string{
 		i18n.AllValues("receipt.commands.slash.header"),
@@ -108,6 +112,9 @@ func isGeneratedCommandsBody(lines []string) bool {
 		return true
 	}
 	for _, block := range blocks {
+		if isGeneratedHTMLTableBlock(block) {
+			continue
+		}
 		if !commandsTableHeaders[block[0]] {
 			return false
 		}
@@ -118,6 +125,13 @@ func isGeneratedCommandsBody(lines []string) bool {
 		}
 	}
 	return len(blocks) > 0
+}
+
+func isGeneratedHTMLTableBlock(block []string) bool {
+	if len(block) < 3 || block[0] != "<table>" || block[len(block)-1] != "</table>" {
+		return false
+	}
+	return commandsTableHeaders[block[1]]
 }
 
 func allGeneratedCommandLines(lines []string) bool {

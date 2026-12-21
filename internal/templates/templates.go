@@ -102,12 +102,12 @@ func ComposeForConfig(cfg settings.Config) []byte {
 	b.WriteString(composeFrontmatter(cfg))
 	b.WriteString("\n" + i18n.T(lang, "template.compose.comment") + "\n\n")
 	b.WriteString("<details>\n<summary>" + i18n.T(lang, "receipt.heading.commands") + "</summary>\n\n")
-	b.WriteString(i18n.T(lang, "template.compose.commands.header") + "\n")
+	b.WriteString("<table>\n" + i18n.T(lang, "template.compose.commands.header") + "\n<tbody>\n")
 	if strings.EqualFold(strings.TrimSpace(engine), "agy") {
 		b.WriteString(i18n.T(lang, "template.compose.commands.goal") + "\n")
 	}
 	b.WriteString(i18n.T(lang, "template.compose.commands.swarm") + "\n")
-	b.WriteString(i18n.T(lang, "template.compose.commands.plan") + "\n\n")
+	b.WriteString(i18n.T(lang, "template.compose.commands.plan") + "\n</tbody>\n</table>\n\n")
 	b.WriteString("</details>\n\n")
 	b.WriteString("## " + i18n.T(lang, "template.compose.heading.task") + "\n")
 	return []byte(b.String())

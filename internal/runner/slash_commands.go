@@ -191,6 +191,34 @@ func (s *Service) handleCompactReply(ctx context.Context, cfg settings.Config, t
 	return s.setStatus(t.Path, cfg, "needs-you", i18n.T(cfg.Language, "runner.slash.compact_done"))
 }
 
+func isValidModelSlashArg(s string) bool {
+	if s == "" || strings.HasPrefix(s, "/") || strings.HasSuffix(s, "/") {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		isAlphaNum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if !isAlphaNum && c != '.' && c != '_' && c != '-' && c != '/' && c != ':' && c != '@' {
+			return false
+		}
+	}
+	return true
+}
+
+func isValidEffortSlashArg(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		isAlphaNum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if !isAlphaNum && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Service) handleModelSlashReply(cfg settings.Config, t workspace.Task, meta *workspace.Meta, rawAnswer, priorPending string) error {
 	_, arg, _ := parseLeadingSlashCommand(rawAnswer)
 	meta.Pending = priorPending
@@ -198,11 +226,33 @@ func (s *Service) handleModelSlashReply(cfg settings.Config, t workspace.Task, m
 		_ = workspace.WriteMeta(t.Path, *meta)
 		return s.setStatus(t.Path, cfg, "needs-you", i18n.T(cfg.Language, "runner.slash.model_usage"))
 	}
-	meta.Model = arg
+	engineName := meta.Engine
+	if engineName == "" {
+		engineName = cfg.DefaultExecutor
+	}
+	newEngine, newModel, err := resolveExecutorModel(cfg, engineName, arg)
+	if err != nil {
+		_ = workspace.WriteMeta(t.Path, *meta)
+		return s.setStatus(t.Path, cfg, "needs-you", i18n.Tf(cfg.Language, "runner.model.invalid", err.Error()))
+	}
+	if adapter, ok := executors.Get(newEngine); ok {
+		execCfg := cfg.Engines[newEngine].ExecutorConfig(cfg.Language)
+		execCfg.Model = newModel
+		execCfg.Effort = meta.Effort
+		if err := adapter.ValidateConfig(execCfg); err != nil {
+			_ = workspace.WriteMeta(t.Path, *meta)
+			return s.setStatus(t.Path, cfg, "needs-you", i18n.Tf(cfg.Language, "runner.model.invalid", err.Error()))
+		}
+	}
+	meta.Engine = newEngine
+	meta.Model = newModel
+	meta.ActiveModel = newModel
+	meta.ReceiptEngine = newEngine
+	meta.ReceiptModel = newModel
 	if err := workspace.WriteMeta(t.Path, *meta); err != nil {
 		return err
 	}
-	return s.setStatus(t.Path, cfg, "needs-you", i18n.Tf(cfg.Language, "runner.slash.model_switched", arg))
+	return s.setStatus(t.Path, cfg, "needs-you", i18n.Tf(cfg.Language, "runner.slash.model_switched", newModel))
 }
 
 func (s *Service) handleEffortSlashReply(cfg settings.Config, t workspace.Task, meta *workspace.Meta, rawAnswer, priorPending string) error {

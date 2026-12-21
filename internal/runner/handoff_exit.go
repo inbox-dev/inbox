@@ -57,6 +57,7 @@ func (s *Service) formatAcceptedReceipt(task string, cfg settings.Config, meta w
 		fm["status"] = "closed"
 		status = "closed"
 	}
+	fm["command"] = ""
 	fm["updated"] = workspace.FormatTimestamp(now)
 	projectDir := resolveProjectDisplayDir(s.paths.Root, cfg, meta.Project)
 	body = normalizeReceiptLinks(body, task, s.paths.Root, projectDir, cfg.ExternalLinkPrefix)

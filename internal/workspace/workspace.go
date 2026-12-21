@@ -204,11 +204,6 @@ func buildReplyHeadings() map[string]bool {
 	return m
 }
 
-func SplitAnswer(text string) (head, answer string) {
-	head, cmd, reply := SplitAnswerParts(text)
-	return head, CombineCommandAndBody(cmd, reply)
-}
-
 // TimestampLayout is the human-readable local datetime layout used in receipt
 // frontmatter (no RFC3339 "T" separator or timezone offset).
 const TimestampLayout = time.DateTime

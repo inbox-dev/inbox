@@ -164,8 +164,15 @@ func parseNewDocument(raw, mode string) (string, bool) {
 	fm, body := workspace.ReadDocument(normalized)
 	checked := checkedControls(body)
 	cleaned := stripCommentsAndControls(body)
+	fmCmd := strings.TrimSpace(fm["command"])
+	delete(fm, "command")
 	if cmd, tsk, isForm := workspace.ParseComposeForm(cleaned); isForm {
+		if fmCmd != "" {
+			cmd = fmCmd
+		}
 		cleaned = workspace.CombineComposeCommandAndTask(cmd, tsk)
+	} else if fmCmd != "" {
+		cleaned = workspace.CombineComposeCommandAndTask(fmCmd, cleaned)
 	}
 	if cleaned == "" {
 		return "", false

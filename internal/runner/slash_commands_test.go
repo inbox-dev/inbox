@@ -112,16 +112,23 @@ func TestPreToolUseAllowsSwarmOnlyWhenExplicitlyEnabled(t *testing.T) {
 
 func TestParseReplySlashControlAliases(t *testing.T) {
 	cases := map[string]replyCommand{
-		"/stop":        cmdStop,
-		"/close":       cmdClose,
-		"/later":       cmdLater,
-		"/now":         cmdNow,
-		"/restore":     cmdRestore,
-		"/keep":        cmdKeep,
-		"/keep note":   cmdKeep,
-		"/compact":     cmdCompact,
-		"/model foo":   cmdModel,
-		"/effort high": cmdEffort,
+		"/stop":                    cmdStop,
+		"/close":                   cmdClose,
+		"/later":                   cmdLater,
+		"/now":                     cmdNow,
+		"/restore":                 cmdRestore,
+		"/keep":                    cmdKeep,
+		"/keep note":               cmdKeep,
+		"/compact":                 cmdCompact,
+		"/compact 这个命令干嘛的":         cmdNone,
+		"/model":                   cmdModel,
+		"/model foo":               cmdModel,
+		"/model agy/gemini-4-neon": cmdModel,
+		"/model /effort这个没有必要写":    cmdNone,
+		"/model foo bar":           cmdNone,
+		"/effort":                  cmdEffort,
+		"/effort high":             cmdEffort,
+		"/effort 这个怎么配":            cmdNone,
 	}
 	for in, want := range cases {
 		if got := parseReplyCommand(in); got != want {

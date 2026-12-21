@@ -20,9 +20,15 @@ import (
 
 func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta) string {
 	fm, body := workspace.ReadDocument(text)
-	head, cmd, reply := workspace.SplitAnswerParts(body)
+	head, legacyCmd, reply := workspace.SplitAnswerParts(body)
 	// Replace only our own block; same-named user sections are ordinary content.
 	head = workspace.StripSessionSection(head)
+	if _, hasCmd := fm["command"]; !hasCmd {
+		fm["command"] = ""
+	}
+	if strings.TrimSpace(fm["command"]) == "" && legacyCmd != "" {
+		fm["command"] = legacyCmd
+	}
 	if fmEngine, fmModel, fmEffort := receiptModelFields(cfg, meta); fmEngine != "" {
 		fm["engine"] = fmEngine
 		if fmModel != "" {
@@ -86,7 +92,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if activeEngine == "" {
 		activeEngine = strings.TrimSpace(cfg.DefaultExecutor)
 	}
-	body = strings.TrimRight(head, "\n") + "\n\n" + section + "\n" + commandsSection(fm["status"], activeEngine, cfg.Language) + "\n" + workspace.ReplyFormTail(cfg.Language, cmd, reply)
+	body = strings.TrimRight(head, "\n") + "\n\n" + section + "\n" + commandsSection(fm["status"], activeEngine, cfg.Language) + "\n" + workspace.ReplyFormTail(cfg.Language, reply)
 	return workspace.Document(fm, body)
 }
 
@@ -277,6 +283,7 @@ func (s *Service) archiveRoundReceiptForQueue(task string, cfg settings.Config, 
 		body += "\n" + i18n.Tf(cfg.Language, "runner.receipt.agent_reply_withheld", workspace.FileLink(evidence)) + "\n"
 	}
 	now := time.Now()
+	fm["command"] = ""
 	fm["updated"] = workspace.FormatTimestamp(now)
 	projectDir := resolveProjectDisplayDir(s.paths.Root, cfg, meta.Project)
 	body = normalizeReceiptLinks(body, task, s.paths.Root, projectDir, cfg.ExternalLinkPrefix)

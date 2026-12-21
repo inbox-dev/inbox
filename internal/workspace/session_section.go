@@ -36,7 +36,12 @@ func buildCommandsHeadings() map[string]bool {
 }
 
 func buildCommandsTableHeaders() map[string]bool {
-	m := map[string]bool{}
+	m := map[string]bool{
+		"| 命令（填入 `## 命令` 或 `## 回复` 并保存） | 说明 |":                                  true,
+		"| Command (write under `## Command` or `## Reply` and save) | Action |": true,
+		"| 命令（填入 `## 命令`，可留空） | 说明 |":                                            true,
+		"| Command (write under `## Command`, optional) | Action |":              true,
+	}
 	for _, list := range [][]string{
 		i18n.AllValues("receipt.commands.header"),
 		i18n.AllValues("template.compose.commands.header"),

@@ -1,7 +1,9 @@
 package remote
 
 import (
+	"compress/gzip"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -99,6 +101,45 @@ func TestPreviewServerServesWorkspaceAndProjectFilesWithSecurityGuards(t *testin
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("expected 404 for blocked path %q, got %d", blocked, rec.Code)
 		}
+	}
+	// 6. Gzip compression and ETag 304 conditional cache for large HTML, while MP3 stays uncompressed.
+	bigHTML := "<!doctype html><html><body>" + strings.Repeat("<p>Hello Inbox Preview</p>", 100) + "</body></html>"
+	if err := workspace.AtomicWrite(htmlPath, []byte(bigHTML), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gzReq := httptest.NewRequest(http.MethodGet, "/f/"+token+"/ws/projects/demo/artifacts/report.html", nil)
+	gzReq.Header.Set("Accept-Encoding", "gzip")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, gzReq)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "gzip" || rec.Header().Get("ETag") == "" {
+		t.Fatalf("expected gzipped html with ETag: code=%d ce=%q etag=%q", rec.Code, rec.Header().Get("Content-Encoding"), rec.Header().Get("ETag"))
+	}
+	if rec.Body.Len() >= len(bigHTML)/2 {
+		t.Fatalf("expected gzip compression to shrink body: raw=%d gz=%d", len(bigHTML), rec.Body.Len())
+	}
+	gzr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := io.ReadAll(gzr)
+	_ = gzr.Close()
+	if err != nil || string(decoded) != bigHTML {
+		t.Fatalf("gzipped html body mismatch: err=%v", err)
+	}
+	etag := rec.Header().Get("ETag")
+	condReq := httptest.NewRequest(http.MethodGet, "/f/"+token+"/ws/projects/demo/artifacts/report.html", nil)
+	condReq.Header.Set("If-None-Match", etag)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, condReq)
+	if rec.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 for matching ETag, got %d", rec.Code)
+	}
+	mp3Req := httptest.NewRequest(http.MethodGet, "/f/"+token+"/ws/projects/demo/artifacts/track.mp3", nil)
+	mp3Req.Header.Set("Accept-Encoding", "gzip")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, mp3Req)
+	if rec.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("mp3 must not be gzip-encoded, got %q", rec.Header().Get("Content-Encoding"))
 	}
 }
 

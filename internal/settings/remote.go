@@ -11,7 +11,7 @@ const (
 	DefaultRemoteSubmitMode          = "checkbox"
 	DefaultRemoteQuietSeconds        = 5
 	DefaultRemoteDoingRefreshSeconds = 15
-	DefaultRemoteMaxArtifactKB       = 2048
+	DefaultRemoteMaxArtifactKB       = 5120
 	DefaultRemoteCacheDays           = 7
 )
 

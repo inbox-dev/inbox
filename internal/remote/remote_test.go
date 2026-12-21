@@ -304,15 +304,23 @@ func TestSyncArtifactsPullAndTTLEviction(t *testing.T) {
 	nowFunc = func() time.Time { return curTime }
 	t.Cleanup(func() { nowFunc = origNow })
 
-	// Seed a small artifact, project INDEX, and a task progress log.
+	// Seed a small artifact, HTML report, PDF deck, project INDEX, and a task progress log.
 	artLocal := filepath.Join(p.Root, "projects", "demo", "artifacts", "brief.md")
 	if err := workspace.AtomicWrite(artLocal, []byte("# Brief\n\nHello mobile.\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	htmlLocal := filepath.Join(p.Root, "projects", "demo", "artifacts", "report.html")
+	if err := workspace.AtomicWrite(htmlLocal, []byte("<!doctype html><html><body><h1>Report</h1></body></html>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pdfLocal := filepath.Join(p.Root, "projects", "demo", "artifacts", "deck.pdf")
+	if err := workspace.AtomicWrite(pdfLocal, []byte("%PDF-1.4\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := workspace.AtomicWrite(filepath.Join(p.Root, "projects", "INDEX.md"), []byte("# Projects\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	receipt := "---\nstatus: review\nproject: demo\n---\n## Summary\n\nSee [brief.md](/projects/demo/artifacts/brief.md).\n\n## Reply\n"
+	receipt := "---\nstatus: review\nproject: demo\n---\n## Summary\n\nSee [brief.md](/projects/demo/artifacts/brief.md), [report.html](/projects/demo/artifacts/report.html), and [deck.pdf](/projects/demo/artifacts/deck.pdf).\n\n## Reply\n"
 	seedTask(t, p, "task-art", "art-task", "review", receipt)
 	if err := workspace.AtomicWrite(filepath.Join(p.Task("task-art"), ".run", "progress.log"), []byte("step 1 ok\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -321,22 +329,30 @@ func TestSyncArtifactsPullAndTTLEviction(t *testing.T) {
 	if err := Sync(context.Background(), p, cfg); err != nil {
 		t.Fatal(err)
 	}
-	// Small .md artifact mirrored to exact matching path + link rewritten to ../projects/...;
+	// Small .md / .html / .pdf artifacts mirrored to exact matching paths + links rewritten to ../projects/...;
 	// project INDEX files are NOT spammed into remote.
-	if _, err := os.Stat(filepath.Join(remoteDir, "projects", "demo", "artifacts", "brief.md")); err != nil {
-		t.Fatalf("expected active small artifact mirrored: %v", err)
+	for _, rel := range []string{"brief.md", "report.html", "deck.pdf"} {
+		if _, err := os.Stat(filepath.Join(remoteDir, "projects", "demo", "artifacts", rel)); err != nil {
+			t.Fatalf("expected active small artifact %s mirrored: %v", rel, err)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(remoteDir, "projects", "INDEX.md")); !os.IsNotExist(err) {
 		t.Fatalf("expected projects/INDEX.md NOT auto-mirrored by default")
 	}
 	mirroredReceipt, _ := os.ReadFile(filepath.Join(remoteDir, "done", "art-task.md"))
-	if !strings.Contains(string(mirroredReceipt), "](../projects/demo/artifacts/brief.md)") {
-		t.Fatalf("expected portable relative link in mirrored receipt:\n%s", string(mirroredReceipt))
+	for _, want := range []string{
+		"](../projects/demo/artifacts/brief.md)",
+		"](../projects/demo/artifacts/report.html)",
+		"](../projects/demo/artifacts/deck.pdf)",
+	} {
+		if !strings.Contains(string(mirroredReceipt), want) {
+			t.Fatalf("expected portable relative link %q in mirrored receipt:\n%s", want, string(mirroredReceipt))
+		}
 	}
 
-	// Opt-in pull.md: user creates pull.md to pull progress.log on-demand + reject traversal / config.json.
+	// Opt-in pull.md: user creates pull.md to pull progress.log (wrapped) and report.html (raw) + reject traversal / config.json.
 	pullPath := filepath.Join(remoteDir, "pull.md")
-	pullReq := "# Pull to Cloud\n\n- [x] pull\n\ntasks/task-art/progress.log\n../outside.txt\nsettings/config.json\n"
+	pullReq := "# Pull to Cloud\n\n- [x] pull\n\ntasks/task-art/progress.log\nprojects/demo/artifacts/report.html\n../outside.txt\nsettings/config.json\n"
 	if err := os.WriteFile(pullPath, []byte(pullReq), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -351,8 +367,11 @@ func TestSyncArtifactsPullAndTTLEviction(t *testing.T) {
 	if !strings.Contains(string(logData), "```text\nstep 1 ok\n```") {
 		t.Fatalf("unexpected wrapped log:\n%s", string(logData))
 	}
+	if _, err := os.Stat(filepath.Join(remoteDir, "projects", "demo", "artifacts", "report.html.md")); !os.IsNotExist(err) {
+		t.Fatalf("expected pulled .html to stay raw .html rather than wrapped .html.md")
+	}
 	pullAfter, _ := os.ReadFile(pullPath)
-	if !strings.Contains(string(pullAfter), "[tasks/task-art/progress.log.md](tasks/task-art/progress.log.md)") || !strings.Contains(string(pullAfter), "cannot be pulled") {
+	if !strings.Contains(string(pullAfter), "[tasks/task-art/progress.log.md](tasks/task-art/progress.log.md)") || !strings.Contains(string(pullAfter), "[projects/demo/artifacts/report.html](projects/demo/artifacts/report.html)") || !strings.Contains(string(pullAfter), "cannot be pulled") {
 		t.Fatalf("unexpected pull.md output:\n%s", string(pullAfter))
 	}
 

@@ -15,7 +15,7 @@ var wrappableTextExts = map[string]string{
 	".log": "text", ".txt": "text", ".go": "go", ".py": "python",
 	".ts": "ts", ".tsx": "tsx", ".js": "js", ".jsx": "jsx",
 	".json": "json", ".yaml": "yaml", ".yml": "yaml", ".toml": "toml",
-	".sh": "sh", ".sql": "sql", ".css": "css", ".html": "html",
+	".sh": "sh", ".sql": "sql", ".css": "css",
 }
 
 const maxWrapTextBytes = 512 * 1024

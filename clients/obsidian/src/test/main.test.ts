@@ -25,6 +25,7 @@ vi.mock('obsidian', () => {
       this.app = app;
     }
     registerView() {}
+    registerExtensions() {}
     registerEvent() {}
     registerInterval() {}
   }
@@ -50,6 +51,15 @@ vi.mock('obsidian', () => {
           return el;
         },
       };
+    }
+  }
+  class FileView extends ItemView {
+    file: any = null;
+    async onLoadFile(file: any) {
+      this.file = file;
+    }
+    async onUnloadFile() {
+      this.file = null;
     }
   }
   class Notice {
@@ -87,6 +97,7 @@ vi.mock('obsidian', () => {
   return {
     Plugin,
     ItemView,
+    FileView,
     Notice,
     FuzzySuggestModal,
     MarkdownRenderer: {

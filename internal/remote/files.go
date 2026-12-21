@@ -15,7 +15,8 @@ import (
 var mdLinkRE = regexp.MustCompile(`(!?\[[^\]]*\]\()([^)\s]+)(\))`)
 
 var autoMirrorExts = map[string]bool{
-	".md": true, ".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true, ".svg": true,
+	".md": true, ".html": true, ".htm": true, ".pdf": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true, ".svg": true,
 }
 
 func cleanupRetiredIndexMirrors(remoteDir string, st *syncState) {

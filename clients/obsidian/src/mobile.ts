@@ -4,6 +4,7 @@ import {
   DEFAULT_EXPLORER_SORT_ORDER,
   DEFAULT_HIDDEN_ENTRIES,
 } from '../../sdk/src/obsidian-css.ts';
+import { registerHtmlPreview } from './html-view.ts';
 
 export const MOBILE_STYLE_ID = 'inbox-workspace-visibility';
 export const MOBILE_BAR_CLASS = 'inbox-mobile-bar';
@@ -161,6 +162,7 @@ export class InboxMobilePlugin extends Plugin {
 
   onload(): void {
     this.installExplorerCss();
+    registerHtmlPreview(this);
     this.registerCommands();
     this.registerEvent(
       this.app.workspace.on('active-leaf-change', () => {

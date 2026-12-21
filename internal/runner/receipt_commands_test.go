@@ -25,10 +25,10 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 		want    []string
 		absent  []string
 	}{
-		{"running", "en", "codex", "## Commands", "- Task action (`command:`):", []string{"command: \"\"", "- Run mode (`command:`):", "`stop`", "`next: <text>`", "`/swarm`", "`/plan`", "`/compact`", "## Reply"}, []string{"`/goal`", "`/model", "## Command\n", "|---|"}},
-		{"review", "en", "agy", "## Commands", "- Task action (`command:`):", []string{"command: \"\"", "- Run mode (`command:`):", "`/goal`", "`/swarm`", "`/plan`", "`/compact`", "`later`", "`close`", "## Reply"}, []string{"`/model", "## Command\n", "|---|"}},
-		{"later", "zh", "agy", "## 可用命令", "- 任务操作（填顶部 `command:`）：", []string{"command: \"\"", "- 执行指令（填顶部 `command:`）：", "`/goal`", "`now`", "`close`", "## 回复"}, []string{"`/model", "## 命令\n", "|---|"}},
-		{"closed", "zh", "agy", "## 可用命令", "- 任务操作（填顶部 `command:`）：", []string{"command: \"\"", "`restore`", "## 回复"}, []string{"`/goal`", "`/swarm`", "`/model", "## 命令\n", "|---|"}},
+		{"running", "en", "codex", "## Commands", "- Task action (in `## Reply`):", []string{"command: \"\"", "- Run mode (`command:`):", "`stop`", "`next: <text>`", "`swarm`", "`plan`", "`compact`", "## Reply"}, []string{"`goal`", "`/goal`", "`/swarm`", "`/model", "## Command\n", "|---|"}},
+		{"review", "en", "agy", "## Commands", "- Task action (in `## Reply`):", []string{"command: \"\"", "- Run mode (`command:`):", "`goal`", "`swarm`", "`plan`", "`compact`", "`later`", "`close`", "## Reply"}, []string{"`/goal`", "`/swarm`", "`/model", "## Command\n", "|---|"}},
+		{"later", "zh", "agy", "## 可用命令", "- 任务操作（填下方 `## 回复`）：", []string{"command: \"\"", "- 执行指令（填顶部 `command:`）：", "`goal`", "`now`", "`close`", "## 回复"}, []string{"`/goal`", "`/swarm`", "`/model", "## 命令\n", "|---|"}},
+		{"closed", "zh", "agy", "## 可用命令", "- 任务操作（填下方 `## 回复`）：", []string{"command: \"\"", "`restore`", "## 回复"}, []string{"`goal`", "`swarm`", "`/model", "## 命令\n", "|---|"}},
 	}
 
 	for _, tc := range cases {

@@ -1,11 +1,14 @@
 package remote
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"mime"
 	"net"
@@ -167,14 +170,52 @@ func servePreviewRequest(w http.ResponseWriter, r *http.Request, p workspace.Pat
 		return
 	}
 	ext := strings.ToLower(filepath.Ext(localPath))
-	w.Header().Set("Cache-Control", "no-store")
+	etag := fmt.Sprintf(`W/"%x-%x"`, info.Size(), info.ModTime().UnixNano())
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("Vary", "Accept-Encoding")
 	if ct := previewContentType(ext); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
 	if ext != ".html" && ext != ".htm" {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 	}
+	if strings.TrimSpace(r.Header.Get("If-None-Match")) == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	if shouldGzipPreview(r, ext, info.Size()) {
+		serveGzippedPreview(w, f)
+		return
+	}
 	http.ServeContent(w, r, filepath.Base(localPath), info.ModTime(), f)
+}
+
+func shouldGzipPreview(r *http.Request, ext string, size int64) bool {
+	if r.Method != http.MethodGet || size < 512 || r.Header.Get("Range") != "" {
+		return false
+	}
+	if !strings.Contains(strings.ToLower(r.Header.Get("Accept-Encoding")), "gzip") {
+		return false
+	}
+	switch ext {
+	case ".html", ".htm", ".log", ".txt", ".md", ".json", ".yaml", ".yml", ".toml",
+		".css", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".go", ".py", ".sh", ".sql", ".csv", ".xml", ".svg":
+		return true
+	default:
+		return false
+	}
+}
+
+func serveGzippedPreview(w http.ResponseWriter, f *os.File) {
+	w.Header().Set("Content-Encoding", "gzip")
+	gz, err := gzip.NewWriterLevel(w, gzip.DefaultCompression)
+	if err != nil {
+		_, _ = io.Copy(w, f)
+		return
+	}
+	_, _ = io.Copy(gz, f)
+	_ = gz.Close()
 }
 
 func previewContentType(ext string) string {

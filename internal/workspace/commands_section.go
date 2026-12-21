@@ -50,7 +50,16 @@ func buildCommandsLinePrefixes() []string {
 }
 
 func buildCommandsBodies() map[string]bool {
-	m := map[string]bool{}
+	m := map[string]bool{
+		"- 任务操作（填顶部 `command:`）：`later` 暂缓 · `keep` 留存 · `close` 归档":                     true,
+		"- 任务操作（填顶部 `command:`）：`restore` 重新打开":                                          true,
+		"- 任务操作（填顶部 `command:`）：`now` 恢复活跃 · `keep` 留存 · `close` 归档":                     true,
+		"- 任务操作（填顶部 `command:`）：`stop` 停止本轮 · `next: <内容>` 排队续跑":                         true,
+		"- Task action (`command:`): `later` defer · `keep` save idea · `close` archive": true,
+		"- Task action (`command:`): `restore` reopen task":                              true,
+		"- Task action (`command:`): `now` resume · `keep` save idea · `close` archive":  true,
+		"- Task action (`command:`): `stop` stop round · `next: <text>` queue follow-up": true,
+	}
 	for _, list := range [][]string{
 		i18n.AllValues("receipt.commands.running"),
 		i18n.AllValues("receipt.commands.active"),

@@ -78,22 +78,20 @@ func preserveReceiptDraft(current, next, lastAnswer, lang string) string {
 
 func commandsSection(status, engine, lang string) string {
 	var b strings.Builder
-	b.WriteString("## " + i18n.T(lang, "receipt.heading.commands") + "\n\n")
-	if status == "closed" {
-		b.WriteString(i18n.T(lang, "receipt.commands.closed") + "\n")
-		return b.String()
+	b.WriteString("<details>\n<summary>" + i18n.T(lang, "receipt.heading.commands") + "</summary>\n\n")
+	if status != "closed" {
+		b.WriteString(i18n.T(lang, "receipt.commands.slash.header") + "\n")
+		if engineSupportsNativeSlash(engine) {
+			b.WriteString(i18n.T(lang, "receipt.commands.slash.goal") + "\n")
+		}
+		b.WriteString(i18n.T(lang, "receipt.commands.slash.swarm") + "\n")
+		b.WriteString(i18n.T(lang, "receipt.commands.slash.plan") + "\n")
+		b.WriteString(i18n.T(lang, "receipt.commands.slash.compact") + "\n\n")
 	}
-	var modes []string
-	if engineSupportsNativeSlash(engine) {
-		modes = append(modes, i18n.T(lang, "receipt.commands.slash.goal"))
-	}
-	modes = append(modes,
-		i18n.T(lang, "receipt.commands.slash.swarm"),
-		i18n.T(lang, "receipt.commands.slash.plan"),
-		i18n.T(lang, "receipt.commands.slash.compact"),
-	)
-	b.WriteString(i18n.T(lang, "receipt.commands.slash.prefix") + strings.Join(modes, " · ") + "\n")
+	b.WriteString(i18n.T(lang, "receipt.commands.reply_header") + "\n")
 	switch status {
+	case "closed":
+		b.WriteString(i18n.T(lang, "receipt.commands.closed") + "\n")
 	case "running":
 		b.WriteString(i18n.T(lang, "receipt.commands.running") + "\n")
 	case "later":
@@ -101,5 +99,6 @@ func commandsSection(status, engine, lang string) string {
 	default:
 		b.WriteString(i18n.T(lang, "receipt.commands.active") + "\n")
 	}
+	b.WriteString("\n</details>\n")
 	return b.String()
 }

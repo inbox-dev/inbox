@@ -20,15 +20,15 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 		status  string
 		lang    string
 		engine  string
-		heading string
+		summary string
 		marker  string
 		want    []string
 		absent  []string
 	}{
-		{"running", "en", "codex", "## Commands", "- Task action (in `## Reply`):", []string{"command: \"\"", "- Run mode (`command:`):", "`stop`", "`next: <text>`", "`swarm`", "`plan`", "`compact`", "## Reply"}, []string{"`goal`", "`/goal`", "`/swarm`", "`/model", "## Command\n", "|---|"}},
-		{"review", "en", "agy", "## Commands", "- Task action (in `## Reply`):", []string{"command: \"\"", "- Run mode (`command:`):", "`goal`", "`swarm`", "`plan`", "`compact`", "`later`", "`close`", "## Reply"}, []string{"`/goal`", "`/swarm`", "`/model", "## Command\n", "|---|"}},
-		{"later", "zh", "agy", "## 可用命令", "- 任务操作（填下方 `## 回复`）：", []string{"command: \"\"", "- 执行指令（填顶部 `command:`）：", "`goal`", "`now`", "`close`", "## 回复"}, []string{"`/goal`", "`/swarm`", "`/model", "## 命令\n", "|---|"}},
-		{"closed", "zh", "agy", "## 可用命令", "- 任务操作（填下方 `## 回复`）：", []string{"command: \"\"", "`restore`", "## 回复"}, []string{"`goal`", "`swarm`", "`/model", "## 命令\n", "|---|"}},
+		{"running", "en", "codex", "<summary>Commands</summary>", "| Reply | Action |", []string{"command: \"\"", "<details>", "| Frontmatter `command` | Action |", "| `stop` |", "| `next: <text>` |", "| `swarm` |", "| `plan` |", "| `compact` |", "</details>", "## Reply"}, []string{"| `goal` |", "`/goal`", "`/model", "## Command\n", "## Commands\n"}},
+		{"review", "en", "agy", "<summary>Commands</summary>", "| Reply | Action |", []string{"command: \"\"", "<details>", "| Frontmatter `command` | Action |", "| `goal` |", "| `swarm` |", "| `plan` |", "| `compact` |", "| `later` |", "| `keep` |", "| `close` |", "</details>", "## Reply"}, []string{"`/goal`", "`/model", "## Command\n", "## Commands\n"}},
+		{"later", "zh", "agy", "<summary>可用命令</summary>", "| 下方回复 | 说明 |", []string{"command: \"\"", "<details>", "| 顶部 `command` | 说明 |", "| `goal` |", "| `now` |", "| `keep` |", "| `close` |", "</details>", "## 回复"}, []string{"`/goal`", "`/model", "## 命令\n", "## 可用命令\n"}},
+		{"closed", "zh", "agy", "<summary>可用命令</summary>", "| 下方回复 | 说明 |", []string{"command: \"\"", "<details>", "| `restore` |", "</details>", "## 回复"}, []string{"| 顶部 `command` |", "| `goal` |", "| `swarm` |", "`/model", "## 命令\n", "## 可用命令\n"}},
 	}
 
 	for _, tc := range cases {
@@ -38,8 +38,8 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 		m.Engine = tc.engine
 		doc := "---\nstatus: " + tc.status + "\n---\n## Summary\n\nBody.\n\n## Reply\n"
 		rendered := sessionReceipt(doc, task, cfg, m)
-		if !strings.Contains(rendered, tc.heading) {
-			t.Fatalf("status=%s lang=%s missing heading %q in:\n%s", tc.status, tc.lang, tc.heading, rendered)
+		if !strings.Contains(rendered, tc.summary) {
+			t.Fatalf("status=%s lang=%s missing summary %q in:\n%s", tc.status, tc.lang, tc.summary, rendered)
 		}
 		if !strings.Contains(rendered, tc.marker) {
 			t.Fatalf("status=%s lang=%s missing marker %q in:\n%s", tc.status, tc.lang, tc.marker, rendered)
@@ -54,26 +54,26 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 				t.Fatalf("status=%s lang=%s unexpectedly contained %q in:\n%s", tc.status, tc.lang, sub, rendered)
 			}
 		}
-		// Refreshing twice must not duplicate the Commands section.
+		// Refreshing twice must not duplicate the collapsible Commands block.
 		again := sessionReceipt(rendered, task, cfg, m)
-		if strings.Count(again, tc.marker) != 1 {
-			t.Fatalf("status=%s lang=%s duplicated %q in:\n%s", tc.status, tc.lang, tc.marker, again)
+		if strings.Count(again, tc.summary) != 1 || strings.Count(again, tc.marker) != 1 {
+			t.Fatalf("status=%s lang=%s duplicated %q in:\n%s", tc.status, tc.lang, tc.summary, again)
 		}
 	}
 
-	// User-authored ## Commands section must survive StripSessionSection.
-	userDoc := "## Summary\n\nIntro.\n\n## Commands\n\nRun `make build`.\n\n## Reply\n"
+	// User-authored ## Commands section and custom <details> must survive StripSessionSection.
+	userDoc := "## Summary\n\nIntro.\n\n## Commands\n\nRun `make build`.\n\n<details>\n<summary>可用命令</summary>\n\nCustom notes.\n\n</details>\n\n## Reply\n"
 	stripped := workspace.StripSessionSection(userDoc)
-	if !strings.Contains(stripped, "Run `make build`.") {
-		t.Fatalf("user-authored Commands section was stripped:\n%s", stripped)
+	if !strings.Contains(stripped, "Run `make build`.") || !strings.Contains(stripped, "Custom notes.") {
+		t.Fatalf("user-authored sections were stripped:\n%s", stripped)
 	}
 
-	// Legacy PR #54 receipt with old table header and ## 命令 must upgrade cleanly without duplication.
-	legacy := "---\nstatus: \"needs-you\"\n---\n## 摘要\n\n完成。\n\n## 可用命令\n\n| 命令（填入 `## 命令` 或 `## 回复` 并保存） | 说明 |\n|---|---|\n| `/goal` | 彻底完成目标 |\n\n## 命令\n\n## 回复\n"
+	// Legacy PR #54/#56 receipts with ## 可用命令 must upgrade cleanly without duplication.
+	legacy := "---\nstatus: \"needs-you\"\n---\n## 摘要\n\n完成。\n\n## 可用命令\n\n- 执行指令（填顶部 `command:`）：`goal` 彻底完成 · `swarm` 多代理\n- 任务操作（填下方 `## 回复`）：`later` 暂缓 · `keep` 留存 · `close` 归档\n\n## 回复\n"
 	cfg := settings.Defaults()
 	cfg.Language = "zh"
 	upgraded := sessionReceipt(legacy, task, cfg, workspace.Meta{Engine: "agy", Model: "gemini-4-neon"})
-	if strings.Count(upgraded, "## 可用命令") != 1 || strings.Contains(upgraded, "## 命令\n") {
+	if strings.Contains(upgraded, "## 可用命令") || strings.Count(upgraded, "<summary>可用命令</summary>") != 1 {
 		t.Fatalf("legacy receipt did not upgrade cleanly:\n%s", upgraded)
 	}
 }

@@ -391,7 +391,7 @@ func TestChineseWorkspaceInitDoctorAndWelcome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(newMD), "command:") || !strings.Contains(string(newMD), "## 可用命令") || !strings.Contains(string(newMD), "## 任务") || strings.Contains(string(newMD), "## 命令") {
+	if !strings.Contains(string(newMD), "command:") || !strings.Contains(string(newMD), "<summary>可用命令</summary>") || !strings.Contains(string(newMD), "## 任务") || strings.Contains(string(newMD), "## 命令") {
 		t.Fatalf("expected Chinese compose form sections in new.md:\n%s", newMD)
 	}
 	if err := call("config", "check"); err != nil {

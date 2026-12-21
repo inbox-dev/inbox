@@ -312,14 +312,7 @@ func (s *Service) acceptReceipt(task string, cfg settings.Config, meta workspace
 			slog.Info("completion deferred after status changed", "task", filepath.Base(task), "status", workspace.Status(string(current)))
 			return false
 		}
-		_, pending := workspace.SplitAnswer(string(current))
-		pending = cleanAnswer(pending)
-		candidate := next
-		if pending != "" && pending != meta.LastAnswer {
-			replyHeading := "## " + i18n.T(cfg.Language, "receipt.heading.reply")
-			head, _ := workspace.SplitAnswer(string(next))
-			candidate = []byte(strings.TrimRight(head, "\n") + "\n\n" + replyHeading + "\n\n" + pending + "\n")
-		}
+		candidate := []byte(preserveReceiptDraft(string(current), string(next), meta.LastAnswer, cfg.Language))
 		latest, err := os.ReadFile(receiptPath)
 		if err != nil {
 			_ = s.fail(task, cfg, err.Error())

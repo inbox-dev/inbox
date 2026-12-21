@@ -205,32 +205,8 @@ func buildReplyHeadings() map[string]bool {
 }
 
 func SplitAnswer(text string) (head, answer string) {
-	offset := 0
-	fenced := false
-	for offset < len(text) {
-		rel := strings.IndexByte(text[offset:], '\n')
-		var rawLine string
-		var nextOffset int
-		if rel < 0 {
-			rawLine = text[offset:]
-			nextOffset = len(text)
-		} else {
-			rawLine = text[offset : offset+rel]
-			nextOffset = offset + rel + 1
-		}
-		line := strings.TrimSuffix(rawLine, "\r")
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-			fenced = !fenced
-		}
-		if !fenced && replyHeadings[trimmed] {
-			answer = strings.TrimSpace(comments.ReplaceAllString(text[nextOffset:], ""))
-			answer = strings.TrimSpace(strings.ReplaceAll(answer, "&nbsp;", ""))
-			return text[:offset], answer
-		}
-		offset = nextOffset
-	}
-	return text, ""
+	head, cmd, reply := SplitAnswerParts(text)
+	return head, CombineCommandAndBody(cmd, reply)
 }
 
 // TimestampLayout is the human-readable local datetime layout used in receipt

@@ -93,8 +93,21 @@ func Compose(language string) []byte {
 }
 
 func ComposeForConfig(cfg settings.Config) []byte {
-	body := "\n" + i18n.T(cfg.Language, "template.compose.comment") + "\n"
-	return []byte(composeFrontmatter(cfg) + body)
+	lang := cfg.Language
+	_, engine, _, _ := composeDefaults(cfg)
+	var b strings.Builder
+	b.WriteString(composeFrontmatter(cfg))
+	b.WriteString("\n" + i18n.T(lang, "template.compose.comment") + "\n\n")
+	b.WriteString("## " + i18n.T(lang, "receipt.heading.commands") + "\n\n")
+	b.WriteString(i18n.T(lang, "template.compose.commands.header") + "\n")
+	if strings.EqualFold(strings.TrimSpace(engine), "agy") {
+		b.WriteString(i18n.T(lang, "template.compose.commands.goal") + "\n")
+	}
+	b.WriteString(i18n.T(lang, "template.compose.commands.swarm") + "\n")
+	b.WriteString(i18n.T(lang, "template.compose.commands.plan") + "\n\n")
+	b.WriteString("## " + i18n.T(lang, "receipt.heading.command") + "\n\n")
+	b.WriteString("## " + i18n.T(lang, "template.compose.heading.task") + "\n")
+	return []byte(b.String())
 }
 
 func Install(p workspace.Paths, language string, configs ...settings.Config) error {

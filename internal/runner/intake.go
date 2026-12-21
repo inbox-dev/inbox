@@ -106,8 +106,7 @@ func (s *Service) syncComposeTemplate(cfg settings.Config) error {
 			return err
 		}
 		fm, body := workspace.ReadDocument(string(raw))
-		stripped := strings.TrimSpace(acceptedRE.ReplaceAllString(commentsRE.ReplaceAllString(body, ""), ""))
-		if stripped != "" {
+		if !isEmptyComposeBody(body) {
 			continue
 		}
 		currentFP := composeTemplateFingerprint(raw)
@@ -176,11 +175,8 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 	if err != nil {
 		return err
 	}
-	fm, body := workspace.ReadDocument(string(data))
-	body = commentsRE.ReplaceAllString(body, "")
-	if compose {
-		body = acceptedRE.ReplaceAllString(body, "")
-	}
+	fm, rawBody := workspace.ReadDocument(string(data))
+	body, titleSource := extractIntakeBody(rawBody, compose)
 	if strings.TrimSpace(body) == "" {
 		return nil
 	}
@@ -195,7 +191,7 @@ func (s *Service) intakeSource(ctx context.Context, cfg settings.Config, source 
 	}
 	title := strings.TrimSuffix(filepath.Base(source), ".md")
 	if compose {
-		title = firstLine(body)
+		title = firstLine(titleSource)
 	}
 	explicitSlug := strings.TrimSpace(fm["slug"])
 	if explicitSlug == "" {

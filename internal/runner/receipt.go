@@ -20,7 +20,7 @@ import (
 
 func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta) string {
 	fm, body := workspace.ReadDocument(text)
-	head, reply := workspace.SplitAnswer(body)
+	head, cmd, reply := workspace.SplitAnswerParts(body)
 	// Replace only our own block; same-named user sections are ordinary content.
 	head = workspace.StripSessionSection(head)
 	if fmEngine, fmModel, fmEffort := receiptModelFields(cfg, meta); fmEngine != "" {
@@ -79,10 +79,14 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 			}
 		}
 	}
-	body = strings.TrimRight(head, "\n") + "\n\n" + section + "\n" + commandsSection(fm["status"], cfg.Language) + "\n## " + i18n.T(cfg.Language, "receipt.heading.reply") + "\n\n"
-	if reply != "" {
-		body += reply + "\n"
+	activeEngine := strings.TrimSpace(meta.Engine)
+	if activeEngine == "" {
+		activeEngine = strings.TrimSpace(fm["engine"])
 	}
+	if activeEngine == "" {
+		activeEngine = strings.TrimSpace(cfg.DefaultExecutor)
+	}
+	body = strings.TrimRight(head, "\n") + "\n\n" + section + "\n" + commandsSection(fm["status"], activeEngine, cfg.Language) + "\n" + workspace.ReplyFormTail(cfg.Language, cmd, reply)
 	return workspace.Document(fm, body)
 }
 
@@ -231,15 +235,9 @@ func (s *Service) writeRunningReceiptConclusion(task string, cfg settings.Config
 		if workspace.Status(string(current)) != "running" {
 			return nil
 		}
-		_, pending := workspace.SplitAnswer(string(current))
-		if cleanAnswer(pending) == meta.LastAnswer {
-			pending = ""
-		}
 		next := workspace.Receipt("running", cfg.Language, conclusion)
 		next = sessionReceipt(next, task, cfg, meta)
-		if strings.TrimSpace(pending) != "" {
-			next = strings.TrimRight(next, "\n") + "\n" + pending + "\n"
-		}
+		next = preserveReceiptDraft(string(current), next, meta.LastAnswer, cfg.Language)
 		if next == string(current) {
 			return nil
 		}

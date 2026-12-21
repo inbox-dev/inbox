@@ -16,6 +16,7 @@ var (
 	sessionAgentModelLines = buildSessionAgentModelPrefixes()
 	commandsHeadings       = buildCommandsHeadings()
 	commandsBodies         = buildCommandsBodies()
+	commandsTableHeaders   = buildCommandsTableHeaders()
 )
 
 func buildSessionHeadings() map[string]bool {
@@ -30,6 +31,22 @@ func buildCommandsHeadings() map[string]bool {
 	m := map[string]bool{}
 	for _, heading := range i18n.AllValues("receipt.heading.commands") {
 		m["## "+heading] = true
+	}
+	return m
+}
+
+func buildCommandsTableHeaders() map[string]bool {
+	m := map[string]bool{}
+	for _, list := range [][]string{
+		i18n.AllValues("receipt.commands.header"),
+		i18n.AllValues("template.compose.commands.header"),
+	} {
+		for _, val := range list {
+			first, _, _ := strings.Cut(strings.TrimSpace(val), "\n")
+			if first = strings.TrimSpace(first); first != "" {
+				m[first] = true
+			}
+		}
 	}
 	return m
 }
@@ -241,7 +258,21 @@ func isGeneratedCommandsBody(lines []string) bool {
 			nonEmpty = append(nonEmpty, trimmed)
 		}
 	}
-	return len(nonEmpty) == 1 && commandsBodies[nonEmpty[0]]
+	if len(nonEmpty) == 0 {
+		return false
+	}
+	if len(nonEmpty) == 1 && commandsBodies[nonEmpty[0]] {
+		return true
+	}
+	if !commandsTableHeaders[nonEmpty[0]] {
+		return false
+	}
+	for _, line := range nonEmpty {
+		if !strings.HasPrefix(line, "|") {
+			return false
+		}
+	}
+	return true
 }
 
 func openingFenceLine(line string) (byte, int, bool) {

@@ -14,5 +14,6 @@ type SyncDirChannel struct{}
 func (SyncDirChannel) ID() string { return "remote" }
 
 func (SyncDirChannel) Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
+	defaultPreviewManager.Reconcile(ctx, p, cfg)
 	return Sync(ctx, p, cfg)
 }

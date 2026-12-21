@@ -13,19 +13,40 @@ const (
 	DefaultRemoteDoingRefreshSeconds = 15
 	DefaultRemoteMaxArtifactKB       = 5120
 	DefaultRemoteCacheDays           = 7
+	DefaultRemotePreviewListen       = "0.0.0.0:9741"
 )
+
+// RemotePreview configures an optional read-only HTTP file preview server for
+// remote clients (LAN, Tailscale, WireGuard, Cloudflare Tunnel, etc.).
+type RemotePreview struct {
+	Enabled bool   `json:"enabled,omitempty"`
+	Listen  string `json:"listen,omitempty"`
+	BaseURL string `json:"base_url,omitempty"`
+}
+
+func (p RemotePreview) EffectiveListen() string {
+	if addr := strings.TrimSpace(p.Listen); addr != "" {
+		return addr
+	}
+	return DefaultRemotePreviewListen
+}
+
+func (p RemotePreview) EffectiveBaseURL() string {
+	return strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
+}
 
 // Remote configures a pure-Markdown mirror directory synced by any user-chosen
 // file sync tool (iCloud Drive, OneDrive, Syncthing, Dropbox, Obsidian Sync, etc.).
 type Remote struct {
-	Enabled             bool   `json:"enabled,omitempty"`
-	Dir                 string `json:"dir,omitempty"`
-	SubmitMode          string `json:"submit_mode,omitempty"`
-	NotifyURL           string `json:"notify_url,omitempty"`
-	QuietSeconds        int    `json:"quiet_seconds,omitempty"`
-	DoingRefreshSeconds int    `json:"doing_refresh_seconds,omitempty"`
-	MaxArtifactKB       int    `json:"max_artifact_kb,omitempty"`
-	CacheDays           int    `json:"cache_days,omitempty"`
+	Enabled             bool          `json:"enabled,omitempty"`
+	Dir                 string        `json:"dir,omitempty"`
+	SubmitMode          string        `json:"submit_mode,omitempty"`
+	NotifyURL           string        `json:"notify_url,omitempty"`
+	QuietSeconds        int           `json:"quiet_seconds,omitempty"`
+	DoingRefreshSeconds int           `json:"doing_refresh_seconds,omitempty"`
+	MaxArtifactKB       int           `json:"max_artifact_kb,omitempty"`
+	CacheDays           int           `json:"cache_days,omitempty"`
+	Preview             RemotePreview `json:"preview,omitempty"`
 }
 
 func (r Remote) EffectiveSubmitMode() string {
@@ -114,6 +135,12 @@ func validateRemote(r Remote) error {
 	}
 	if r.Enabled && dir == "" {
 		return fmt.Errorf("enabled remote sync needs dir")
+	}
+	if strings.ContainsAny(r.Preview.Listen, " \t\r\n\x00") || strings.ContainsAny(r.Preview.BaseURL, " \t\r\n\x00") {
+		return fmt.Errorf("remote preview config cannot contain whitespace or control characters")
+	}
+	if u := strings.TrimSpace(r.Preview.BaseURL); u != "" && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+		return fmt.Errorf("remote preview base_url must start with http:// or https://")
 	}
 	return nil
 }

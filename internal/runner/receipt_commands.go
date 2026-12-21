@@ -80,15 +80,15 @@ func commandsSection(status, engine, lang string) string {
 	var b strings.Builder
 	b.WriteString("<details>\n<summary>" + i18n.T(lang, "receipt.heading.commands") + "</summary>\n\n")
 	if status != "closed" {
-		b.WriteString(i18n.T(lang, "receipt.commands.slash.header") + "\n")
+		b.WriteString("<table>\n" + i18n.T(lang, "receipt.commands.slash.header") + "\n<tbody>\n")
 		if engineSupportsNativeSlash(engine) {
 			b.WriteString(i18n.T(lang, "receipt.commands.slash.goal") + "\n")
 		}
 		b.WriteString(i18n.T(lang, "receipt.commands.slash.swarm") + "\n")
 		b.WriteString(i18n.T(lang, "receipt.commands.slash.plan") + "\n")
-		b.WriteString(i18n.T(lang, "receipt.commands.slash.compact") + "\n\n")
+		b.WriteString(i18n.T(lang, "receipt.commands.slash.compact") + "\n</tbody>\n</table>\n\n")
 	}
-	b.WriteString(i18n.T(lang, "receipt.commands.reply_header") + "\n")
+	b.WriteString("<table>\n" + i18n.T(lang, "receipt.commands.reply_header") + "\n<tbody>\n")
 	switch status {
 	case "closed":
 		b.WriteString(i18n.T(lang, "receipt.commands.closed") + "\n")
@@ -99,6 +99,6 @@ func commandsSection(status, engine, lang string) string {
 	default:
 		b.WriteString(i18n.T(lang, "receipt.commands.active") + "\n")
 	}
-	b.WriteString("\n</details>\n")
+	b.WriteString("</tbody>\n</table>\n\n</details>\n")
 	return b.String()
 }

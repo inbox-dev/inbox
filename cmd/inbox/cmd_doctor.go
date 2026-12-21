@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,9 +10,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/notice"
+	"github.com/inbox-dev/inbox/internal/runner"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
@@ -82,6 +85,7 @@ func doctorWithRepo(p workspace.Paths, repoHint string, out io.Writer) error {
 		failures++
 	}
 	failures += doctorRemote(p, cfg, out)
+	doctorModels(p, cfg, out)
 	fmt.Fprintln(out, i18n.Tf(lang, "cli.doctor.platform", runtime.GOOS, runtime.GOARCH, p.Root))
 	doctorAlignment(p, cfg, repoHint, out)
 	if failures > 0 {
@@ -109,4 +113,21 @@ func doctorRemote(p workspace.Paths, cfg settings.Config, out io.Writer) int {
 	}
 	fmt.Fprintf(out, "OK   remote sync dir: %s (%s)\n", dir, cfg.Remote.EffectiveSubmitMode())
 	return 0
+}
+
+func doctorModels(p workspace.Paths, cfg settings.Config, out io.Writer) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	report, err := runner.CheckModels(ctx, p, cfg, false)
+	if err != nil {
+		return
+	}
+	for _, e := range report.Engines {
+		if e.ProbeError != "" {
+			continue
+		}
+		for _, inv := range e.Invalid {
+			fmt.Fprintf(out, "WARN model %q (%s · %s) not found in %s; run `inbox models replace %s <new>`\n", inv.Model, inv.Source, inv.Field, e.Engine, inv.Model)
+		}
+	}
 }

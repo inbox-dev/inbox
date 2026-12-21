@@ -233,7 +233,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/plugins/dreaming/validator.go:Validate":              125,
 		"internal/runner/attachments.go:copyAttachmentsWithCleanup":    131,
 		"internal/runner/classification.go:classifyIntake":             82,
-		"internal/runner/daemon.go:RunWithOptions":                     100,
+		"internal/runner/daemon.go:RunWithOptions":                     99,
 		"internal/runner/intake.go:createNamed":                        99,
 		"internal/runner/intake.go:intakeSource":                       89,
 		"internal/runner/lifecycle.go:setStatus":                       82,

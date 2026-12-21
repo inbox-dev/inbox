@@ -1,6 +1,7 @@
 inbox [--workspace PATH] COMMAND
   init [--yes] [--unattended] [--language en|zh] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
+  models [check|replace OLD NEW] Check engine models and replace across config & schedules
   doctor                         Check harness and workspace
   status                         Show watcher state as JSON
   run [--once]                   Watch this workspace

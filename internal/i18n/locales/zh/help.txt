@@ -1,6 +1,7 @@
 inbox [--workspace PATH] COMMAND
   init [--yes] [--unattended] [--language en|zh] [--project PATH] [--engine codex|agy|grok|pi] [--model NAME] [--knowledge]
   config [get KEY|set KEY VALUE|show|check|edit]
+  models [check|replace OLD NEW] 检查引擎可用模型并批量替换配置与定时任务
   doctor                         检查 Harness 和工作区
   status                         以 JSON 查看监视进程状态
   run [--once]                   运行工作区监视进程

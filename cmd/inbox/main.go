@@ -118,6 +118,8 @@ func dispatchCommand(p workspace.Paths, args []string, in io.Reader, out, errOut
 		return serviceCommand(p, args[1:], out)
 	case "update":
 		return updateCommand(p, args[1:], out)
+	case "models":
+		return modelsCommand(p, args[1:], out)
 	case "client":
 		return clientCommand(p, args[1:], out)
 	case "remote":

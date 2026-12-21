@@ -37,19 +37,20 @@ type RunOptions struct {
 // Service owns only the commands it starts. A workspace lock prevents two
 // service instances from dispatching the same task.
 type Service struct {
-	paths            workspace.Paths
-	mu               sync.Mutex
-	ioMu             sync.Mutex // serialize task metadata and receipt transitions across tick and completion
-	intakeMu         sync.Mutex // fast intake and periodic scan share one input slot
-	active           map[string]*process
-	sleepGuard       sleepGuard
-	wake             chan struct{}
-	lastSchedule     map[string]string
-	config           settings.Config
-	hasConfig        bool
-	configError      string
-	configSourceHash string
-	events           EventSink
+	paths                         workspace.Paths
+	mu                            sync.Mutex
+	ioMu                          sync.Mutex // serialize task metadata and receipt transitions across tick and completion
+	intakeMu                      sync.Mutex // fast intake and periodic scan share one input slot
+	active                        map[string]*process
+	sleepGuard                    sleepGuard
+	wake                          chan struct{}
+	lastSchedule                  map[string]string
+	config                        settings.Config
+	hasConfig                     bool
+	configError, configSourceHash string
+	events                        EventSink
+	modelWatchBusy                bool
+	lastModelWatch                time.Time
 }
 
 func (s *Service) emit(eventType, taskID, status, message string, data map[string]any) {
@@ -204,6 +205,7 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 		if err != nil {
 			return err
 		}
+		s.maybeScheduleModelWatch(ctx, cfg)
 		delay := time.Duration(cfg.PollSeconds) * time.Second
 		if delay < time.Second {
 			delay = 2 * time.Second
@@ -214,10 +216,8 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 		case <-time.After(delay):
 		case <-s.wake:
 		}
-		if _, err := os.Stat(filepath.Join(p.State(), "service-stop")); err == nil {
+		if serviceStopRequested(p.Root) {
 			return nil
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
 		}
 		if err := s.tick(ctx); err != nil {
 			slog.Error("tick failed", "error", err)

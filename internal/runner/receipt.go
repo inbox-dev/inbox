@@ -324,3 +324,25 @@ func upsertStatusNote(body, note string) string {
 	}
 	return note + "\n\n" + strings.TrimLeft(body, "\n")
 }
+
+func (s *Service) createNeedsYouTask(cfg settings.Config, id, requestBody, conclusion string) (string, error) {
+	taskDir := s.paths.Task(id)
+	if err := os.MkdirAll(filepath.Join(taskDir, ".run"), 0700); err != nil {
+		return "", err
+	}
+	now := time.Now().Format(time.RFC3339)
+	meta := workspace.Meta{Engine: cfg.DefaultExecutor, Updated: now}
+	if err := workspace.WriteMeta(taskDir, meta); err != nil {
+		return "", err
+	}
+	if err := workspace.AtomicWrite(filepath.Join(taskDir, "request.md"), []byte(requestBody), 0644); err != nil {
+		return "", err
+	}
+	doc := sessionReceipt(workspace.Receipt("needs-you", cfg.Language, conclusion), taskDir, cfg, meta)
+	if err := workspace.WriteReceipt(filepath.Join(taskDir, "receipt.md"), []byte(doc), 0644); err != nil {
+		return "", err
+	}
+	_ = workspace.SyncViews(s.paths, cfg.ViewStyle)
+	notify(cfg, s.paths.Root, id, "needs-you")
+	return taskDir, nil
+}

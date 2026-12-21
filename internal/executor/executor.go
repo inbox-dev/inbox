@@ -159,6 +159,11 @@ type QuotaFormatter interface {
 	FormatQuota(raw json.RawMessage, model, lang string) string
 }
 
+// ModelLister is implemented by engines that can list available model IDs.
+type ModelLister interface {
+	ListModels(ctx context.Context, command string) ([]string, error)
+}
+
 // ClassificationCommand describes how to invoke an engine for lightweight task
 // naming and project routing.
 type ClassificationCommand struct {

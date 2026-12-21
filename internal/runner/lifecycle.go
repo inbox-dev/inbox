@@ -433,10 +433,6 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 				source = old
 			}
 		}
-		_, pending := workspace.SplitAnswer(string(current))
-		if cleanAnswer(pending) == meta.LastAnswer {
-			pending = ""
-		}
 		now := time.Now()
 		var next string
 		if status == "running" {
@@ -459,9 +455,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 		}
 		next = sessionReceipt(next, task, cfg, meta)
 		syncReceiptMetaFields(&meta, cfg)
-		if strings.TrimSpace(pending) != "" {
-			next = strings.TrimRight(next, "\n") + "\n\n" + pending + "\n"
-		}
+		next = preserveReceiptDraft(string(current), next, meta.LastAnswer, cfg.Language)
 		latest, err := os.ReadFile(path)
 		if err != nil {
 			return err

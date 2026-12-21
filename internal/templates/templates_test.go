@@ -86,8 +86,14 @@ func TestComposeMatchesFreshInputAndHasNoTaskBody(t *testing.T) {
 		if len(fields) != 4 {
 			t.Fatalf("%s: unexpected fields: %v", language, fields)
 		}
-		if !strings.HasPrefix(strings.TrimSpace(body), "<!--") || !strings.HasSuffix(strings.TrimSpace(body), "-->") {
-			t.Fatalf("%s: instruction must stay a non-dispatched comment: %q", language, body)
+		if cmd, tsk, isForm := workspace.ParseComposeForm(body); !isForm || cmd != "" || tsk != "" {
+			t.Fatalf("%s: fresh compose form must be empty: isForm=%v cmd=%q tsk=%q\n%s", language, isForm, cmd, tsk, body)
+		}
+		if strings.Contains(body, "`/goal`") {
+			t.Fatalf("%s: default codex compose template should hide /goal:\n%s", language, body)
+		}
+		if !strings.Contains(body, "`/swarm`") || !strings.Contains(body, "`/plan`") {
+			t.Fatalf("%s: compose template missing core slash commands:\n%s", language, body)
 		}
 	}
 }

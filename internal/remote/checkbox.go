@@ -164,6 +164,9 @@ func parseNewDocument(raw, mode string) (string, bool) {
 	fm, body := workspace.ReadDocument(normalized)
 	checked := checkedControls(body)
 	cleaned := stripCommentsAndControls(body)
+	if cmd, tsk, isForm := workspace.ParseComposeForm(cleaned); isForm {
+		cleaned = workspace.CombineComposeCommandAndTask(cmd, tsk)
+	}
 	if cleaned == "" {
 		return "", false
 	}

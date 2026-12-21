@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.0](https://github.com/inbox-dev/inbox/compare/obsidian-v1.1.0...obsidian-v1.2.0) (2026-12-21)
+
+
+### Features
+
+* **remote,obsidian:** add pure-Markdown remote sync channel and Obsidian Mobile support ([#50](https://github.com/inbox-dev/inbox/issues/50)) ([aa695b5](https://github.com/inbox-dev/inbox/commit/aa695b5c9fad4f4ef91a9fe56db50628d57dee43))
+* **remote,obsidian:** mirror HTML/PDF artifacts and add sandboxed HTML preview view ([#59](https://github.com/inbox-dev/inbox/issues/59)) ([4fcb207](https://github.com/inbox-dev/inbox/commit/4fcb2070fe28c3a5207735aae607f6e5f7e816ac))
+
+
+### Bug Fixes
+
+* **remote,obsidian:** enable showUnsupportedFiles and harden mobile HtmlPreviewView ([#60](https://github.com/inbox-dev/inbox/issues/60)) ([c5bf410](https://github.com/inbox-dev/inbox/commit/c5bf4105cd1ea58b17f4c8d452a0bb630bbf8cad))
+
 ## [1.1.0](https://github.com/inbox-dev/inbox/compare/obsidian-v1.0.1...obsidian-v1.1.0) (2026-12-16)
 
 

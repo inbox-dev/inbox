@@ -489,4 +489,8 @@ func TestPushNotificationsAndObsidianPluginSync(t *testing.T) {
 	if len(enabled) != 2 || enabled[0] != "other-plugin" || enabled[1] != "inbox-agents" {
 		t.Fatalf("expected existing plugins preserved and inbox-agents added, got %v", enabled)
 	}
+	rawApp, err := os.ReadFile(filepath.Join(remoteDir, ".obsidian", "app.json"))
+	if err != nil || !strings.Contains(string(rawApp), `"showUnsupportedFiles": true`) {
+		t.Fatalf("expected showUnsupportedFiles enabled in remote app.json, got %q (err=%v)", string(rawApp), err)
+	}
 }

@@ -106,6 +106,7 @@ declare module 'obsidian' {
   export class ItemView {
     app: App;
     leaf: WorkspaceLeaf;
+    containerEl?: HTMLElement;
     contentEl: ObsidianElement;
     constructor(leaf: WorkspaceLeaf);
     getViewType(): string;
@@ -116,6 +117,7 @@ declare module 'obsidian' {
 
   export class FileView extends ItemView {
     file: VaultFile | null;
+    canAcceptExtension?(extension: string): boolean;
     onLoadFile(file: VaultFile): Promise<void>;
     onUnloadFile(file: VaultFile): Promise<void>;
   }

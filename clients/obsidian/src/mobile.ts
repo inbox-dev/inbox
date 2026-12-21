@@ -249,47 +249,51 @@ export class InboxMobilePlugin extends Plugin {
   }
 
   private refreshActionBar(): void {
-    this.clearBars();
-    if (typeof document === 'undefined') return;
-    const leaf = this.activeLeaf();
-    const file = this.activeFile(leaf);
-    const role = classifyRemotePath(file?.path);
-    if (role === 'none' || !leaf?.view?.containerEl) return;
+    try {
+      this.clearBars();
+      if (typeof document === 'undefined') return;
+      const leaf = this.activeLeaf();
+      const file = this.activeFile(leaf);
+      const role = classifyRemotePath(file?.path);
+      if (role === 'none' || !leaf?.view?.containerEl) return;
 
-    const container = leaf.view.containerEl as HTMLElement;
-    const raw = this.readEditorOrCached(leaf);
-    const text = labels(detectChineseUI(raw));
-    const bar = document.createElement('div');
-    bar.className = MOBILE_BAR_CLASS;
+      const container = leaf.view.containerEl as HTMLElement;
+      const raw = this.readEditorOrCached(leaf);
+      const text = labels(detectChineseUI(raw));
+      const bar = document.createElement('div');
+      bar.className = MOBILE_BAR_CLASS;
 
-    const addBtn = (label: string, cls: string, onClick: () => void) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `inbox-mobile-btn ${cls}`;
-      btn.textContent = label;
-      btn.addEventListener('click', (evt) => {
-        evt.preventDefault();
-        onClick();
-      });
-      bar.appendChild(btn);
-    };
+      const addBtn = (label: string, cls: string, onClick: () => void) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `inbox-mobile-btn ${cls}`;
+        btn.textContent = label;
+        btn.addEventListener('click', (evt) => {
+          evt.preventDefault();
+          onClick();
+        });
+        bar.appendChild(btn);
+      };
 
-    if (role === 'new') {
-      addBtn(text.send, 'mod-primary', () => void this.triggerActiveAction('send'));
-      addBtn(text.clear, 'mod-muted', () => void this.clearActiveNew());
-    } else {
-      addBtn(text.jump, 'mod-muted', () => this.scrollToReply(leaf));
-      addBtn(text.send, 'mod-primary', () => void this.triggerActiveAction('send'));
-      addBtn(text.close, 'mod-success', () => void this.triggerActiveAction('close'));
-      if (role === 'later') {
-        addBtn(text.now, 'mod-muted', () => void this.triggerActiveAction('now'));
+      if (role === 'new') {
+        addBtn(text.send, 'mod-primary', () => void this.triggerActiveAction('send'));
+        addBtn(text.clear, 'mod-muted', () => void this.clearActiveNew());
       } else {
-        addBtn(text.later, 'mod-muted', () => void this.triggerActiveAction('later'));
+        addBtn(text.jump, 'mod-muted', () => this.scrollToReply(leaf));
+        addBtn(text.send, 'mod-primary', () => void this.triggerActiveAction('send'));
+        addBtn(text.close, 'mod-success', () => void this.triggerActiveAction('close'));
+        if (role === 'later') {
+          addBtn(text.now, 'mod-muted', () => void this.triggerActiveAction('now'));
+        } else {
+          addBtn(text.later, 'mod-muted', () => void this.triggerActiveAction('later'));
+        }
       }
-    }
 
-    container.appendChild(bar);
-    this.mountedBars.add(bar);
+      container.appendChild(bar);
+      this.mountedBars.add(bar);
+    } catch {
+      // Never crash mobile leaf transitions (e.g. non-markdown HTML/PDF views).
+    }
   }
 
   private readEditorOrCached(leaf: WorkspaceLeaf): string {

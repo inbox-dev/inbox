@@ -59,22 +59,34 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 		if strings.Count(again, tc.summary) != 1 || strings.Count(again, tc.marker) != 1 {
 			t.Fatalf("status=%s lang=%s duplicated %q in:\n%s", tc.status, tc.lang, tc.summary, again)
 		}
+		// The <details> block must contain no blank lines so CommonMark / Obsidian Live Preview
+		// parses it as a single contiguous Type 6 HTML block.
+		start := strings.Index(rendered, "<details>")
+		end := strings.Index(rendered, "</details>")
+		if start < 0 || end <= start || strings.Contains(rendered[start:end], "\n\n") {
+			t.Fatalf("status=%s lang=%s <details> block must not contain blank lines:\n%s", tc.status, tc.lang, rendered)
+		}
 	}
 
 	// User-authored ## Commands section and custom <details> must survive StripSessionSection.
-	userDoc := "## Summary\n\nIntro.\n\n## Commands\n\nRun `make build`.\n\n<details>\n<summary>可用命令</summary>\n\nCustom notes.\n\n</details>\n\n## Reply\n"
+	userDoc := "## Summary\n\nIntro.\n\n## Commands\n\nRun `make build`.\n\n<details>\n<summary>可用命令</summary>\n\nCustom notes.\n\n</details>\n\n<details>\n<summary>可用命令</summary>\n<table>\n<thead><tr><th>下方回复</th><th>说明</th></tr></thead>\n<tbody>\n<tr><td><code>close</code></td><td>归档</td></tr>\n</tbody>\n</table>\n<table>\n<thead><tr><th>Custom</th><th>Notes</th></tr></thead>\n<tbody><tr><td>a</td><td>b</td></tr></tbody>\n</table>\n</details>\n\n## Reply\n"
 	stripped := workspace.StripSessionSection(userDoc)
-	if !strings.Contains(stripped, "Run `make build`.") || !strings.Contains(stripped, "Custom notes.") {
+	if !strings.Contains(stripped, "Run `make build`.") || !strings.Contains(stripped, "Custom notes.") || !strings.Contains(stripped, "<th>Custom</th>") {
 		t.Fatalf("user-authored sections were stripped:\n%s", stripped)
 	}
 
-	// Legacy PR #54/#56 receipts with ## 可用命令 must upgrade cleanly without duplication.
+	// Legacy PR #54/#56/#62 receipts must upgrade cleanly without duplication.
 	legacy := "---\nstatus: \"needs-you\"\n---\n## 摘要\n\n完成。\n\n## 可用命令\n\n- 执行指令（填顶部 `command:`）：`goal` 彻底完成 · `swarm` 多代理\n- 任务操作（填下方 `## 回复`）：`later` 暂缓 · `keep` 留存 · `close` 归档\n\n## 回复\n"
 	cfg := settings.Defaults()
 	cfg.Language = "zh"
 	upgraded := sessionReceipt(legacy, task, cfg, workspace.Meta{Engine: "agy", Model: "gemini-4-neon"})
 	if strings.Contains(upgraded, "## 可用命令") || strings.Count(upgraded, "<summary>可用命令</summary>") != 1 {
 		t.Fatalf("legacy receipt did not upgrade cleanly:\n%s", upgraded)
+	}
+	legacyBlankHTML := "---\nstatus: \"needs-you\"\n---\n## 摘要\n\n完成。\n\n<details>\n<summary>可用命令</summary>\n\n<table>\n<thead><tr><th>下方回复</th><th>说明</th></tr></thead>\n<tbody>\n<tr><td><code>close</code></td><td>归档关闭</td></tr>\n</tbody>\n</table>\n\n</details>\n\n## 回复\n"
+	upgradedHTML := sessionReceipt(legacyBlankHTML, task, cfg, workspace.Meta{Engine: "agy", Model: "gemini-4-neon"})
+	if strings.Count(upgradedHTML, "<summary>可用命令</summary>") != 1 {
+		t.Fatalf("legacy blank-line HTML receipt did not upgrade cleanly:\n%s", upgradedHTML)
 	}
 }
 

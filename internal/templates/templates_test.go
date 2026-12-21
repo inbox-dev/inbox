@@ -98,6 +98,11 @@ func TestComposeMatchesFreshInputAndHasNoTaskBody(t *testing.T) {
 		if !strings.Contains(body, "<code>swarm</code>") || !strings.Contains(body, "<code>plan</code>") || strings.Contains(body, "`/swarm`") || strings.Contains(body, "`/plan`") {
 			t.Fatalf("%s: compose template missing bare command names:\n%s", language, body)
 		}
+		start := strings.Index(body, "<details>")
+		end := strings.Index(body, "</details>")
+		if start < 0 || end <= start || strings.Contains(body[start:end], "\n\n") {
+			t.Fatalf("%s: compose <details> block must be a single contiguous HTML block with no blank lines:\n%s", language, body)
+		}
 	}
 }
 

@@ -100,12 +100,15 @@ func ComposeForConfig(cfg settings.Config) []byte {
 	b.WriteString(composeFrontmatter(cfg))
 	b.WriteString("\n" + i18n.T(lang, "template.compose.comment") + "\n\n")
 	b.WriteString("## " + i18n.T(lang, "receipt.heading.commands") + "\n\n")
-	b.WriteString(i18n.T(lang, "template.compose.commands.header") + "\n")
+	var modes []string
 	if strings.EqualFold(strings.TrimSpace(engine), "agy") {
-		b.WriteString(i18n.T(lang, "template.compose.commands.goal") + "\n")
+		modes = append(modes, i18n.T(lang, "template.compose.commands.goal"))
 	}
-	b.WriteString(i18n.T(lang, "template.compose.commands.swarm") + "\n")
-	b.WriteString(i18n.T(lang, "template.compose.commands.plan") + "\n\n")
+	modes = append(modes,
+		i18n.T(lang, "template.compose.commands.swarm"),
+		i18n.T(lang, "template.compose.commands.plan"),
+	)
+	b.WriteString(i18n.T(lang, "template.compose.commands.prefix") + strings.Join(modes, " · ") + "\n\n")
 	b.WriteString("## " + i18n.T(lang, "template.compose.heading.task") + "\n")
 	return []byte(b.String())
 }

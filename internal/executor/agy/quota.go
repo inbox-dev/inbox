@@ -14,7 +14,7 @@ import (
 
 var (
 	authErrRE         = regexp.MustCompile(`(?i)\b(?:401|403|UNAUTHENTICATED|PERMISSION_DENIED|FAILED_PRECONDITION)\b|sign in`)
-	transientNetErrRE = regexp.MustCompile(`(?i)\b(?:EOF|TLS handshake timeout|context deadline exceeded)\b|connection refused|reset by peer|i/o timeout`)
+	transientNetErrRE = regexp.MustCompile(`(?i)\b(?:EOF|TLS handshake timeout|context deadline exceeded)\b|connection refused|reset by peer|i/o timeout|service unavailable|authentication failed or timed out|no such host|network is unreachable`)
 )
 
 // IsTransientStartupError classifies zero-step network startup errors that are

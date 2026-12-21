@@ -42,6 +42,7 @@ type Service struct {
 	ioMu             sync.Mutex // serialize task metadata and receipt transitions across tick and completion
 	intakeMu         sync.Mutex // fast intake and periodic scan share one input slot
 	active           map[string]*process
+	sleepGuard       sleepGuard
 	wake             chan struct{}
 	lastSchedule     map[string]string
 	config           settings.Config
@@ -77,22 +78,6 @@ func (s *Service) signalWake() {
 	case s.wake <- struct{}{}:
 	default:
 	}
-}
-
-func (s *Service) activeSubtaskCount() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	count := 0
-	for _, job := range s.active {
-		if job != nil && job.isSubtask {
-			count++
-		}
-	}
-	return count
-}
-
-func (s *Service) canStartSubtask(cfg settings.Config) bool {
-	return s.activeSubtaskCount() < cfg.EffectiveSubtaskMaxConcurrent()
 }
 
 func (p *process) detach() {
@@ -264,6 +249,7 @@ func (s *Service) detachAndDrain() {
 	}
 	s.ioMu.Lock()
 	s.ioMu.Unlock() //nolint:staticcheck // barrier: wait for any in-flight ioMu holder to finish
+	s.syncSleepGuard()
 	slog.Info("watcher detached for reload", "detached_jobs", len(jobs))
 }
 

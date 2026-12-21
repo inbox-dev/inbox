@@ -178,11 +178,7 @@ func (s *Service) watchRoundProcess(parent context.Context, cfg settings.Config,
 			<-drained
 			_ = rio.stream.Close()
 			_ = rio.stderr.Close()
-			s.mu.Lock()
-			if s.active[id] == job {
-				delete(s.active, id)
-			}
-			s.mu.Unlock()
+			s.untrackActive(id, job)
 			slog.Info("process detached for reload", "task", id, "pid", cmd.Process.Pid, "adopted", false)
 		}
 	}()

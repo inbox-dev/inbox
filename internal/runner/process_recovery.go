@@ -54,15 +54,11 @@ func (s *Service) adoptProcess(ctx context.Context, cfg settings.Config, task wo
 		done:      make(chan struct{}),
 	}
 	job.cancel = func() { stopOwnedProcess(meta.PID, meta.ProcessIdentity) }
-	s.mu.Lock()
-	if s.active[task.ID] != nil {
-		s.mu.Unlock()
+	if !s.trackActiveIfFree(task.ID, job) {
 		_ = read.Close()
 		_ = write.Close()
 		return nil
 	}
-	s.active[task.ID] = job
-	s.mu.Unlock()
 
 	alive := processMatches(meta.PID, meta.ProcessIdentity)
 	slog.Info("process recovery started", "task", task.ID, "pid", meta.PID, "identity_matches", alive, "replay_until", replayUntil)
@@ -98,11 +94,7 @@ func (s *Service) adoptProcess(ctx context.Context, cfg settings.Config, task wo
 				slog.Debug("stream tail ended during detach", "task", task.ID, "error", err)
 			}
 			<-drained
-			s.mu.Lock()
-			if s.active[task.ID] == job {
-				delete(s.active, task.ID)
-			}
-			s.mu.Unlock()
+			s.untrackActive(task.ID, job)
 			slog.Info("process detached for reload", "task", task.ID, "pid", meta.PID, "adopted", true)
 			return
 		}

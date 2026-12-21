@@ -8,9 +8,15 @@ import (
 
 var (
 	commandsHeadings     = buildCommandsHeadings()
+	commandsSummaries    = buildCommandsSummaries()
 	commandsBodies       = buildCommandsBodies()
 	commandsTableHeaders = buildCommandsTableHeaders()
-	commandsLinePrefixes = buildCommandsLinePrefixes()
+	commandsLinePrefixes = []string{
+		"- 执行指令（填顶部 `command:`）：",
+		"- 执行指令（填顶部 `command:`，可留空）：",
+		"- Run mode (`command:`):",
+		"- Run mode (`command:`, optional):",
+	}
 )
 
 func buildCommandsHeadings() map[string]bool {
@@ -21,8 +27,16 @@ func buildCommandsHeadings() map[string]bool {
 	return m
 }
 
+func buildCommandsSummaries() map[string]bool {
+	m := map[string]bool{}
+	for _, heading := range i18n.AllValues("receipt.heading.commands") {
+		m["<summary>"+heading+"</summary>"] = true
+	}
+	return m
+}
+
 func buildCommandsTableHeaders() map[string]bool {
-	return map[string]bool{
+	m := map[string]bool{
 		"| 命令（填入 `## 命令` 或 `## 回复` 并保存） | 说明 |":                                  true,
 		"| Command (write under `## Command` or `## Reply` and save) | Action |": true,
 		"| 命令（填入 `## 命令`，可留空） | 说明 |":                                            true,
@@ -32,53 +46,60 @@ func buildCommandsTableHeaders() map[string]bool {
 		"| 命令（填入顶部 `command:`，可留空） | 说明 |":                                       true,
 		"| Command (set `command:` in frontmatter, optional) | Action |":         true,
 	}
-}
-
-func buildCommandsLinePrefixes() []string {
-	var prefixes []string
 	for _, list := range [][]string{
-		i18n.AllValues("receipt.commands.slash.prefix"),
-		i18n.AllValues("template.compose.commands.prefix"),
+		i18n.AllValues("receipt.commands.slash.header"),
+		i18n.AllValues("receipt.commands.reply_header"),
+		i18n.AllValues("template.compose.commands.header"),
 	} {
 		for _, val := range list {
-			if p := strings.TrimSpace(val); p != "" {
-				prefixes = append(prefixes, p)
+			first, _, _ := strings.Cut(strings.TrimSpace(val), "\n")
+			if first = strings.TrimSpace(first); first != "" {
+				m[first] = true
 			}
-		}
-	}
-	return prefixes
-}
-
-func buildCommandsBodies() map[string]bool {
-	m := map[string]bool{
-		"- 任务操作（填顶部 `command:`）：`later` 暂缓 · `keep` 留存 · `close` 归档":                     true,
-		"- 任务操作（填顶部 `command:`）：`restore` 重新打开":                                          true,
-		"- 任务操作（填顶部 `command:`）：`now` 恢复活跃 · `keep` 留存 · `close` 归档":                     true,
-		"- 任务操作（填顶部 `command:`）：`stop` 停止本轮 · `next: <内容>` 排队续跑":                         true,
-		"- Task action (`command:`): `later` defer · `keep` save idea · `close` archive": true,
-		"- Task action (`command:`): `restore` reopen task":                              true,
-		"- Task action (`command:`): `now` resume · `keep` save idea · `close` archive":  true,
-		"- Task action (`command:`): `stop` stop round · `next: <text>` queue follow-up": true,
-	}
-	for _, list := range [][]string{
-		i18n.AllValues("receipt.commands.running"),
-		i18n.AllValues("receipt.commands.active"),
-		i18n.AllValues("receipt.commands.later"),
-		i18n.AllValues("receipt.commands.closed"),
-	} {
-		for _, val := range list {
-			m[strings.TrimSpace(val)] = true
 		}
 	}
 	return m
 }
 
+func buildCommandsBodies() map[string]bool {
+	return map[string]bool{
+		"- 任务操作（填顶部 `command:`）：`later` 暂缓 · `keep` 留存 · `close` 归档":                        true,
+		"- 任务操作（填顶部 `command:`）：`restore` 重新打开":                                             true,
+		"- 任务操作（填顶部 `command:`）：`now` 恢复活跃 · `keep` 留存 · `close` 归档":                        true,
+		"- 任务操作（填顶部 `command:`）：`stop` 停止本轮 · `next: <内容>` 排队续跑":                            true,
+		"- 任务操作（填下方 `## 回复`）：`later` 暂缓 · `keep` 留存 · `close` 归档":                           true,
+		"- 任务操作（填下方 `## 回复`）：`restore` 重新打开":                                                true,
+		"- 任务操作（填下方 `## 回复`）：`now` 恢复活跃 · `keep` 留存 · `close` 归档":                           true,
+		"- 任务操作（填下方 `## 回复`）：`stop` 停止本轮 · `next: <内容>` 排队续跑":                               true,
+		"- Task action (`command:`): `later` defer · `keep` save idea · `close` archive":    true,
+		"- Task action (`command:`): `restore` reopen task":                                 true,
+		"- Task action (`command:`): `now` resume · `keep` save idea · `close` archive":     true,
+		"- Task action (`command:`): `stop` stop round · `next: <text>` queue follow-up":    true,
+		"- Task action (in `## Reply`): `later` defer · `keep` save idea · `close` archive": true,
+		"- Task action (in `## Reply`): `restore` reopen task":                              true,
+		"- Task action (in `## Reply`): `now` resume · `keep` save idea · `close` archive":  true,
+		"- Task action (in `## Reply`): `stop` stop round · `next: <text>` queue follow-up": true,
+	}
+}
+
 func isGeneratedCommandsBody(lines []string) bool {
 	var nonEmpty []string
+	var blocks [][]string
+	var cur []string
 	for _, line := range lines {
-		if trimmed := strings.TrimSpace(strings.TrimSuffix(line, "\r")); trimmed != "" {
-			nonEmpty = append(nonEmpty, trimmed)
+		trimmed := strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if trimmed == "" {
+			if len(cur) > 0 {
+				blocks = append(blocks, cur)
+				cur = nil
+			}
+			continue
 		}
+		nonEmpty = append(nonEmpty, trimmed)
+		cur = append(cur, trimmed)
+	}
+	if len(cur) > 0 {
+		blocks = append(blocks, cur)
 	}
 	if len(nonEmpty) == 0 {
 		return false
@@ -86,15 +107,17 @@ func isGeneratedCommandsBody(lines []string) bool {
 	if allGeneratedCommandLines(nonEmpty) {
 		return true
 	}
-	if !commandsTableHeaders[nonEmpty[0]] {
-		return false
-	}
-	for _, line := range nonEmpty {
-		if !strings.HasPrefix(line, "|") {
+	for _, block := range blocks {
+		if !commandsTableHeaders[block[0]] {
 			return false
 		}
+		for _, line := range block {
+			if !strings.HasPrefix(line, "|") {
+				return false
+			}
+		}
 	}
-	return true
+	return len(blocks) > 0
 }
 
 func allGeneratedCommandLines(lines []string) bool {
@@ -114,4 +137,52 @@ func allGeneratedCommandLines(lines []string) bool {
 		}
 	}
 	return true
+}
+
+// stripCommandsDetails removes Inbox's generated `<details><summary>Commands</summary>...</details>`
+// block outside fenced code blocks while preserving user-authored `<details>` blocks.
+func stripCommandsDetails(text string) (string, bool) {
+	if !strings.Contains(text, "<details>") {
+		return text, false
+	}
+	lines := strings.Split(text, "\n")
+	out := make([]string, 0, len(lines))
+	var fenceChar byte
+	var fenceLen int
+	found := false
+
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		if fenceLen > 0 {
+			if isClosingFenceLine(line, fenceChar, fenceLen) {
+				fenceChar, fenceLen = 0, 0
+			}
+			out = append(out, line)
+			continue
+		}
+		if ch, n, ok := openingFenceLine(line); ok && hasClosingFenceLine(lines[i+1:], ch, n) {
+			fenceChar, fenceLen = ch, n
+			out = append(out, line)
+			continue
+		}
+		if strings.TrimSpace(strings.TrimSuffix(line, "\r")) == "<details>" && i+1 < len(lines) && commandsSummaries[strings.TrimSpace(strings.TrimSuffix(lines[i+1], "\r"))] {
+			closeIdx := -1
+			for j := i + 2; j < len(lines); j++ {
+				if strings.TrimSpace(strings.TrimSuffix(lines[j], "\r")) == "</details>" {
+					closeIdx = j
+					break
+				}
+			}
+			if closeIdx > i+1 && isGeneratedCommandsBody(lines[i+2:closeIdx]) {
+				found = true
+				i = closeIdx
+				continue
+			}
+		}
+		out = append(out, line)
+	}
+	if !found {
+		return text, false
+	}
+	return strings.Join(out, "\n"), true
 }

@@ -212,7 +212,7 @@ func syncProjectViews(p Paths, style string, tasks []Task, receiptInfos map[stri
 			errs = append(errs, err)
 		}
 	}
-	if err := writeRootProjectsIndex(p, projectNames, byProject, allArchived); err != nil {
+	if err := writeRootProjectsIndex(p, style, projectNames, byProject, allArchived, items); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
@@ -377,11 +377,11 @@ func writeProjectIndex(p Paths, style, project string, items []projectTaskItem) 
 	return writeIfChanged(filepath.Join(dir, "INDEX.md"), []byte(b.String()))
 }
 
-func writeRootProjectsIndex(p Paths, projects []string, byProject map[string][]projectTaskItem, allArchived []projectTaskItem) error {
+func writeRootProjectsIndex(p Paths, style string, projects []string, byProject map[string][]projectTaskItem, allArchived, allItems []projectTaskItem) error {
 	sortItemsDesc(allArchived)
 	var b strings.Builder
 	b.WriteString("# Projects\n\n")
-	b.WriteString("> Auto-generated review & governance view. Write new requests freely in `new.md`; Inbox organizes tasks and assets here automatically.\n\n")
+	b.WriteString("> Auto-generated review & governance view. Write new requests freely in `new.md`; Inbox organizes tasks and assets here automatically. Scheduled task reports: [SCHEDULES.md](SCHEDULES.md).\n\n")
 
 	if len(projects) == 0 {
 		b.WriteString("_No projects yet._\n")
@@ -428,7 +428,7 @@ func writeRootProjectsIndex(p Paths, projects []string, byProject map[string][]p
 		}
 	}
 
-	return writeIfChanged(filepath.Join(p.ProjectsDir(), "INDEX.md"), []byte(b.String()))
+	return errors.Join(writeIfChanged(filepath.Join(p.ProjectsDir(), "INDEX.md"), []byte(b.String())), writeSchedulesIndex(p, style, allItems))
 }
 
 func writeIfChanged(path string, content []byte) error {

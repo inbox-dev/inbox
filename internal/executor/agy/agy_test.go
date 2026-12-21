@@ -135,6 +135,21 @@ func TestParseStreamLineQuotaTransientAndResumeHint(t *testing.T) {
 	if !e.IsTransient(errors.New("EOF")) || !e.IsTransient(errors.New("503 service unavailable")) || e.IsTransient(errors.New("401 unauthorized")) {
 		t.Fatal("IsTransient classification wrong")
 	}
+	for _, transient := range []string{
+		"Service Unavailable",
+		"authentication failed or timed out",
+		"dial tcp: lookup example.com: no such host",
+		"connect: network is unreachable",
+	} {
+		if !IsTransientStartupError(transient) {
+			t.Fatalf("expected transient startup error for %q", transient)
+		}
+	}
+	for _, nonTransient := range []string{"401 UNAUTHENTICATED", "please sign in"} {
+		if IsTransientStartupError(nonTransient) {
+			t.Fatalf("expected non-transient startup error for %q", nonTransient)
+		}
+	}
 
 	if !slices.Equal(UsageCommand(), []string{"usage", "--json"}) {
 		t.Fatalf("unexpected UsageCommand: %v", UsageCommand())

@@ -134,6 +134,67 @@ func TestProjectReviewViewArchiveAndReclassification(t *testing.T) {
 	}
 }
 
+func TestSchedulesIndexListsActiveAndArchivedRuns(t *testing.T) {
+	p := New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+
+	activeDir := p.Task("jai-daily-review-20261221")
+	if err := WriteMeta(activeDir, Meta{
+		Project:  "j-ai",
+		Schedule: "jai-daily-review",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := AtomicWrite(filepath.Join(activeDir, "receipt.md"), []byte(Document(map[string]string{
+		"status":  "review",
+		"project": "j-ai",
+		"updated": "2026-12-21T22:10:00Z",
+	}, "## Conclusion\n\nAll clean.\n\n## Your reply\n")), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	quietDir := p.Task("dreaming-nightly-20261221")
+	if err := WriteMeta(quietDir, Meta{
+		Project:  "_general",
+		Schedule: "dreaming-nightly",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := AtomicWrite(filepath.Join(quietDir, "receipt.md"), []byte(Document(map[string]string{
+		"status":  "closed",
+		"project": "_general",
+		"updated": "2026-12-21T22:05:00Z",
+	}, "## Conclusion\n\nQUIET\n\n## Your reply\n")), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SyncViews(p); err != nil {
+		t.Fatal(err)
+	}
+
+	schedIndex, err := os.ReadFile(filepath.Join(p.Root, "projects", "SCHEDULES.md"))
+	if err != nil {
+		t.Fatalf("projects/SCHEDULES.md missing: %v", err)
+	}
+	content := string(schedIndex)
+	for _, want := range []string{
+		"`jai-daily-review`",
+		"[jai-daily-review-20261221](../done/jai-daily-review-20261221.md)",
+		"`dreaming-nightly`",
+		"[dreaming-nightly-20261221](_general/archive/2026-12/21-dreaming-nightly-20261221.md)",
+	} {
+		if !strings.Contains(content, want) {
+			t.Fatalf("SCHEDULES.md missing %q:\n%s", want, content)
+		}
+	}
+	rootIndex, err := os.ReadFile(filepath.Join(p.Root, "projects", "INDEX.md"))
+	if err != nil || !strings.Contains(string(rootIndex), "[SCHEDULES.md](SCHEDULES.md)") {
+		t.Fatalf("projects/INDEX.md missing SCHEDULES.md link: err=%v content=%s", err, rootIndex)
+	}
+}
+
 func TestPortableViewsConflictDoesNotBlockOtherTasks(t *testing.T) {
 	p := New(t.TempDir())
 	if err := p.Ensure(); err != nil {

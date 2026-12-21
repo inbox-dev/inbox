@@ -307,14 +307,10 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		rio.closeAll()
 		cancel()
 		close(job.done)
-		s.mu.Lock()
-		delete(s.active, id)
-		s.mu.Unlock()
+		s.untrackActive(id, nil)
 		return err
 	}
-	s.mu.Lock()
-	s.active[id] = job
-	s.mu.Unlock()
+	s.trackActive(id, job)
 	applyRoundStartMeta(&t.meta, t, cmd.Process.Pid, started, answer, request, retry)
 	if err := workspace.WriteMeta(task, t.meta); err != nil {
 		return abortStarted(err)

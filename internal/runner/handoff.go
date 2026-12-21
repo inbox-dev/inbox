@@ -220,13 +220,7 @@ func (s *Service) finish(parent context.Context, cfg settings.Config, task, engi
 			slog.Warn("navigation sync failed", "error", err)
 		}
 	}()
-	s.mu.Lock()
-	interrupted := job.interrupted
-	wasSubtask := job.isSubtask
-	if s.active[filepath.Base(task)] == job {
-		delete(s.active, filepath.Base(task))
-	}
-	s.mu.Unlock()
+	interrupted, wasSubtask := s.finishActive(filepath.Base(task), job)
 	if wasSubtask {
 		s.signalWake()
 	}

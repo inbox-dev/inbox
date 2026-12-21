@@ -18,7 +18,7 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-var agyStartRetryDelays = []time.Duration{2 * time.Second, 4 * time.Second, 6 * time.Second}
+var agyStartRetryDelays = []time.Duration{5 * time.Second, 15 * time.Second, 30 * time.Second}
 
 const (
 	agyQuotaMaxAttempts = 3

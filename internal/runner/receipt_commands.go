@@ -79,17 +79,20 @@ func preserveReceiptDraft(current, next, lastAnswer, lang string) string {
 func commandsSection(status, engine, lang string) string {
 	var b strings.Builder
 	b.WriteString("## " + i18n.T(lang, "receipt.heading.commands") + "\n\n")
-	b.WriteString(i18n.T(lang, "receipt.commands.header") + "\n")
 	if status == "closed" {
 		b.WriteString(i18n.T(lang, "receipt.commands.closed") + "\n")
 		return b.String()
 	}
+	var modes []string
 	if engineSupportsNativeSlash(engine) {
-		b.WriteString(i18n.T(lang, "receipt.commands.slash.goal") + "\n")
+		modes = append(modes, i18n.T(lang, "receipt.commands.slash.goal"))
 	}
-	b.WriteString(i18n.T(lang, "receipt.commands.slash.swarm") + "\n")
-	b.WriteString(i18n.T(lang, "receipt.commands.slash.plan") + "\n")
-	b.WriteString(i18n.T(lang, "receipt.commands.slash.compact") + "\n")
+	modes = append(modes,
+		i18n.T(lang, "receipt.commands.slash.swarm"),
+		i18n.T(lang, "receipt.commands.slash.plan"),
+		i18n.T(lang, "receipt.commands.slash.compact"),
+	)
+	b.WriteString(i18n.T(lang, "receipt.commands.slash.prefix") + strings.Join(modes, " · ") + "\n")
 	switch status {
 	case "running":
 		b.WriteString(i18n.T(lang, "receipt.commands.running") + "\n")

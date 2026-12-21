@@ -21,14 +21,14 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 		lang    string
 		engine  string
 		heading string
-		header  string
+		marker  string
 		want    []string
 		absent  []string
 	}{
-		{"running", "en", "codex", "## Commands", "| Command (set `command:` in frontmatter and save) | Action |", []string{"command: \"\"", "`stop`", "`next: <text>`", "`/swarm`", "`/plan`", "`/compact`", "## Reply"}, []string{"`/goal`", "`/model", "## Command\n"}},
-		{"review", "en", "agy", "## Commands", "| Command (set `command:` in frontmatter and save) | Action |", []string{"command: \"\"", "`/goal`", "`/swarm`", "`/plan`", "`/compact`", "`later`", "`close`", "## Reply"}, []string{"`/model", "## Command\n"}},
-		{"later", "zh", "agy", "## 可用命令", "| 命令（填入顶部 `command:` 并保存） | 说明 |", []string{"command: \"\"", "`/goal`", "`now`", "`close`", "## 回复"}, []string{"`/model", "## 命令\n"}},
-		{"closed", "zh", "agy", "## 可用命令", "| 命令（填入顶部 `command:` 并保存） | 说明 |", []string{"command: \"\"", "| `restore` |", "## 回复"}, []string{"`/goal`", "`/swarm`", "`/model", "## 命令\n"}},
+		{"running", "en", "codex", "## Commands", "- Task action (`command:`):", []string{"command: \"\"", "- Run mode (`command:`):", "`stop`", "`next: <text>`", "`/swarm`", "`/plan`", "`/compact`", "## Reply"}, []string{"`/goal`", "`/model", "## Command\n", "|---|"}},
+		{"review", "en", "agy", "## Commands", "- Task action (`command:`):", []string{"command: \"\"", "- Run mode (`command:`):", "`/goal`", "`/swarm`", "`/plan`", "`/compact`", "`later`", "`close`", "## Reply"}, []string{"`/model", "## Command\n", "|---|"}},
+		{"later", "zh", "agy", "## 可用命令", "- 任务操作（填顶部 `command:`）：", []string{"command: \"\"", "- 执行指令（填顶部 `command:`）：", "`/goal`", "`now`", "`close`", "## 回复"}, []string{"`/model", "## 命令\n", "|---|"}},
+		{"closed", "zh", "agy", "## 可用命令", "- 任务操作（填顶部 `command:`）：", []string{"command: \"\"", "`restore`", "## 回复"}, []string{"`/goal`", "`/swarm`", "`/model", "## 命令\n", "|---|"}},
 	}
 
 	for _, tc := range cases {
@@ -41,8 +41,8 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 		if !strings.Contains(rendered, tc.heading) {
 			t.Fatalf("status=%s lang=%s missing heading %q in:\n%s", tc.status, tc.lang, tc.heading, rendered)
 		}
-		if !strings.Contains(rendered, tc.header) {
-			t.Fatalf("status=%s lang=%s missing table header %q in:\n%s", tc.status, tc.lang, tc.header, rendered)
+		if !strings.Contains(rendered, tc.marker) {
+			t.Fatalf("status=%s lang=%s missing marker %q in:\n%s", tc.status, tc.lang, tc.marker, rendered)
 		}
 		for _, sub := range tc.want {
 			if !strings.Contains(rendered, sub) {
@@ -54,10 +54,10 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 				t.Fatalf("status=%s lang=%s unexpectedly contained %q in:\n%s", tc.status, tc.lang, sub, rendered)
 			}
 		}
-		// Refreshing twice must not duplicate the Commands section or Command form section.
+		// Refreshing twice must not duplicate the Commands section.
 		again := sessionReceipt(rendered, task, cfg, m)
-		if strings.Count(again, tc.header) != 1 {
-			t.Fatalf("status=%s lang=%s duplicated %q in:\n%s", tc.status, tc.lang, tc.header, again)
+		if strings.Count(again, tc.marker) != 1 {
+			t.Fatalf("status=%s lang=%s duplicated %q in:\n%s", tc.status, tc.lang, tc.marker, again)
 		}
 	}
 

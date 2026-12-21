@@ -128,10 +128,26 @@ func isGeneratedCommandsBody(lines []string) bool {
 }
 
 func isGeneratedHTMLTableBlock(block []string) bool {
-	if len(block) < 3 || block[0] != "<table>" || block[len(block)-1] != "</table>" {
-		return false
+	i := 0
+	count := 0
+	for i < len(block) {
+		if block[i] != "<table>" || i+2 >= len(block) || !commandsTableHeaders[block[i+1]] {
+			return false
+		}
+		closeIdx := -1
+		for j := i + 2; j < len(block); j++ {
+			if block[j] == "</table>" {
+				closeIdx = j
+				break
+			}
+		}
+		if closeIdx < 0 {
+			return false
+		}
+		count++
+		i = closeIdx + 1
 	}
-	return commandsTableHeaders[block[1]]
+	return count > 0
 }
 
 func allGeneratedCommandLines(lines []string) bool {

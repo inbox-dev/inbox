@@ -78,7 +78,7 @@ func preserveReceiptDraft(current, next, lastAnswer, lang string) string {
 
 func commandsSection(status, engine, lang string) string {
 	var b strings.Builder
-	b.WriteString("<details>\n<summary>" + i18n.T(lang, "receipt.heading.commands") + "</summary>\n\n")
+	b.WriteString("<details>\n<summary>" + i18n.T(lang, "receipt.heading.commands") + "</summary>\n")
 	if status != "closed" {
 		b.WriteString("<table>\n" + i18n.T(lang, "receipt.commands.slash.header") + "\n<tbody>\n")
 		if engineSupportsNativeSlash(engine) {
@@ -86,7 +86,7 @@ func commandsSection(status, engine, lang string) string {
 		}
 		b.WriteString(i18n.T(lang, "receipt.commands.slash.swarm") + "\n")
 		b.WriteString(i18n.T(lang, "receipt.commands.slash.plan") + "\n")
-		b.WriteString(i18n.T(lang, "receipt.commands.slash.compact") + "\n</tbody>\n</table>\n\n")
+		b.WriteString(i18n.T(lang, "receipt.commands.slash.compact") + "\n</tbody>\n</table>\n")
 	}
 	b.WriteString("<table>\n" + i18n.T(lang, "receipt.commands.reply_header") + "\n<tbody>\n")
 	switch status {
@@ -99,6 +99,6 @@ func commandsSection(status, engine, lang string) string {
 	default:
 		b.WriteString(i18n.T(lang, "receipt.commands.active") + "\n")
 	}
-	b.WriteString("</tbody>\n</table>\n\n</details>\n")
+	b.WriteString("</tbody>\n</table>\n</details>\n")
 	return b.String()
 }

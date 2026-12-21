@@ -71,7 +71,7 @@ vi.mock('obsidian', () => {
   };
 });
 
-import { HTML_EXTENSIONS, HTML_PREVIEW_VIEW, type HtmlPreviewView } from '../html-view.ts';
+import { HTML_PREVIEW_VIEW, type HtmlPreviewView } from '../html-view.ts';
 import { applyMobileAction, classifyRemotePath, clearNewDraft, InboxMobilePlugin } from '../mobile.ts';
 
 beforeEach(() => {
@@ -169,14 +169,18 @@ test('HtmlPreviewView registers html/htm extensions and renders sandboxed iframe
   const plugin: any = new InboxMobilePlugin(app);
   plugin.onload();
   expect(plugin.views.has(HTML_PREVIEW_VIEW)).toBe(true);
-  expect(plugin.extensions).toContainEqual({ exts: HTML_EXTENSIONS, viewType: HTML_PREVIEW_VIEW });
+  expect(plugin.extensions).toContainEqual({ exts: ['html'], viewType: HTML_PREVIEW_VIEW });
+  expect(plugin.extensions).toContainEqual({ exts: ['htm'], viewType: HTML_PREVIEW_VIEW });
 
   const view: HtmlPreviewView = plugin.views.get(HTML_PREVIEW_VIEW)({ app });
+  expect(view.canAcceptExtension('HTML')).toBe(true);
+  expect(view.canAcceptExtension('md')).toBe(false);
+  await view.onLoadFile(null as any);
   await view.onLoadFile(file);
   expect(view.getDisplayText()).toBe('report');
   const frame: any = view.getIframe();
   expect(frame?.tag).toBe('iframe');
-  expect(frame?.attr?.sandbox).toBe('allow-scripts allow-forms');
+  expect(frame?.attr?.sandbox).toBe('allow-scripts allow-forms allow-popups');
   expect(frame?.srcdoc).toBe(html);
   await view.onUnloadFile(file);
   expect(view.getIframe()).toBeUndefined();

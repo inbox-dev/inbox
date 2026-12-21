@@ -2,6 +2,38 @@
 
 All notable changes to Inbox are documented in this file.
 
+## [0.1.6](https://github.com/inbox-dev/inbox/compare/v0.1.5...v0.1.6) (2026-12-21)
+
+
+### Features
+
+* **deploy,doctor:** auto-sync local clients in deploy-local.sh and downgrade release lag to info ([#43](https://github.com/inbox-dev/inbox/issues/43)) ([265f1f4](https://github.com/inbox-dev/inbox/commit/265f1f441f386b23f3d97581474083704a65327a))
+* **remote,obsidian:** add pure-Markdown remote sync channel and Obsidian Mobile support ([#50](https://github.com/inbox-dev/inbox/issues/50)) ([aa695b5](https://github.com/inbox-dev/inbox/commit/aa695b5c9fad4f4ef91a9fe56db50628d57dee43))
+* **remote,obsidian:** mirror HTML/PDF artifacts and add sandboxed HTML preview view ([#59](https://github.com/inbox-dev/inbox/issues/59)) ([4fcb207](https://github.com/inbox-dev/inbox/commit/4fcb2070fe28c3a5207735aae607f6e5f7e816ac))
+* **remote,runner,workspace:** add read-only remote preview server and Obsidian-safe HTML command tables ([#62](https://github.com/inbox-dev/inbox/issues/62)) ([b3ec9bd](https://github.com/inbox-dev/inbox/commit/b3ec9bd02e337b5c2936de70a72adceed4974a2a))
+* **runner,agy:** support native slash commands and swarm/goal observability ([#52](https://github.com/inbox-dev/inbox/issues/52)) ([9d2cae2](https://github.com/inbox-dev/inbox/commit/9d2cae2e087aa6510957d53bbe6ed5a96db86fd6))
+* **runner,dreaming:** show matched ideas in receipts and maintain ideas in Dreaming ([#51](https://github.com/inbox-dev/inbox/issues/51)) ([6f413a5](https://github.com/inbox-dev/inbox/commit/6f413a5477badd9b61a49a1c0e2981f7b46b540c))
+* **runner,settings:** allow capability-only native subagent types (image-generator) ([#53](https://github.com/inbox-dev/inbox/issues/53)) ([d518fde](https://github.com/inbox-dev/inbox/commit/d518fdef3f5172964795ec13bbc5983b5cb62446))
+* **runner:** sort receipt subtasks and artifacts newest-first and fold beyond 6 ([#46](https://github.com/inbox-dev/inbox/issues/46)) ([16acfdb](https://github.com/inbox-dev/inbox/commit/16acfdbfd56929ce8e1426c595a34eb2ac35966a))
+* **sounds:** bundle default notification sounds on workspace init ([#47](https://github.com/inbox-dev/inbox/issues/47)) ([2a5a557](https://github.com/inbox-dev/inbox/commit/2a5a557755b77f286f862b71020daa3d2d4a4764))
+* **templates,runner,workspace:** add available-commands and command form sections ([#54](https://github.com/inbox-dev/inbox/issues/54)) ([d8b1f81](https://github.com/inbox-dev/inbox/commit/d8b1f81ce61fb686554aa6dc8b4527cae9d9ff73))
+* **templates,runner,workspace:** move command input to frontmatter and guard /model slash parsing ([#55](https://github.com/inbox-dev/inbox/issues/55)) ([ba9963b](https://github.com/inbox-dev/inbox/commit/ba9963b7d8adaa96e175ee0ce9a1452e22164e06))
+* **templates,runner,workspace:** render collapsible dual command tables ([#58](https://github.com/inbox-dev/inbox/issues/58)) ([c25db9d](https://github.com/inbox-dev/inbox/commit/c25db9d3802a9914e6e2dc4479cc756e81642ce2))
+* **templates,runner,workspace:** render compact grouped command hints ([#56](https://github.com/inbox-dev/inbox/issues/56)) ([0191d0b](https://github.com/inbox-dev/inbox/commit/0191d0b8710c952d5c060d6c13a3f448dfaaf51e))
+
+
+### Bug Fixes
+
+* **agy:** preserve last agent_response step over concatenated result.response ([#49](https://github.com/inbox-dev/inbox/issues/49)) ([71cad01](https://github.com/inbox-dev/inbox/commit/71cad01742a296dd2eebd02d1df79fc4d2b74901))
+* **i18n,workspace:** point task actions to Reply and drop leading slash in command hints ([#57](https://github.com/inbox-dev/inbox/issues/57)) ([43d3074](https://github.com/inbox-dev/inbox/commit/43d30743bfe7f37a74db9d3e0ea54d3392d7da91))
+* **remote,obsidian:** enable showUnsupportedFiles and harden mobile HtmlPreviewView ([#60](https://github.com/inbox-dev/inbox/issues/60)) ([c5bf410](https://github.com/inbox-dev/inbox/commit/c5bf4105cd1ea58b17f4c8d452a0bb630bbf8cad))
+* **templates,runner,workspace:** remove blank lines inside HTML &lt;details&gt; command blocks ([#64](https://github.com/inbox-dev/inbox/issues/64)) ([3e58db5](https://github.com/inbox-dev/inbox/commit/3e58db5b1caa53e73a6bf51eb93fc68cf60ea2d2))
+
+
+### Performance
+
+* **remote:** add gzip compression and ETag 304 caching to preview server ([#63](https://github.com/inbox-dev/inbox/issues/63)) ([543711c](https://github.com/inbox-dev/inbox/commit/543711c7f30ec48d5a6259d3ff297ed1b4727902))
+
 ## [0.1.5](https://github.com/inbox-dev/inbox/compare/v0.1.4...v0.1.5) (2026-12-16)
 
 

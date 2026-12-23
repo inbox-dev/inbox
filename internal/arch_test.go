@@ -206,12 +206,12 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/phone/phone.go":                512,
 		"internal/plugins/dreaming/auditor.go":   719,
 		"internal/plugins/dreaming/collector.go": 439,
-		"internal/runner/daemon.go":              437,
+		"internal/runner/daemon.go":              436,
 		"internal/runner/handoff.go":             351,
 		"internal/runner/intake.go":              399,
 		"internal/runner/lifecycle.go":           583,
-		"internal/workspace/projects.go":         623,
-		"internal/workspace/workspace.go":        500,
+		"internal/workspace/projects.go":         580,
+		"internal/workspace/workspace.go":        464,
 	}
 	maxFuncLines := map[string]int{
 		"cmd/inbox/cmd_config.go:setConfig":                            81,
@@ -239,12 +239,10 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/lifecycle.go:setStatus":                       82,
 		"internal/runner/lifecycle.go:task":                            118,
 		"internal/runner/model_sync.go:syncTaskModel":                  122,
-		"internal/runner/peer.go:peer":                                 97,
 		"internal/runner/process_recovery.go:adoptProcess":             111,
 		"internal/runner/schedules.go:schedule":                        110,
 		"internal/service/service.go:Execute":                          93,
 		"internal/settings/config.go:Validate":                         96,
-		"internal/workspace/projects.go:syncProjectViews":              90,
 		"internal/workspace/search.go:Search":                          123,
 		"internal/workspace/views.go:syncWorkViews":                    81,
 	}

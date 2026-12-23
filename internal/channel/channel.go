@@ -15,6 +15,13 @@ type InboundChannel interface {
 	Sync(context.Context, workspace.Paths, settings.Config) error
 }
 
+// TaskAwareInboundChannel is an optional InboundChannel capability that reuses
+// a pre-loaded task snapshot instead of re-listing the entire workspace.
+type TaskAwareInboundChannel interface {
+	InboundChannel
+	SyncWithTasks(context.Context, workspace.Paths, settings.Config, []workspace.Task) error
+}
+
 // TaskSink accepts a request without exposing how tasks are stored.
 type TaskSink interface {
 	Submit(context.Context, string, string) error

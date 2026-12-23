@@ -150,20 +150,27 @@ func ViewTarget(p Paths, style, id, status string, meta Meta) string {
 	return receipt
 }
 
-func syncPortableViews(p Paths, style string) error {
-	tasks, err := List(p)
-	if err != nil {
-		return err
-	}
-	prevLinks := readViewLinks(p)
-	nextLinks := map[string]string{}
-	receiptInfos := map[string]os.FileInfo{}
-	for _, task := range tasks {
-		receipt := filepath.Join(task.Path, "receipt.md")
-		if info, statErr := os.Stat(receipt); statErr == nil {
+func receiptInfosFromStamps(tasks []Task, stamps []TaskStamp) map[string]os.FileInfo {
+	receiptInfos := make(map[string]os.FileInfo, len(tasks))
+	for i := range tasks {
+		task := &tasks[i]
+		if i < len(stamps) && stamps[i].ReceiptInfo != nil {
+			receiptInfos[task.ID] = stamps[i].ReceiptInfo
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(task.Path, "receipt.md")); err == nil {
 			receiptInfos[task.ID] = info
 		}
 	}
+	return receiptInfos
+}
+
+// SyncViewsWithTasks mirrors Work View and Project Review View using a
+// pre-loaded task snapshot and stat stamps, avoiding duplicate workspace scans.
+func SyncViewsWithTasks(p Paths, style string, tasks []Task, stamps []TaskStamp) error {
+	prevLinks := readViewLinks(p)
+	nextLinks := map[string]string{}
+	receiptInfos := receiptInfosFromStamps(tasks, stamps)
 	var errs []error
 	if err := syncWorkViews(p, style, tasks, receiptInfos, prevLinks, nextLinks); err != nil {
 		errs = append(errs, err)
@@ -177,6 +184,34 @@ func syncPortableViews(p Paths, style string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// SyncWorkViewsWithTasks updates only top-level work-view directories using a
+// pre-loaded task snapshot, preserving existing project archive link hashes.
+func SyncWorkViewsWithTasks(p Paths, style string, tasks []Task, stamps []TaskStamp) error {
+	prevLinks := readViewLinks(p)
+	nextLinks := map[string]string{}
+	for k, v := range prevLinks {
+		if strings.HasPrefix(k, "projects/") {
+			nextLinks[k] = v
+		}
+	}
+	receiptInfos := receiptInfosFromStamps(tasks, stamps)
+	err := syncWorkViews(p, style, tasks, receiptInfos, prevLinks, nextLinks)
+	if !maps.Equal(prevLinks, nextLinks) {
+		if writeErr := writeViewLinks(p, nextLinks); writeErr != nil {
+			return errors.Join(err, writeErr)
+		}
+	}
+	return err
+}
+
+func syncPortableViews(p Paths, style string) error {
+	tasks, stamps, err := ListWithStamps(p)
+	if err != nil {
+		return err
+	}
+	return SyncViewsWithTasks(p, style, tasks, stamps)
 }
 
 func syncWorkViews(p Paths, style string, tasks []Task, receiptInfos map[string]os.FileInfo, prevLinks, nextLinks map[string]string) error {
@@ -254,7 +289,7 @@ func syncWorkViews(p Paths, style string, tasks []Task, receiptInfos map[string]
 	}
 	sort.Strings(paths)
 	for _, path := range paths {
-		if err := ensureViewLink(p, path, wanted[path], prevLinks, nextLinks, "navigation path"); err != nil {
+		if err := ensureViewLink(p, path, wanted[path], receiptInfos[filepath.Base(filepath.Dir(wanted[path]))], prevLinks, nextLinks, "navigation path"); err != nil {
 			errs = append(errs, err)
 		}
 	}

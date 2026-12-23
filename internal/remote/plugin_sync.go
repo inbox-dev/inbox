@@ -5,13 +5,49 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
+	"time"
 
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
 const obsidianPluginID = "inbox-agents"
 
-var obsidianPluginAssets = []string{"main.js", "manifest.json", "styles.css"}
+var (
+	obsidianPluginAssets = []string{"main.js", "manifest.json", "styles.css"}
+	pluginAssetStamps    sync.Map // srcPath -> cachedPluginAsset
+)
+
+type cachedPluginAsset struct {
+	info   os.FileInfo
+	stable bool
+	hash   string
+}
+
+func cachedPluginHash(srcPath string) (string, []byte, error) {
+	info, err := os.Stat(srcPath)
+	if err != nil {
+		return "", nil, err
+	}
+	if v, ok := pluginAssetStamps.Load(srcPath); ok {
+		prev := v.(cachedPluginAsset)
+		if prev.stable && prev.info.Size() == info.Size() && prev.info.ModTime().Equal(info.ModTime()) && os.SameFile(prev.info, info) {
+			return prev.hash, nil, nil
+		}
+	}
+	readAt := time.Now()
+	data, err := os.ReadFile(srcPath)
+	if err != nil {
+		return "", nil, err
+	}
+	h := hashBytes(data)
+	pluginAssetStamps.Store(srcPath, cachedPluginAsset{
+		info:   info,
+		stable: readAt.Sub(info.ModTime()) >= 2*time.Second,
+		hash:   h,
+	})
+	return h, data, nil
+}
 
 // syncObsidianPlugin mirrors the workspace's installed inbox-agents Obsidian
 // plugin into <remoteDir>/.obsidian/plugins/inbox-agents/ whenever the remote
@@ -30,14 +66,20 @@ func syncObsidianPlugin(p workspace.Paths, remoteDir string, st *syncState) {
 	dstDir := filepath.Join(remoteObsidian, "plugins", obsidianPluginID)
 	syncedAny := false
 	for _, asset := range obsidianPluginAssets {
-		data, err := os.ReadFile(filepath.Join(srcDir, asset))
+		srcPath := filepath.Join(srcDir, asset)
+		h, data, err := cachedPluginHash(srcPath)
 		if err != nil {
 			continue
 		}
-		h := hashBytes(data)
 		dstPath := filepath.Join(dstDir, asset)
 		if st.PluginHashes[asset] == h {
 			if _, statErr := os.Stat(dstPath); statErr == nil {
+				continue
+			}
+		}
+		if data == nil {
+			data, err = os.ReadFile(srcPath)
+			if err != nil {
 				continue
 			}
 		}

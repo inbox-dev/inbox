@@ -12,22 +12,40 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-func syncActiveTasks(p workspace.Paths, remoteDir string, cfg settings.Config, st *syncState, activeCache map[string]bool, now int64) error {
-	tasks, err := workspace.List(p)
-	if err != nil {
-		return err
+func syncActiveTasks(p workspace.Paths, remoteDir string, cfg settings.Config, st *syncState, activeCache map[string]bool, now int64, tasks []workspace.Task) error {
+	if tasks == nil {
+		var err error
+		tasks, err = workspace.List(p)
+		if err != nil {
+			return err
+		}
 	}
 	views := workspace.ViewsForStyle(cfg.ViewStyle)
-	stemCounts := countTaskStems(tasks)
-	activeIDs := map[string]bool{}
-	var errs []error
-	for _, task := range tasks {
-		group := remoteGroupFor(views, task.Status, task.Meta.Fault)
-		if group == "" {
+	activeIndexes := make([]int, 0, 16)
+	activeStems := map[string]int{}
+	for i := range tasks {
+		t := &tasks[i]
+		if remoteGroupFor(views, t.Status, t.Meta.Fault) == "" {
 			continue
 		}
+		activeIndexes = append(activeIndexes, i)
+		activeStems[baseTaskStem(t)] = 0
+	}
+	if len(activeStems) > 0 {
+		for i := range tasks {
+			name := baseTaskStem(&tasks[i])
+			if _, ok := activeStems[name]; ok {
+				activeStems[name]++
+			}
+		}
+	}
+	activeIDs := make(map[string]bool, len(activeIndexes))
+	var errs []error
+	for _, i := range activeIndexes {
+		task := tasks[i]
+		group := remoteGroupFor(views, task.Status, task.Meta.Fault)
 		activeIDs[task.ID] = true
-		rel := filepath.ToSlash(filepath.Join(group, remoteStem(task, stemCounts)+".md"))
+		rel := filepath.ToSlash(filepath.Join(group, remoteStem(task, activeStems)+".md"))
 		if err := syncOneTask(p, remoteDir, task, rel, cfg, st, activeCache, now); err != nil {
 			errs = append(errs, err)
 		}
@@ -224,16 +242,11 @@ func remoteGroupFor(v workspace.ViewNames, status, fault string) string {
 	}
 }
 
-func countTaskStems(tasks []workspace.Task) map[string]int {
-	counts := map[string]int{}
-	for _, t := range tasks {
-		name := t.ID
-		if workspace.SafeID(t.Meta.Title) {
-			name = t.Meta.Title
-		}
-		counts[name]++
+func baseTaskStem(t *workspace.Task) string {
+	if workspace.SafeID(t.Meta.Title) {
+		return t.Meta.Title
 	}
-	return counts
+	return t.ID
 }
 
 func displayTaskName(t workspace.Task) string {

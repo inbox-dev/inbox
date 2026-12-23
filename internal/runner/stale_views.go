@@ -22,15 +22,30 @@ var (
 // open tab after background naming or a status transition replaced its symlink)
 // and removes those orphaned receipt copies so views stay clean.
 func (s *Service) reconcileStaleViewFiles(cfg settings.Config, tasks []workspace.Task) {
+	s.reconcileStaleViewFilesWithStamps(cfg, tasks, nil)
+}
+
+func (s *Service) reconcileStaleViewFilesWithStamps(cfg settings.Config, tasks []workspace.Task, stamps []workspace.TaskStamp) bool {
 	if len(tasks) == 0 {
-		return
+		return false
 	}
-	receiptInfos := make([]os.FileInfo, 0, len(tasks))
-	for _, t := range tasks {
-		if ri, err := os.Stat(filepath.Join(t.Path, "receipt.md")); err == nil {
-			receiptInfos = append(receiptInfos, ri)
+	var activeInfos, closedInfos []os.FileInfo
+	loadedActive, loadedClosed := false, false
+	isLiveReceipt := func(info os.FileInfo) bool {
+		if !loadedActive {
+			loadedActive = true
+			activeInfos = collectReceiptInfos(tasks, stamps, false)
 		}
+		if isLiveReceiptHardlink(info, activeInfos) {
+			return true
+		}
+		if !loadedClosed {
+			loadedClosed = true
+			closedInfos = collectReceiptInfos(tasks, stamps, true)
+		}
+		return isLiveReceiptHardlink(info, closedInfos)
 	}
+	changed := false
 	for _, group := range workspace.AllViewDirs() {
 		dir := filepath.Join(s.paths.Root, group)
 		dirInfo, err := os.Lstat(dir)
@@ -48,51 +63,68 @@ func (s *Service) reconcileStaleViewFiles(cfg settings.Config, tasks []workspace
 			}
 			path := filepath.Join(dir, name)
 			info, err := os.Lstat(path)
-			if err != nil || !info.Mode().IsRegular() {
+			if err != nil || !info.Mode().IsRegular() || isLiveReceipt(info) || info.Size() > 8<<20 {
 				continue
 			}
-			if isLiveReceiptHardlink(info, receiptInfos) {
-				continue
-			}
-			if info.Size() > 8<<20 {
-				continue
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				continue
-			}
-			text := string(data)
-			if !looksLikeReceiptDocument(text) {
-				continue
-			}
-			stem := strings.TrimSuffix(name, ".md")
-			task, ok, ambiguous := resolveStaleViewTask(stem, text, tasks)
-			if ambiguous {
-				slog.Warn("skipping ambiguous stale view file", "path", path)
-				continue
-			}
-			if !ok {
-				continue
-			}
-			if !quiet(path, cfg.QuietSeconds) {
-				continue
-			}
-			recovered, err := s.recoverStaleViewReply(path, text, task)
-			if err != nil {
-				slog.Error("failed to recover reply from stale view file; keeping file", "path", path, "task", task.ID, "error", err)
-				continue
-			}
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-				slog.Warn("failed to remove stale view file", "path", path, "task", task.ID, "error", err)
-				continue
-			}
-			if recovered {
-				slog.Warn("recovered reply from stale view file", "path", path, "task", task.ID)
-			} else {
-				slog.Info("removed stale view file", "path", path, "task", task.ID)
+			if s.handleStaleViewFile(cfg, path, name, tasks) {
+				changed = true
 			}
 		}
 	}
+	return changed
+}
+
+func collectReceiptInfos(tasks []workspace.Task, stamps []workspace.TaskStamp, wantClosed bool) []os.FileInfo {
+	var out []os.FileInfo
+	for i := range tasks {
+		t := &tasks[i]
+		if (t.Status == "closed") != wantClosed {
+			continue
+		}
+		if i < len(stamps) && stamps[i].ReceiptInfo != nil {
+			out = append(out, stamps[i].ReceiptInfo)
+			continue
+		}
+		if ri, err := os.Stat(filepath.Join(t.Path, "receipt.md")); err == nil {
+			out = append(out, ri)
+		}
+	}
+	return out
+}
+
+func (s *Service) handleStaleViewFile(cfg settings.Config, path, name string, tasks []workspace.Task) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	text := string(data)
+	if !looksLikeReceiptDocument(text) {
+		return false
+	}
+	stem := strings.TrimSuffix(name, ".md")
+	task, ok, ambiguous := resolveStaleViewTask(stem, text, tasks)
+	if ambiguous {
+		slog.Warn("skipping ambiguous stale view file", "path", path)
+		return false
+	}
+	if !ok || !quiet(path, cfg.QuietSeconds) {
+		return false
+	}
+	recovered, err := s.recoverStaleViewReply(path, text, task)
+	if err != nil {
+		slog.Error("failed to recover reply from stale view file; keeping file", "path", path, "task", task.ID, "error", err)
+		return false
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		slog.Warn("failed to remove stale view file", "path", path, "task", task.ID, "error", err)
+		return false
+	}
+	if recovered {
+		slog.Warn("recovered reply from stale view file", "path", path, "task", task.ID)
+	} else {
+		slog.Info("removed stale view file", "path", path, "task", task.ID)
+	}
+	return true
 }
 
 func isLiveReceiptHardlink(info os.FileInfo, receiptInfos []os.FileInfo) bool {

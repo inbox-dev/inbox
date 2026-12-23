@@ -20,6 +20,12 @@ var nowFunc = time.Now
 // Sync mirrors active workspace tasks into the user's configured sync directory
 // and ingests edits, replies, and opt-in pull requests back.
 func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
+	return SyncWithTasks(ctx, p, cfg, nil)
+}
+
+// SyncWithTasks behaves like Sync while reusing a pre-loaded workspace task
+// snapshot when tasks is non-nil.
+func SyncWithTasks(ctx context.Context, p workspace.Paths, cfg settings.Config, tasks []workspace.Task) error {
 	if !cfg.Remote.Enabled {
 		return nil
 	}
@@ -39,7 +45,7 @@ func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 	if err := ensureRemoteDirs(remoteDir, cfg.ViewStyle); err != nil {
 		return err
 	}
-	st, err := loadState(p)
+	st, prevRaw, err := loadStateWithRaw(p)
 	if err != nil {
 		return err
 	}
@@ -52,7 +58,7 @@ func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 		errs = append(errs, err)
 	}
 	activeCache := map[string]bool{}
-	if err := syncActiveTasks(p, remoteDir, cfg, &st, activeCache, now); err != nil {
+	if err := syncActiveTasks(p, remoteDir, cfg, &st, activeCache, now, tasks); err != nil {
 		errs = append(errs, err)
 	}
 	cleanupRetiredIndexMirrors(remoteDir, &st)
@@ -61,7 +67,7 @@ func Sync(ctx context.Context, p workspace.Paths, cfg settings.Config) error {
 	evictStaleCache(remoteDir, cfg, &st, activeCache, now)
 	hideEmptyLaterDir(remoteDir, cfg.ViewStyle)
 	st.Initialized = true
-	if err := saveState(p, st); err != nil {
+	if err := saveStateIfChanged(p, st, prevRaw); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)

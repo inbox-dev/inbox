@@ -36,14 +36,12 @@ func WriteReceipt(receiptPath string, data []byte, mode os.FileMode) error {
 	if err := AtomicWrite(receiptPath, data, mode); err != nil {
 		return err
 	}
-	if statErr != nil {
-		return nil
+	if root := workspaceRootForReceipt(receiptPath); root != "" {
+		InvalidateTaskCache(filepath.Dir(receiptPath))
+		if statErr == nil {
+			relinkSameFileViews(New(root), receiptPath, oldInfo)
+		}
 	}
-	root := workspaceRootForReceipt(receiptPath)
-	if root == "" {
-		return nil
-	}
-	relinkSameFileViews(New(root), receiptPath, oldInfo)
 	return nil
 }
 
@@ -87,15 +85,18 @@ func relinkSameFileViews(p Paths, receiptPath string, oldInfo os.FileInfo) {
 	}
 }
 
-func ensureViewLink(p Paths, linkPath, receiptPath string, prevLinks, nextLinks map[string]string, conflictLabel string) error {
-	receiptInfo, err := os.Stat(receiptPath)
-	if err != nil {
-		return err
+func ensureViewLink(p Paths, linkPath, receiptPath string, receiptInfo os.FileInfo, prevLinks, nextLinks map[string]string, conflictLabel string) error {
+	var err error
+	if receiptInfo == nil {
+		receiptInfo, err = os.Stat(receiptPath)
+		if err != nil {
+			return err
+		}
 	}
 	relKey := relSlash(p.Root, linkPath)
 	info, err := os.Lstat(linkPath)
 	if errors.Is(err, os.ErrNotExist) {
-		return createViewLink(linkPath, receiptPath, relKey, nextLinks)
+		return createViewLink(linkPath, receiptPath, receiptInfo, relKey, nextLinks)
 	}
 	if err != nil {
 		return err
@@ -103,9 +104,9 @@ func ensureViewLink(p Paths, linkPath, receiptPath string, prevLinks, nextLinks 
 	return updateExistingViewLink(p, linkPath, receiptPath, relKey, info, receiptInfo, prevLinks, nextLinks, conflictLabel)
 }
 
-func createViewLink(linkPath, receiptPath, relKey string, nextLinks map[string]string) error {
+func createViewLink(linkPath, receiptPath string, receiptInfo os.FileInfo, relKey string, nextLinks map[string]string) error {
 	if err := atomicHardlink(receiptPath, linkPath); err == nil {
-		recordViewHash(receiptPath, relKey, nextLinks)
+		recordViewHash(receiptPath, receiptInfo, relKey, nextLinks)
 		return nil
 	} else if runtime.GOOS == "windows" {
 		return err
@@ -119,24 +120,24 @@ func createViewLink(linkPath, receiptPath, relKey string, nextLinks map[string]s
 
 func updateExistingViewLink(p Paths, linkPath, receiptPath, relKey string, info, receiptInfo os.FileInfo, prevLinks, nextLinks map[string]string, conflictLabel string) error {
 	if info.Mode().IsRegular() && os.SameFile(info, receiptInfo) {
-		recordViewHash(receiptPath, relKey, nextLinks)
+		recordViewHash(receiptPath, receiptInfo, relKey, nextLinks)
 		return nil
 	}
 	if info.Mode()&os.ModeSymlink != 0 && isManagedSymlink(linkPath, p.TasksDir()) {
-		return upgradeLegacySymlink(linkPath, receiptPath, relKey, nextLinks)
+		return upgradeLegacySymlink(linkPath, receiptPath, receiptInfo, relKey, nextLinks)
 	}
 	if info.Mode().IsRegular() && matchesTrackedHash(linkPath, relKey, prevLinks) {
 		if err := atomicHardlink(receiptPath, linkPath); err == nil {
-			recordViewHash(receiptPath, relKey, nextLinks)
+			recordViewHash(receiptPath, receiptInfo, relKey, nextLinks)
 			return nil
 		}
 	}
 	return fmt.Errorf("%s %s already exists; preserved", conflictLabel, linkPath)
 }
 
-func upgradeLegacySymlink(linkPath, receiptPath, relKey string, nextLinks map[string]string) error {
+func upgradeLegacySymlink(linkPath, receiptPath string, receiptInfo os.FileInfo, relKey string, nextLinks map[string]string) error {
 	if err := atomicHardlink(receiptPath, linkPath); err == nil {
-		recordViewHash(receiptPath, relKey, nextLinks)
+		recordViewHash(receiptPath, receiptInfo, relKey, nextLinks)
 		return nil
 	}
 	rel, err := filepath.Rel(filepath.Dir(linkPath), receiptPath)
@@ -159,8 +160,8 @@ func matchesTrackedHash(path, relKey string, prevLinks map[string]string) bool {
 	return err == nil && curHash == wantHash
 }
 
-func recordViewHash(receiptPath, relKey string, nextLinks map[string]string) {
-	if sum, err := fileSHA256(receiptPath); err == nil {
+func recordViewHash(receiptPath string, receiptInfo os.FileInfo, relKey string, nextLinks map[string]string) {
+	if sum, err := cachedReceiptSHA256(receiptPath, receiptInfo); err == nil {
 		nextLinks[relKey] = sum
 	}
 }

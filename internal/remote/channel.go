@@ -17,3 +17,8 @@ func (SyncDirChannel) Sync(ctx context.Context, p workspace.Paths, cfg settings.
 	defaultPreviewManager.Reconcile(ctx, p, cfg)
 	return Sync(ctx, p, cfg)
 }
+
+func (SyncDirChannel) SyncWithTasks(ctx context.Context, p workspace.Paths, cfg settings.Config, tasks []workspace.Task) error {
+	defaultPreviewManager.Reconcile(ctx, p, cfg)
+	return SyncWithTasks(ctx, p, cfg, tasks)
+}

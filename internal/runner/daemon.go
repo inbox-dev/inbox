@@ -51,6 +51,8 @@ type Service struct {
 	events                        EventSink
 	modelWatchBusy                bool
 	lastModelWatch                time.Time
+	onceMode                      bool
+	tickCache                     *tickStateCache
 }
 
 func (s *Service) emit(eventType, taskID, status, message string, data map[string]any) {
@@ -153,7 +155,7 @@ func RunWithOptions(ctx context.Context, p workspace.Paths, opts RunOptions) err
 		slog.Info("watcher started after hot handoff", "workspace", p.Root)
 	}
 	s := instance(p)
-	s.events = opts.Events
+	s.events, s.onceMode = opts.Events, once
 	ctx, cancel := context.WithCancel(ctx)
 	shutdown := func() {
 		if !once && runtime.GOOS != "windows" && !serviceStopRequested(p.Root) {
@@ -280,6 +282,9 @@ func (s *Service) stopAndDrain() {
 func Tick(ctx context.Context, p workspace.Paths) error { return instance(p).tick(ctx) }
 
 func (s *Service) currentViewStyle() string {
+	if s.hasConfig {
+		return s.config.ViewStyle
+	}
 	if cfg, err := settings.Load(s.paths); err == nil {
 		return cfg.ViewStyle
 	}
@@ -290,14 +295,11 @@ func (s *Service) tick(ctx context.Context) error {
 	preloaded := s.prefetchReadyCodexMetrics()
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
-	defer func() {
-		if err := workspace.SyncViews(s.paths, s.currentViewStyle()); err != nil {
-			slog.Warn("navigation sync failed", "error", err)
-		}
-	}()
-	return s.tickLocked(ctx, preloaded)
+	var plan viewSyncPlan
+	defer func() { s.runViewSync(plan) }()
+	return s.tickLocked(ctx, preloaded, &plan)
 }
-func (s *Service) tickLocked(ctx context.Context, preloaded map[string]codexRoundMetrics) error {
+func (s *Service) tickLocked(ctx context.Context, preloaded map[string]codexRoundMetrics, plan *viewSyncPlan) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -305,6 +307,7 @@ func (s *Service) tickLocked(ctx context.Context, preloaded map[string]codexRoun
 	if err != nil {
 		return fmt.Errorf("configuration: %w", err)
 	}
+	s.resetCacheOnConfigChange(cfg)
 	intakeErr := s.intake(ctx, cfg)
 	syncBoundary("intake", s.paths, intakeErr)
 	if intakeErr != nil {
@@ -315,35 +318,31 @@ func (s *Service) tickLocked(ctx context.Context, preloaded map[string]codexRoun
 	if scheduleErr != nil {
 		slog.Error("schedule failed", "error", scheduleErr)
 	}
-	for _, source := range channels.InboundChannels() {
-		name := source.ID()
-		if name == "apple-notes" {
-			name = "phone"
-		} // Keep the existing status path.
-		syncBoundary(name, s.paths, source.Sync(ctx, s.paths, cfg))
-	}
-	tasks, err := workspace.List(s.paths)
+	tasks, stamps, err := s.syncInboundAndLoadTasks(ctx, cfg)
 	if err != nil {
 		return err
 	}
-	s.reconcileStaleViewFiles(cfg, tasks)
-	for _, task := range tasks {
-		if err := s.nameTask(ctx, cfg, task); err != nil {
-			slog.Warn("background naming deferred", "task", task.ID, "error", err)
+	mutBefore := workspace.MutationSeq()
+	now := time.Now()
+	var tasksByID map[string]*workspace.Task
+	lazyIndex := func() map[string]*workspace.Task {
+		if tasksByID == nil {
+			tasksByID = make(map[string]*workspace.Task, len(tasks))
+			for i := range tasks {
+				tasksByID[tasks[i].ID] = &tasks[i]
+			}
 		}
-		if err := s.publishReadyReceiptWithMetrics(cfg, task, preloaded); err != nil {
-			slog.Warn("receipt handoff deferred", "task", task.ID, "error", err)
-		}
-		if err := s.task(ctx, cfg, task); err != nil {
-			slog.Error("task tick failed", "task", task.ID, "error", err)
-			_ = s.fail(task.Path, cfg, err.Error())
-		}
+		return tasksByID
 	}
-	peerErr := s.peer(ctx, cfg, tasks)
+	staleChanged := s.reconcileStaleViewFilesWithStamps(cfg, tasks, stamps)
+	skippedClosed := s.processTasksTick(ctx, cfg, tasks, stamps, lazyIndex, preloaded, now)
+	peerErr := s.peer(ctx, cfg, tasks, lazyIndex, skippedClosed)
 	syncBoundary("peer", s.paths, peerErr)
 	if peerErr != nil {
 		slog.Error("peer scan failed", "error", peerErr)
 	}
+	mutated := staleChanged || workspace.MutationSeq() != mutBefore
+	*plan = s.buildViewSyncPlan(cfg, tasks, stamps, mutated, now)
 	return nil
 }
 

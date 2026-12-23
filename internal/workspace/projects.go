@@ -104,7 +104,7 @@ func SyncProjectViews(p Paths, style ...string) error {
 	if len(style) > 0 {
 		selected = style[0]
 	}
-	tasks, err := List(p)
+	tasks, stamps, err := ListWithStamps(p)
 	if err != nil {
 		return err
 	}
@@ -115,23 +115,13 @@ func SyncProjectViews(p Paths, style ...string) error {
 			nextLinks[k] = v
 		}
 	}
-	receiptInfos := map[string]os.FileInfo{}
-	for _, task := range tasks {
-		receipt := filepath.Join(task.Path, "receipt.md")
-		if info, statErr := os.Stat(receipt); statErr == nil {
-			receiptInfos[task.ID] = info
-		}
-	}
+	receiptInfos := receiptInfosFromStamps(tasks, stamps)
 	err = syncProjectViews(p, selected, tasks, receiptInfos, prevLinks, nextLinks)
 	_ = writeViewLinks(p, nextLinks)
 	return err
 }
 
-func syncProjectViews(p Paths, style string, tasks []Task, receiptInfos map[string]os.FileInfo, prevLinks, nextLinks map[string]string) error {
-	if err := os.MkdirAll(p.ProjectsDir(), 0700); err != nil {
-		return err
-	}
-
+func buildProjectItems(p Paths, tasks []Task, receiptInfos map[string]os.FileInfo) ([]projectTaskItem, map[string]string) {
 	items := make([]projectTaskItem, 0, len(tasks))
 	closedKeys := map[string]int{}
 	for _, task := range tasks {
@@ -148,8 +138,8 @@ func syncProjectViews(p Paths, style string, tasks []Task, receiptInfos map[stri
 		items = append(items, projectTaskItem{
 			task:        task,
 			project:     proj,
-			displayName: taskDisplayTitle(task),
-			summary:     taskSummaryLine(task),
+			displayName: cachedTaskDisplayTitle(task),
+			summary:     cachedTaskSummaryLine(task, receiptInfos[task.ID]),
 			when:        when,
 		})
 	}
@@ -176,6 +166,14 @@ func syncProjectViews(p Paths, style string, tasks []Task, receiptInfos map[stri
 		item.archiveRel = filepath.ToSlash(filepath.Join("archive", month, name))
 		wanted[linkPath] = receipt
 	}
+	return items, wanted
+}
+
+func syncProjectViews(p Paths, style string, tasks []Task, receiptInfos map[string]os.FileInfo, prevLinks, nextLinks map[string]string) error {
+	if err := os.MkdirAll(p.ProjectsDir(), 0700); err != nil {
+		return err
+	}
+	items, wanted := buildProjectItems(p, tasks, receiptInfos)
 
 	var errs []error
 	if err := pruneArchiveLinks(p, wanted, receiptInfos, prevLinks); err != nil {
@@ -191,12 +189,14 @@ func syncProjectViews(p Paths, style string, tasks []Task, receiptInfos map[stri
 			errs = append(errs, err)
 			continue
 		}
-		if err := ensureViewLink(p, linkPath, wanted[linkPath], prevLinks, nextLinks, "archive path"); err != nil {
+		taskID := filepath.Base(filepath.Dir(wanted[linkPath]))
+		if err := ensureViewLink(p, linkPath, wanted[linkPath], receiptInfos[taskID], prevLinks, nextLinks, "archive path"); err != nil {
 			errs = append(errs, err)
 		}
 	}
 
 	projectNames := discoverProjectNames(p, tasks)
+	assets := collectProjectAssets(p, projectNames)
 	byProject := map[string][]projectTaskItem{}
 	var allArchived []projectTaskItem
 	for _, item := range items {
@@ -207,12 +207,11 @@ func syncProjectViews(p Paths, style string, tasks []Task, receiptInfos map[stri
 	}
 
 	for _, name := range projectNames {
-		projItems := byProject[name]
-		if err := writeProjectIndex(p, style, name, projItems); err != nil {
+		if err := writeProjectIndex(p, style, name, byProject[name], assets[name]); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	if err := writeRootProjectsIndex(p, style, projectNames, byProject, allArchived, items); err != nil {
+	if err := writeRootProjectsIndex(p, style, projectNames, byProject, assets, allArchived, items); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
@@ -305,7 +304,7 @@ func findArchiveView(p Paths, project string, receiptInfo os.FileInfo, canonical
 	return ""
 }
 
-func writeProjectIndex(p Paths, style, project string, items []projectTaskItem) error {
+func writeProjectIndex(p Paths, style, project string, items []projectTaskItem, assets projectAssets) error {
 	dir := p.Project(project)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -321,13 +320,13 @@ func writeProjectIndex(p Paths, style, project string, items []projectTaskItem) 
 	sortItemsDesc(active)
 	sortItemsDesc(archived)
 
-	artifacts := listRelativeFiles(filepath.Join(dir, "artifacts"), dir, 20)
-	knowledge := listRelativeFiles(filepath.Join(dir, "knowledge"), dir, 20)
+	artifacts := assets.topArtifacts
+	knowledge := assets.topKnowledge
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", project)
 	fmt.Fprintf(&b, "> Auto-generated project index · Active: %d · Archived: %d · Artifacts: %d · Knowledge: %d\n\n",
-		len(active), len(archived), countRegularFiles(filepath.Join(dir, "artifacts")), countRegularFiles(filepath.Join(dir, "knowledge")))
+		len(active), len(archived), assets.artifactCount, assets.knowledgeCount)
 
 	if len(active) > 0 {
 		b.WriteString("## Active\n\n")
@@ -377,7 +376,7 @@ func writeProjectIndex(p Paths, style, project string, items []projectTaskItem) 
 	return writeIfChanged(filepath.Join(dir, "INDEX.md"), []byte(b.String()))
 }
 
-func writeRootProjectsIndex(p Paths, style string, projects []string, byProject map[string][]projectTaskItem, allArchived, allItems []projectTaskItem) error {
+func writeRootProjectsIndex(p Paths, style string, projects []string, byProject map[string][]projectTaskItem, assets map[string]projectAssets, allArchived, allItems []projectTaskItem) error {
 	sortItemsDesc(allArchived)
 	var b strings.Builder
 	b.WriteString("# Projects\n\n")
@@ -397,11 +396,9 @@ func writeRootProjectsIndex(p Paths, style string, projects []string, byProject 
 					active++
 				}
 			}
-			dir := p.Project(name)
-			art := countRegularFiles(filepath.Join(dir, "artifacts"))
-			know := countRegularFiles(filepath.Join(dir, "knowledge"))
+			a := assets[name]
 			fmt.Fprintf(&b, "| [%s](%s/INDEX.md) | %d | %d | %d | %d |\n",
-				escapeMDLabel(name), encodeMDTarget(name), active, archived, art, know)
+				escapeMDLabel(name), encodeMDTarget(name), active, archived, a.artifactCount, a.knowledgeCount)
 		}
 		b.WriteString("\n")
 	}
@@ -447,9 +444,9 @@ func discoverProjectNames(p Paths, tasks []Task) []string {
 		for _, e := range entries {
 			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") && SafeProjectName(e.Name()) {
 				dir := filepath.Join(p.ProjectsDir(), e.Name())
-				if countRegularFiles(filepath.Join(dir, "artifacts")) > 0 ||
-					countRegularFiles(filepath.Join(dir, "knowledge")) > 0 ||
-					countRegularFiles(filepath.Join(dir, "archive")) > 0 {
+				if hasAnyRegularFile(filepath.Join(dir, "artifacts")) ||
+					hasAnyRegularFile(filepath.Join(dir, "knowledge")) ||
+					hasAnyRegularFile(filepath.Join(dir, "archive")) {
 					seen[e.Name()] = true
 				}
 			}
@@ -555,52 +552,6 @@ func countRegularFiles(dir string) int {
 	return count
 }
 
-func listRelativeFiles(dir, base string, limit int) []string {
-	type fileEntry struct {
-		rel string
-		mod time.Time
-	}
-	var found []fileEntry
-	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") || d.Name() == "_archive" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if strings.HasPrefix(d.Name(), ".") {
-			return nil
-		}
-		rel, err := filepath.Rel(base, path)
-		if err != nil {
-			return nil
-		}
-		var mod time.Time
-		if info, infoErr := d.Info(); infoErr == nil {
-			mod = info.ModTime()
-		}
-		found = append(found, fileEntry{rel: filepath.ToSlash(rel), mod: mod})
-		return nil
-	})
-	sort.Slice(found, func(i, j int) bool {
-		if !found[i].mod.Equal(found[j].mod) {
-			return found[i].mod.After(found[j].mod)
-		}
-		return found[i].rel < found[j].rel
-	})
-	if len(found) > limit {
-		found = found[:limit]
-	}
-	out := make([]string, len(found))
-	for i, f := range found {
-		out[i] = f.rel
-	}
-	return out
-}
-
 func relativeMarkdownLink(fromDir, targetPath, label string) string {
 	rel, err := filepath.Rel(fromDir, targetPath)
 	if err != nil {
@@ -609,15 +560,21 @@ func relativeMarkdownLink(fromDir, targetPath, label string) string {
 	return fmt.Sprintf("[%s](%s)", escapeMDLabel(label), encodeMDTarget(filepath.ToSlash(rel)))
 }
 
+var (
+	mdTargetReplacer = strings.NewReplacer("(", "%28", ")", "%29")
+	mdLabelReplacer  = strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ", "|", "\\|")
+	mdCellReplacer   = strings.NewReplacer("|", "\\|", "\n", " ", "\r", " ")
+)
+
 func encodeMDTarget(rel string) string {
 	target := (&url.URL{Path: rel}).String()
-	return strings.NewReplacer("(", "%28", ")", "%29").Replace(target)
+	return mdTargetReplacer.Replace(target)
 }
 
 func escapeMDLabel(s string) string {
-	return strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ", "|", "\\|").Replace(s)
+	return mdLabelReplacer.Replace(s)
 }
 
 func escapeMDCell(s string) string {
-	return strings.NewReplacer("|", "\\|", "\n", " ", "\r", " ").Replace(s)
+	return mdCellReplacer.Replace(s)
 }

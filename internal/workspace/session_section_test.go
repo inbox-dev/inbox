@@ -64,4 +64,18 @@ func TestStripAndHasSessionSection(t *testing.T) {
 			t.Fatalf("user-authored Session section was modified:\n%s", got)
 		}
 	})
+
+	t.Run("strips standalone generated command tables while keeping user tables and code fences", func(t *testing.T) {
+		doc := "## 摘要\n\n正文。\n\n```md\n| 下方回复 | 说明 |\n|---|---|\n| `close` | 关闭并归档 |\n```\n\n| 下方回复 | 说明 |\n|---|---|\n| `custom` | 用户自定义表格 |\n\n| 下方回复 | 说明 |\n|---|---|\n| `later` | 移入暂缓区 |\n| `close` | 关闭并归档 |\n"
+		got := StripSessionSection(doc)
+		if !strings.Contains(got, "```md\n| 下方回复 | 说明 |\n|---|---|\n| `close` | 关闭并归档 |\n```") {
+			t.Fatalf("fenced command table example was stripped:\n%s", got)
+		}
+		if !strings.Contains(got, "用户自定义表格") {
+			t.Fatalf("user-authored table was stripped:\n%s", got)
+		}
+		if strings.Contains(got, "移入暂缓区") {
+			t.Fatalf("standalone generated command table remained:\n%s", got)
+		}
+	})
 }

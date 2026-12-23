@@ -177,8 +177,8 @@ func ParseComposeForm(body string) (command, task string, isForm bool) {
 		secCommand
 		secTask
 	)
-	strippedBody, hadDetails := stripCommandsDetails(strings.ReplaceAll(comments.ReplaceAllString(body, ""), "\r\n", "\n"))
-	if hadDetails {
+	strippedBody, hadCommands := stripGeneratedCommandsBlocks(strings.ReplaceAll(comments.ReplaceAllString(body, ""), "\r\n", "\n"))
+	if hadCommands {
 		isForm = true
 	}
 	lines := strings.Split(strippedBody, "\n")

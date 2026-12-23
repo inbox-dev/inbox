@@ -11,6 +11,7 @@ var (
 	commandsSummaries    = buildCommandsSummaries()
 	commandsBodies       = buildCommandsBodies()
 	commandsTableHeaders = buildCommandsTableHeaders()
+	commandsTableRows    = buildCommandsTableRows()
 	commandsLinePrefixes = []string{
 		"- 执行指令（填顶部 `command:`）：",
 		"- 执行指令（填顶部 `command:`，可留空）：",
@@ -37,18 +38,22 @@ func buildCommandsSummaries() map[string]bool {
 
 func buildCommandsTableHeaders() map[string]bool {
 	m := map[string]bool{
-		"| 命令（填入 `## 命令` 或 `## 回复` 并保存） | 说明 |":                                  true,
-		"| Command (write under `## Command` or `## Reply` and save) | Action |": true,
-		"| 命令（填入 `## 命令`，可留空） | 说明 |":                                            true,
-		"| Command (write under `## Command`, optional) | Action |":              true,
-		"| 命令（填入顶部 `command:` 并保存） | 说明 |":                                       true,
-		"| Command (set `command:` in frontmatter and save) | Action |":          true,
-		"| 命令（填入顶部 `command:`，可留空） | 说明 |":                                       true,
-		"| Command (set `command:` in frontmatter, optional) | Action |":         true,
-		"| 顶部 `command` | 说明 |":                                                  true,
-		"| 下方回复 | 说明 |":                                                          true,
-		"| Frontmatter `command` | Action |":                                     true,
-		"| Reply | Action |":                                                     true,
+		"| 命令（填入 `## 命令` 或 `## 回复` 并保存） | 说明 |":                                            true,
+		"| Command (write under `## Command` or `## Reply` and save) | Action |":           true,
+		"| 命令（填入 `## 命令`，可留空） | 说明 |":                                                      true,
+		"| Command (write under `## Command`, optional) | Action |":                        true,
+		"| 命令（填入顶部 `command:` 并保存） | 说明 |":                                                 true,
+		"| Command (set `command:` in frontmatter and save) | Action |":                    true,
+		"| 命令（填入顶部 `command:`，可留空） | 说明 |":                                                 true,
+		"| Command (set `command:` in frontmatter, optional) | Action |":                   true,
+		"| 顶部 `command` | 说明 |":                                                            true,
+		"| 下方回复 | 说明 |":                                                                    true,
+		"| Frontmatter `command` | Action |":                                               true,
+		"| Reply | Action |":                                                               true,
+		"<thead><tr><th>顶部 <code>command</code></th><th>说明</th></tr></thead>":              true,
+		"<thead><tr><th>下方回复</th><th>说明</th></tr></thead>":                                 true,
+		"<thead><tr><th>Frontmatter <code>command</code></th><th>Action</th></tr></thead>": true,
+		"<thead><tr><th>Reply</th><th>Action</th></tr></thead>":                            true,
 	}
 	for _, list := range [][]string{
 		i18n.AllValues("receipt.commands.slash.header"),
@@ -58,11 +63,82 @@ func buildCommandsTableHeaders() map[string]bool {
 		for _, val := range list {
 			first, _, _ := strings.Cut(strings.TrimSpace(val), "\n")
 			if first = strings.TrimSpace(first); first != "" {
-				m[first] = true
+				m[normalizeMarkdownTableRow(first)] = true
 			}
 		}
 	}
 	return m
+}
+
+func buildCommandsTableRows() map[string]bool {
+	m := map[string]bool{}
+	keys := []string{
+		"receipt.commands.active",
+		"receipt.commands.closed",
+		"receipt.commands.later",
+		"receipt.commands.running",
+		"receipt.commands.slash.compact",
+		"receipt.commands.slash.goal",
+		"receipt.commands.slash.plan",
+		"receipt.commands.slash.swarm",
+		"template.compose.commands.goal",
+		"template.compose.commands.plan",
+		"template.compose.commands.swarm",
+	}
+	for _, key := range keys {
+		for _, val := range i18n.AllValues(key) {
+			for _, line := range strings.Split(val, "\n") {
+				if row := normalizeMarkdownTableRow(line); strings.HasPrefix(row, "|") {
+					m[row] = true
+				}
+			}
+		}
+	}
+	return m
+}
+
+func normalizeMarkdownTableRow(line string) string {
+	trimmed := strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+	if !strings.HasPrefix(trimmed, "|") || !strings.HasSuffix(trimmed, "|") {
+		return trimmed
+	}
+	parts := strings.Split(trimmed[1:len(trimmed)-1], "|")
+	for i, part := range parts {
+		parts[i] = strings.TrimSpace(part)
+	}
+	return "| " + strings.Join(parts, " | ") + " |"
+}
+
+func isMarkdownTableDivider(line string) bool {
+	trimmed := strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+	if !strings.HasPrefix(trimmed, "|") || !strings.HasSuffix(trimmed, "|") || !strings.Contains(trimmed, "-") {
+		return false
+	}
+	for _, r := range trimmed {
+		if r != '|' && r != '-' && r != ':' && r != ' ' && r != '\t' {
+			return false
+		}
+	}
+	return true
+}
+
+func isGeneratedMarkdownTableBlock(block []string) bool {
+	if len(block) < 3 {
+		return false
+	}
+	header := normalizeMarkdownTableRow(block[0])
+	if !strings.HasPrefix(header, "|") || !commandsTableHeaders[header] {
+		return false
+	}
+	if !isMarkdownTableDivider(block[1]) {
+		return false
+	}
+	for _, line := range block[2:] {
+		if !commandsTableRows[normalizeMarkdownTableRow(line)] {
+			return false
+		}
+	}
+	return true
 }
 
 func buildCommandsBodies() map[string]bool {
@@ -167,6 +243,58 @@ func allGeneratedCommandLines(lines []string) bool {
 		}
 	}
 	return true
+}
+
+// stripGeneratedCommandsBlocks removes Inbox's generated command hints outside
+// fenced code blocks—both current plain Markdown tables and legacy `<details>`
+// command blocks—while preserving user-authored `<details>` blocks and tables.
+func stripGeneratedCommandsBlocks(text string) (string, bool) {
+	afterDetails, foundDetails := stripCommandsDetails(text)
+	afterTables, foundTables := stripGeneratedCommandsTables(afterDetails)
+	return afterTables, foundDetails || foundTables
+}
+
+func stripGeneratedCommandsTables(text string) (string, bool) {
+	if !strings.Contains(text, "|") {
+		return text, false
+	}
+	lines := strings.Split(text, "\n")
+	out := make([]string, 0, len(lines))
+	var fenceChar byte
+	var fenceLen int
+	found := false
+
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		if fenceLen > 0 {
+			if isClosingFenceLine(line, fenceChar, fenceLen) {
+				fenceChar, fenceLen = 0, 0
+			}
+			out = append(out, line)
+			continue
+		}
+		if ch, n, ok := openingFenceLine(line); ok && hasClosingFenceLine(lines[i+1:], ch, n) {
+			fenceChar, fenceLen = ch, n
+			out = append(out, line)
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(strings.TrimSuffix(line, "\r")), "|") {
+			end := i + 1
+			for end < len(lines) && strings.HasPrefix(strings.TrimSpace(strings.TrimSuffix(lines[end], "\r")), "|") {
+				end++
+			}
+			if isGeneratedMarkdownTableBlock(lines[i:end]) {
+				found = true
+				i = end - 1
+				continue
+			}
+		}
+		out = append(out, line)
+	}
+	if !found {
+		return text, false
+	}
+	return strings.Join(out, "\n"), true
 }
 
 // stripCommandsDetails removes Inbox's generated `<details><summary>Commands</summary>...</details>`

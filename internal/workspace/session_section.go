@@ -53,8 +53,8 @@ func HasSessionSection(text string) bool {
 func stripSessionSection(text string) (string, bool) {
 	afterLegacy, foundLegacy := stripLegacySessionMarkers(text)
 	afterHeading, foundHeading := stripGeneratedSessionHeading(afterLegacy)
-	afterDetails, foundDetails := stripCommandsDetails(afterHeading)
-	return afterDetails, foundLegacy || foundHeading || foundDetails
+	afterCommands, foundCommands := stripGeneratedCommandsBlocks(afterHeading)
+	return afterCommands, foundLegacy || foundHeading || foundCommands
 }
 
 func stripLegacySessionMarkers(text string) (string, bool) {

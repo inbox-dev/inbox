@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -63,6 +64,11 @@ func statePath(p workspace.Paths) string {
 }
 
 func loadState(p workspace.Paths) (syncState, error) {
+	st, _, err := loadStateWithRaw(p)
+	return st, err
+}
+
+func loadStateWithRaw(p workspace.Paths) (syncState, []byte, error) {
 	st := syncState{
 		Tasks:        map[string]fileRecord{},
 		Index:        map[string]string{},
@@ -71,13 +77,13 @@ func loadState(p workspace.Paths) (syncState, error) {
 	}
 	raw, err := os.ReadFile(statePath(p))
 	if errors.Is(err, os.ErrNotExist) {
-		return st, nil
+		return st, nil, nil
 	}
 	if err != nil {
-		return st, err
+		return st, nil, err
 	}
 	if err := json.Unmarshal(raw, &st); err != nil {
-		return st, fmt.Errorf("remote state: %w", err)
+		return st, nil, fmt.Errorf("remote state: %w", err)
 	}
 	if st.Tasks == nil {
 		st.Tasks = map[string]fileRecord{}
@@ -91,18 +97,22 @@ func loadState(p workspace.Paths) (syncState, error) {
 	if st.PluginHashes == nil {
 		st.PluginHashes = map[string]string{}
 	}
-	return st, nil
+	return st, raw, nil
 }
 
-func saveState(p workspace.Paths, st syncState) error {
-	if err := os.MkdirAll(p.State(), 0700); err != nil {
-		return err
-	}
+func saveStateIfChanged(p workspace.Paths, st syncState, prevRaw []byte) error {
 	raw, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
 	}
-	return workspace.AtomicWrite(statePath(p), append(raw, '\n'), 0600)
+	raw = append(raw, '\n')
+	if prevRaw != nil && bytes.Equal(prevRaw, raw) {
+		return nil
+	}
+	if err := os.MkdirAll(p.State(), 0700); err != nil {
+		return err
+	}
+	return workspace.AtomicWrite(statePath(p), raw, 0600)
 }
 
 func hashBytes(data []byte) string {

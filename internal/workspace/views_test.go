@@ -144,6 +144,7 @@ func TestSchedulesIndexListsActiveAndArchivedRuns(t *testing.T) {
 	if err := WriteMeta(activeDir, Meta{
 		Project:  "j-ai",
 		Schedule: "jai-daily-review",
+		Updated:  "2026-12-21 22:10:00",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -159,6 +160,7 @@ func TestSchedulesIndexListsActiveAndArchivedRuns(t *testing.T) {
 	if err := WriteMeta(quietDir, Meta{
 		Project:  "_general",
 		Schedule: "dreaming-nightly",
+		Updated:  "2026-12-21 22:05:00",
 	}); err != nil {
 		t.Fatal(err)
 	}

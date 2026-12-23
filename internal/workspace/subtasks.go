@@ -59,7 +59,11 @@ func RecordSubtask(parentTaskDir, childID string) error {
 	if _, err := f.Write(line); err != nil {
 		return err
 	}
-	return f.Sync()
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	InvalidateTaskCache(parentTaskDir)
+	return nil
 }
 
 // ReadSubtasks returns the recorded child tasks of parentTaskDir in creation order.
@@ -143,5 +147,9 @@ func MarkSubtasksCollected(parentTaskDir string, childIDs []string) error {
 	if _, err := f.Write(buf); err != nil {
 		return err
 	}
-	return f.Sync()
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	InvalidateTaskCache(parentTaskDir)
+	return nil
 }

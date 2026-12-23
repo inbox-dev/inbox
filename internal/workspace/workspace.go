@@ -3,9 +3,7 @@ package workspace
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -441,23 +439,18 @@ type ExecutionRun struct {
 }
 
 func ReadMeta(task string) (Meta, error) {
-	var m Meta
-	data, err := os.ReadFile(filepath.Join(task, ".run", "session.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return m, nil
-	}
-	if err != nil {
-		return m, err
-	}
-	err = json.Unmarshal(data, &m)
-	return m, err
+	return readMetaCached(task)
 }
 func WriteMeta(task string, m Meta) error {
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	return AtomicWrite(filepath.Join(task, ".run", "session.json"), append(data, '\n'), 0600)
+	if err := AtomicWrite(filepath.Join(task, ".run", "session.json"), append(data, '\n'), 0600); err != nil {
+		return err
+	}
+	InvalidateTaskCache(task)
+	return nil
 }
 
 type Task struct {
@@ -466,35 +459,6 @@ type Task struct {
 }
 
 func List(p Paths) ([]Task, error) {
-	entries, err := os.ReadDir(p.TasksDir())
-	if err != nil {
-		return nil, err
-	}
-	out := []Task{}
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		if !SafeID(entry.Name()) {
-			slog.Warn("skipping invalid task directory", "task", entry.Name())
-			continue
-		}
-		task := p.Task(entry.Name())
-		data, err := os.ReadFile(filepath.Join(task, "receipt.md"))
-		if err != nil {
-			out = append(out, Task{ID: entry.Name(), Path: task, Status: "needs-you", Meta: Meta{Fault: fmt.Sprintf("receipt unreadable: %v", err)}})
-			continue
-		}
-		meta, err := ReadMeta(task)
-		if err != nil {
-			out = append(out, Task{ID: entry.Name(), Path: task, Status: "needs-you", Meta: Meta{Fault: fmt.Sprintf("metadata unreadable: %v", err)}})
-			continue
-		}
-		fields, _ := ReadDocument(string(data))
-		if proj := strings.TrimSpace(fields["project"]); SafeProjectName(proj) {
-			meta.Project = proj
-		}
-		out = append(out, Task{ID: entry.Name(), Path: task, Status: fields["status"], Meta: meta})
-	}
-	return out, nil
+	tasks, _, err := ListWithStamps(p)
+	return tasks, err
 }

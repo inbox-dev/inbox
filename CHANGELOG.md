@@ -2,6 +2,18 @@
 
 All notable changes to Inbox are documented in this file.
 
+## [0.1.7](https://github.com/inbox-dev/inbox/compare/v0.1.6...v0.1.7) (2026-12-23)
+
+
+### Features
+
+* **models:** add daemon model watch alerts and unified replace CLI ([#67](https://github.com/inbox-dev/inbox/issues/67)) ([110e913](https://github.com/inbox-dev/inbox/commit/110e9131a30902f260c9970e39d8e79de3a10231))
+
+
+### Performance
+
+* **runner,workspace,remote:** cache unchanged tasks and skip quiescent closed ticks ([#70](https://github.com/inbox-dev/inbox/issues/70)) ([446796b](https://github.com/inbox-dev/inbox/commit/446796bed45dc4197a360fa50e59296693868369))
+
 ## [0.1.6](https://github.com/inbox-dev/inbox/compare/v0.1.5...v0.1.6) (2026-12-21)
 
 

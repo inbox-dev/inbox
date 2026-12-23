@@ -70,4 +70,17 @@ func TestParseComposeForm(t *testing.T) {
 	if plainForm || plainCmd != "" || plainTask != "/goal legacy prompt" {
 		t.Fatalf("plain compose = (%q, %q, %v)", plainCmd, plainTask, plainForm)
 	}
+
+	// Standalone generated Markdown command table (including aligned/padded columns)
+	// is stripped cleanly while user-authored tables survive untouched.
+	paddedTableForm := "\n| 顶部 `command` | 说明                             |\n| -------------- | -------------------------------- |\n| `goal`         | 彻底完成目标，适合复杂或长跑任务 |\n| `swarm`        | 多代理并行协作                   |\n| `plan`         | 先出方案，确认后再动手           |\n\n## 任务\n"
+	cmd, tsk, isForm = ParseComposeForm(paddedTableForm)
+	if !isForm || cmd != "" || tsk != "" {
+		t.Fatalf("padded table form = (%q, %q, %v), want empty form", cmd, tsk, isForm)
+	}
+	withUserTable := paddedTableForm + "\n| Reply | Action |\n|---|---|\n| `yes` | Keep this user table |\n"
+	cmd, tsk, isForm = ParseComposeForm(withUserTable)
+	if !isForm || cmd != "" || !strings.Contains(tsk, "Keep this user table") {
+		t.Fatalf("user table inside compose task was damaged: (%q, %q, %v)", cmd, tsk, isForm)
+	}
 }

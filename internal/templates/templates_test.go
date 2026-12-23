@@ -92,16 +92,14 @@ func TestComposeMatchesFreshInputAndHasNoTaskBody(t *testing.T) {
 		if cmd, tsk, isForm := workspace.ParseComposeForm(body); !isForm || cmd != "" || tsk != "" {
 			t.Fatalf("%s: fresh compose form must be empty: isForm=%v cmd=%q tsk=%q\n%s", language, isForm, cmd, tsk, body)
 		}
-		if strings.Contains(body, "<code>goal</code>") || strings.Contains(body, "`/goal`") {
+		if strings.Contains(body, "| `goal` |") || strings.Contains(body, "`/goal`") {
 			t.Fatalf("%s: default codex compose template should hide goal:\n%s", language, body)
 		}
-		if !strings.Contains(body, "<code>swarm</code>") || !strings.Contains(body, "<code>plan</code>") || strings.Contains(body, "`/swarm`") || strings.Contains(body, "`/plan`") {
+		if !strings.Contains(body, "| `swarm` |") || !strings.Contains(body, "| `plan` |") || strings.Contains(body, "`/swarm`") || strings.Contains(body, "`/plan`") {
 			t.Fatalf("%s: compose template missing bare command names:\n%s", language, body)
 		}
-		start := strings.Index(body, "<details>")
-		end := strings.Index(body, "</details>")
-		if start < 0 || end <= start || strings.Contains(body[start:end], "\n\n") {
-			t.Fatalf("%s: compose <details> block must be a single contiguous HTML block with no blank lines:\n%s", language, body)
+		if !strings.Contains(body, "|---|---|") || strings.Contains(body, "<details>") || strings.Contains(body, "<table>") {
+			t.Fatalf("%s: compose template should render a plain Markdown table without <details> or HTML:\n%s", language, body)
 		}
 	}
 }

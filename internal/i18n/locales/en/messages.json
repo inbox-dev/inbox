@@ -148,7 +148,6 @@
   "receipt.heading.reply": "Reply",
   "receipt.heading.session": "Session",
   "receipt.session.agent_model": "Model",
-  "receipt.session.context_high_hint": " (high context — consider command: compact or a fresh task)",
   "receipt.session.context_window": "Context window: %s",
   "receipt.session.conversation": "Chat: %s",
   "receipt.session.id_label": "Session ID",

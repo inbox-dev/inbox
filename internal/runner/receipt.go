@@ -46,7 +46,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if quota := formatQuotaText(meta.Engine, meta.Quota, model, cfg.Language); quota != "" {
 		bullets = append(bullets, "- "+i18n.Tf(cfg.Language, "receipt.session.quota", quota)+"\n")
 	}
-	if ctxWindow := formatContextWindowLine(meta, cfg.Language, !isRunning && fm["status"] != "closed"); ctxWindow != "" {
+	if ctxWindow := formatContextWindowLine(meta); ctxWindow != "" {
 		bullets = append(bullets, "- "+i18n.Tf(cfg.Language, "receipt.session.context_window", ctxWindow)+"\n")
 	}
 	if parentLine := formatParentTaskLine(task, meta.Parent, cfg.Language); parentLine != "" {

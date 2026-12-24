@@ -17,7 +17,7 @@ func runMemoryTool(p workspace.Paths, kind string, args []string, out io.Writer)
 	return runIdeasTool(p, args, out)
 }
 
-// runPinsTool exposes read and in-place progress update operations for pins.md.
+// runPinsTool exposes read and in-place progress update operations for projects/pins.md.
 // Standing pins are deliberately excluded from automatic retirement or TTL pruning.
 func runPinsTool(p workspace.Paths, args []string, out io.Writer) error {
 	if len(args) == 0 {

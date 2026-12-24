@@ -12,8 +12,11 @@ func TestPinsLifecycleHideWhenEmptyAndNeverExpire(t *testing.T) {
 	if err := p.Ensure(); err != nil {
 		t.Fatal(err)
 	}
+	if p.PinsFile() != p.ProjectsDir()+string(os.PathSeparator)+"pins.md" {
+		t.Fatalf("PinsFile() = %q, want under projects/pins.md", p.PinsFile())
+	}
 	if _, err := os.Stat(p.PinsFile()); !os.IsNotExist(err) {
-		t.Fatalf("pins.md must not exist when empty, err=%v", err)
+		t.Fatalf("projects/pins.md must not exist when empty, err=%v", err)
 	}
 
 	oldTime := time.Date(2025, 1, 1, 10, 0, 0, 0, time.Local)
@@ -120,5 +123,14 @@ func TestPinScopeFirewallAndSemanticChecks(t *testing.T) {
 	scoped, err := ResolveScopedPinIDs(p, "j-ai")
 	if err != nil || len(scoped) != 1 || scoped[0] != "work-goals" {
 		t.Fatalf("ResolveScopedPinIDs(j-ai) = %+v err=%v", scoped, err)
+	}
+	if sec := renderProjectPinsSection(p, "j-ai"); sec == "" || sec != "## Pinned Anchors\n\n- [work-goals](../pins.md#work-goals): 2027 work roadmap\n\n" {
+		t.Fatalf("unexpected project index pins section for j-ai: %q", sec)
+	}
+	if sec := renderProjectPinsSection(p, "varden"); sec != "" {
+		t.Fatalf("out-of-scope project index must not list work pin: %q", sec)
+	}
+	if banner := renderRootPinsBanner(p); banner != " Standing pins: [pins.md](pins.md)." {
+		t.Fatalf("unexpected root index pins banner: %q", banner)
 	}
 }

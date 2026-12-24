@@ -275,13 +275,13 @@ func TestPinScopeFirewallZeroCrossTalkAndProactiveRoundOneInjection(t *testing.T
 	renderedZH := sessionReceipt(baseReceipt, jaiTask, settings.Config{Language: "zh"}, workspace.Meta{
 		MatchedPins: []string{"proptech-2027-goals"},
 	})
-	if !strings.Contains(renderedZH, "- 置顶对齐：[proptech-2027-goals](/pins.md#proptech-2027-goals)") {
+	if !strings.Contains(renderedZH, "- 置顶对齐：[proptech-2027-goals](/projects/pins.md#proptech-2027-goals)") {
 		t.Fatalf("ZH receipt missing pinned anchors line:\n%s", renderedZH)
 	}
 	renderedEN := sessionReceipt(baseReceipt, jaiTask, settings.Config{Language: "en"}, workspace.Meta{
 		MatchedPins: []string{"proptech-2027-goals"},
 	})
-	if !strings.Contains(renderedEN, "- Pinned anchors: [proptech-2027-goals](/pins.md#proptech-2027-goals)") {
+	if !strings.Contains(renderedEN, "- Pinned anchors: [proptech-2027-goals](/projects/pins.md#proptech-2027-goals)") {
 		t.Fatalf("EN receipt missing pinned anchors line:\n%s", renderedEN)
 	}
 }

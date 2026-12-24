@@ -5,7 +5,7 @@ import "strings"
 func formatPinWorkflowPrompt(args string) string {
 	var b strings.Builder
 	b.WriteString("Standing Pin Workflow (`command: pin`):\n")
-	b.WriteString("Manage Inbox's long-term standing anchors in WORKSPACE/pins.md via the CLI (never hand-edit pins.md).\n\n")
+	b.WriteString("Manage Inbox's long-term standing anchors in WORKSPACE/projects/pins.md via the CLI (never hand-edit projects/pins.md).\n\n")
 	b.WriteString("Steps:\n")
 	b.WriteString("1. Inspect current pins via `$INBOX_BIN --workspace \"$WORKSPACE\" pin list` and check registered project keys in `WORKSPACE/settings/config.json`.\n")
 	b.WriteString("2. Understand the user's input below (including any linked/attached spreadsheet, PDF, or document).\n")
@@ -16,7 +16,7 @@ func formatPinWorkflowPrompt(args string) string {
 	b.WriteString("     - Choose `--scope`: list all sibling registered project keys from `config.json` belonging to that work/product domain (hard firewall against cross-contamination), or omit `--scope` ONLY for universal/personal principles.\n")
 	b.WriteString("     - Reuse an existing `--id` when updating the same topic instead of creating duplicates.\n")
 	b.WriteString("     - Write via `$INBOX_BIN --workspace \"$WORKSPACE\" pin upsert --id <slug> [--scope \"p1,p2\"] --when \"<alignment/trigger situations>\" --what \"<one concise high-signal sentence>\" --source \"<workspace-relative path>\"`.\n")
-	b.WriteString("4. Reply concisely with the updated/removed pin ID, its `scope` (confirming zero cross-talk), 1-line summary, and clickable links to `WORKSPACE/pins.md` and any distilled artifact so the user can review and confirm.")
+	b.WriteString("4. Reply concisely with the updated/removed pin ID, its `scope` (confirming zero cross-talk), 1-line summary, and clickable links to `WORKSPACE/projects/pins.md` and any distilled artifact so the user can review and confirm.")
 	if trimmed := strings.TrimSpace(args); trimmed != "" {
 		b.WriteString("\n\nUser input:\n" + trimmed)
 	}

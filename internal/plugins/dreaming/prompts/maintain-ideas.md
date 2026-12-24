@@ -1,6 +1,6 @@
 # Dreaming · Trigger Ideas & Standing Pins Maintenance Guide
 
-Keep `projects/ideas.md` fresh and accurate without manual cleanup, while protecting user-pinned long-term anchors in `pins.md` from automatic removal.
+Keep `projects/ideas.md` fresh and accurate without manual cleanup, while protecting user-pinned long-term anchors in `projects/pins.md` from automatic removal.
 
 ## Workflow
 
@@ -14,7 +14,7 @@ Keep `projects/ideas.md` fresh and accurate without manual cleanup, while protec
      - **No clear evidence**: leave the card untouched; never guess completion.
    - Run `inbox plugin dreaming ideas prune` to retire idea cards past TTL (60 days) or the active cap (30 cards).
 
-2. **Standing Pins (`pins.md`)**:
+2. **Standing Pins (`projects/pins.md`)**:
    - Run `inbox plugin dreaming pins list` to inspect user-pinned long-term anchors. If `count` is `0`, skip this step.
    - **NEVER delete, retire, or expire any pin** — pins remain active until the user explicitly removes them.
    - Only when closed task receipts show concrete milestone progress on a pinned goal, optionally refresh `--what` in place:
@@ -23,5 +23,5 @@ Keep `projects/ideas.md` fresh and accurate without manual cleanup, while protec
 
 ## Guardrails
 
-- Prefer `inbox plugin dreaming ideas|pins` subcommands over hand-editing `projects/ideas.md`, `projects/ideas-cold.md`, or `pins.md`.
+- Prefer `inbox plugin dreaming ideas|pins` subcommands over hand-editing `projects/ideas.md`, `projects/ideas-cold.md`, or `projects/pins.md`.
 - Only retire an idea card when closed task receipts or verified knowledge pages show concrete evidence that it is done or obsolete.

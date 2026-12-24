@@ -17,7 +17,7 @@ const (
 	pinsHeader = "# Pinned Anchors\n\n<!-- Managed by Inbox (`pin` command). Standing goals & principles never expire automatically; edit or delete any section freely. -->\n"
 )
 
-// PinCard is a standing long-term anchor stored in workspace-root pins.md.
+// PinCard is a standing long-term anchor stored in projects/pins.md.
 // Unlike IdeaCard, pins never expire by TTL and are never LRU-evicted.
 type PinCard struct {
 	ID           string   `json:"id"`
@@ -38,9 +38,9 @@ type PinPatch struct {
 	Source *string
 }
 
-func (p Paths) PinsFile() string { return filepath.Join(p.Root, "pins.md") }
+func (p Paths) PinsFile() string { return filepath.Join(p.ProjectsDir(), "pins.md") }
 
-// HasActivePins reports whether pins.md contains at least one usable standing pin.
+// HasActivePins reports whether projects/pins.md contains at least one usable standing pin.
 func HasActivePins(p Paths) bool {
 	cards, err := ReadPins(p.PinsFile())
 	return err == nil && len(cards) > 0
@@ -164,8 +164,8 @@ func NormalizePinScope(raw []string) []string {
 	return out
 }
 
-// WritePins atomically serializes standing pins to pins.md, removing pins.md when
-// empty so the workspace root stays clean like later/.
+// WritePins atomically serializes standing pins to projects/pins.md, removing it when
+// empty so projects/ stays clean until the user pins an anchor.
 func WritePins(path string, cards []PinCard) error {
 	if len(cards) == 0 {
 		err := os.Remove(path)
@@ -270,4 +270,33 @@ func LookupPins(p Paths, ids []string) ([]PinCard, error) {
 		}
 	}
 	return out, nil
+}
+
+func renderProjectPinsSection(p Paths, project string) string {
+	cards, err := ReadPins(p.PinsFile())
+	if err != nil || len(cards) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, c := range cards {
+		if !ScopeMatchesProject(c.Scope, project) {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString("## Pinned Anchors\n\n")
+		}
+		fmt.Fprintf(&b, "- [%s](../pins.md#%s): %s\n", escapeMDLabel(c.ID), encodeMDTarget(c.ID), c.What)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	b.WriteString("\n")
+	return b.String()
+}
+
+func renderRootPinsBanner(p Paths) string {
+	if !HasActivePins(p) {
+		return ""
+	}
+	return " Standing pins: [pins.md](pins.md)."
 }

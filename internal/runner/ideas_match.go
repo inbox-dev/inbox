@@ -77,7 +77,7 @@ func resolveIdeaSourceAbs(root, source string) string {
 	if source == "" {
 		return ""
 	}
-	if strings.HasPrefix(source, "/.inbox/") || strings.HasPrefix(source, "/projects/") || source == "/pins.md" {
+	if strings.HasPrefix(source, "/.inbox/") || strings.HasPrefix(source, "/projects/") {
 		return filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(source, "/")))
 	}
 	return source

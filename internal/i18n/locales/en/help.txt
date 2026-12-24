@@ -14,7 +14,7 @@ inbox [--workspace PATH] COMMAND
   subtask spawn|wait|list        Spawn, wait on, and auto-archive explicit Inbox subtasks
   reply ID [TEXT]                Continue a task or change its status
   close ID                       Queue a task for closing and archiving
-  pin list|upsert|remove         Manage standing long-term anchors in pins.md
+  pin list|upsert|remove         Manage standing long-term anchors in projects/pins.md
   idea list|upsert|retire        Manage ephemeral trigger ideas in projects/ideas.md
   plugin list|enable|disable|maintenance|recall|update|<id> <tool>
   service plan|install|uninstall  Background service

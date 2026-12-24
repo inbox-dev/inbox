@@ -58,7 +58,7 @@ func buildPinExtractionPrompt(paths workspace.Paths, cfg settings.Config, taskPa
 	summary := readTaskSummaryExcerpt(taskPath)
 	reqExcerpt := readTaskRequestExcerpt(taskPath)
 	var b strings.Builder
-	b.WriteString("Distill this task into ONE standing long-term pinned anchor for pins.md.\n")
+	b.WriteString("Distill this task into ONE standing long-term pinned anchor for projects/pins.md.\n")
 	b.WriteString("Return ONLY one JSON object with keys: id, scope, when, what, source. Do not call tools or read files.\n")
 	b.WriteString("- id: 2 to 5 lowercase English words separated by hyphens. If an existing pin covers the same goal/principle, REUSE its exact id to update it in place.\n")
 	fmt.Fprintf(&b, "- scope: JSON array of project keys from %q that belong to this domain (so scoped anchors auto-attach inside that domain and NEVER leak into unrelated projects). Use [] ONLY for universal/personal principles that apply across domains.\n", projects)

@@ -14,6 +14,8 @@ For each candidate task, apply exactly one of the following primitives:
 
 ## Guardrails
 
+- When updating a topic page, scan the entire page (and `<project>/README.md`) for any workspace/log path, model name, schedule time, or rule contradicted by the new batch and overwrite or delete the stale text in place — never leave old and new facts coexisting on the same page.
+- Skip consolidating any task whose actual repository or domain clearly contradicts its recorded project bucket.
 - Refresh the page header `Last updated` timestamp only when that page's body actually changes.
 - Preserve source links using portable relative paths or `file:///` URIs.
 - Never label unconfirmed AI summaries as user-approved decisions.

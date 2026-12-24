@@ -46,7 +46,7 @@ func sessionReceipt(text, task string, cfg settings.Config, meta workspace.Meta)
 	if quota := formatQuotaText(meta.Engine, meta.Quota, model, cfg.Language); quota != "" {
 		bullets = append(bullets, "- "+i18n.Tf(cfg.Language, "receipt.session.quota", quota)+"\n")
 	}
-	if ctxWindow := formatContextWindowLine(meta); ctxWindow != "" {
+	if ctxWindow := formatContextWindowLine(meta, cfg.Language, !isRunning && fm["status"] != "closed"); ctxWindow != "" {
 		bullets = append(bullets, "- "+i18n.Tf(cfg.Language, "receipt.session.context_window", ctxWindow)+"\n")
 	}
 	if parentLine := formatParentTaskLine(task, meta.Parent, cfg.Language); parentLine != "" {
@@ -142,18 +142,6 @@ func usageNumber(values map[string]json.RawMessage, keys ...string) (float64, bo
 		}
 	}
 	return 0, false
-}
-
-func formatContextWindowLine(meta workspace.Meta) string {
-	if meta.ContextTokens <= 0 {
-		return ""
-	}
-	used := formatTokenCount(float64(meta.ContextTokens))
-	if meta.ContextWindow > 0 {
-		pct := math.Round(float64(meta.ContextTokens) * 100 / float64(meta.ContextWindow))
-		return fmt.Sprintf("%s / %s (%.0f%%)", used, formatTokenCount(float64(meta.ContextWindow)), pct)
-	}
-	return used
 }
 
 func cleanInlineCode(v string) string {

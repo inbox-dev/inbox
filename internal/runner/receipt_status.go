@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -108,65 +107,10 @@ func classifyReceiptStatus(parent context.Context, paths workspace.Paths, cfg se
 	if statusClassifierOverride != nil {
 		return statusClassifierOverride(parent, paths, cfg, userPrompt, agentReply)
 	}
-	engine, ok := cfg.Engines[cfg.DefaultExecutor]
-	if !ok {
-		return "", fmt.Errorf("default executor %q is not configured", cfg.DefaultExecutor)
-	}
-	command := engine.Command
-	if command == "" {
-		command = cfg.DefaultExecutor
-	}
-	binary, err := exec.LookPath(command)
-	if err != nil {
-		return "", fmt.Errorf("status classifier command: %w", err)
-	}
-	adapter, ok := executors.Get(cfg.DefaultExecutor)
-	if !ok {
-		return "", fmt.Errorf("status classifier executor %q is not supported", cfg.DefaultExecutor)
-	}
-	classifier, ok := adapter.(executor.Classifier)
-	if !ok {
-		return "", fmt.Errorf("status classifier executor %q is not supported", cfg.DefaultExecutor)
-	}
 	prompt := buildStatusClassificationPrompt(userPrompt, agentReply)
-	spec, err := classifier.BuildClassificationCommand(cfg.ResolveClassifierConfig(), prompt, paths.State())
+	output, err := runClassifierPrompt(parent, paths, cfg, prompt)
 	if err != nil {
 		return "", err
-	}
-	if spec.OutputPath != "" {
-		defer func() { _ = os.Remove(spec.OutputPath) }()
-	}
-	ctx, cancel := context.WithTimeout(parent, classifierCallTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, spec.Args...)
-	configureCommand(cmd)
-	cmd.Cancel = func() error { stopCommand(cmd); return nil }
-	cmd.WaitDelay = 2 * time.Second
-	cmd.Dir = paths.Root
-	cmd.Env = cleanInboxEnv(os.Environ())
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if spec.Stdin != "" {
-		cmd.Stdin = strings.NewReader(spec.Stdin)
-	}
-	output, err := cmd.Output()
-	if err != nil {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-		if detail := strings.TrimSpace(stderr.String()); detail != "" {
-			return "", fmt.Errorf("status classification call: %w (%s)", err, truncateEnds(detail, 200, 0))
-		}
-		return "", fmt.Errorf("status classification call: %w", err)
-	}
-	if spec.OutputPath != "" {
-		output, err = os.ReadFile(spec.OutputPath)
-		if err != nil {
-			return "", err
-		}
-	}
-	if spec.UnwrapOutput != nil {
-		output = spec.UnwrapOutput(output)
 	}
 	return parseStatusClassification(output)
 }

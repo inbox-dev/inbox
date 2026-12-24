@@ -277,3 +277,71 @@ func TestNamingTextExpandsOnlyOwnedPastedProse(t *testing.T) {
 		t.Fatalf("expected bounded deduplicated contents, got %d", strings.Count(got, "x"))
 	}
 }
+
+func TestClassifierRunsInIsolatedCWDAndRetriesTransientError(t *testing.T) {
+	prevDelay := classifierRetryDelay
+	classifierRetryDelay = 5 * time.Millisecond
+	t.Cleanup(func() { classifierRetryDelay = prevDelay })
+
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.Root, "AGENTS.md"), []byte("# Workspace rules\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(p.State(), "attempt.txt")
+	cwdRecord := filepath.Join(p.State(), "cwd.txt")
+	src := filepath.Join(p.Root, "flaky-classifier.go")
+	const program = `package main
+import("fmt";"os";"path/filepath")
+func main(){
+  wd, _ := os.Getwd()
+  _ = os.WriteFile(os.Getenv("INBOX_TEST_CWD_OUT"), []byte(wd), 0600)
+  if _, err := os.Stat(filepath.Join(wd, "AGENTS.md")); err == nil {
+    fmt.Fprintln(os.Stderr, "unexpected AGENTS.md in classifier cwd")
+    os.Exit(3)
+  }
+  marker := os.Getenv("INBOX_TEST_MARKER")
+  if _, err := os.Stat(marker); os.IsNotExist(err) {
+    _ = os.WriteFile(marker, []byte("1"), 0600)
+    fmt.Fprintln(os.Stderr, "Eligibility check failed: Service Unavailable")
+    os.Exit(1)
+  }
+  fmt.Print("{\"response\":\"{\\\"status\\\":\\\"review\\\"}\"}")
+}`
+	if err := os.WriteFile(src, []byte(program), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(p.Root, "flaky-classifier")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if out, err := exec.Command("go", "build", "-o", bin, src).CombinedOutput(); err != nil {
+		t.Fatalf("build flaky classifier: %v %s", err, out)
+	}
+	t.Setenv("INBOX_TEST_MARKER", marker)
+	t.Setenv("INBOX_TEST_CWD_OUT", cwdRecord)
+
+	cfg := settings.Defaults()
+	cfg.DefaultExecutor = "agy"
+	cfg.Engines["agy"] = settings.Engine{Command: bin}
+
+	status, err := classifyReceiptStatus(context.Background(), p, cfg, "check logs", "All clean, no action needed.")
+	if err != nil {
+		t.Fatalf("expected transient retry to succeed, got err=%v", err)
+	}
+	if status != "review" {
+		t.Fatalf("got status %q, want review", status)
+	}
+	gotCWD, err := os.ReadFile(cwdRecord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDir := filepath.Join(p.State(), "classifier-cwd")
+	gotEval, _ := filepath.EvalSymlinks(strings.TrimSpace(string(gotCWD)))
+	wantEval, _ := filepath.EvalSymlinks(wantDir)
+	if gotEval != wantEval {
+		t.Fatalf("classifier ran in %q, want isolated %q", gotEval, wantEval)
+	}
+}

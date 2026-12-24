@@ -87,13 +87,13 @@ func classifierSupported(cfg settings.Config) bool {
 	return ok
 }
 
-func planIntakeNaming(cfg settings.Config, fm map[string]string, body, source, title, explicitSlug, parent string, compose, hasIdeas bool) (string, string, *workspace.PendingNaming) {
+func planIntakeNaming(workspaceRoot string, cfg settings.Config, fm map[string]string, body, source, title, explicitSlug, parent string, compose, hasIdeas bool) (string, string, *workspace.PendingNaming) {
 	clean := workspace.Document(fm, strings.TrimSpace(body)+"\n")
 	needSlug := explicitSlug == "" && (compose || isAnonymousQueueTitle(title) || workspace.NewID(title) == "task")
 	needProject := isAutoProject(cfg, fm["project"]) && len(cfg.Projects) > 0 && parent == ""
 	needIdeas := parent == "" && hasIdeas
 	if needProject {
-		if matched := matchDeterministicProject(cfg, body); matched != "" {
+		if matched := matchDeterministicProject(workspaceRoot, cfg, body); matched != "" {
 			fm["project"] = matched
 			clean = workspace.Document(fm, strings.TrimSpace(body)+"\n")
 			needProject = false
@@ -125,7 +125,7 @@ func (s *Service) resolveIntakeProject(cfg settings.Config, rawProject, parent, 
 		}
 		return "", naming
 	}
-	if matched := matchDeterministicProject(cfg, body); matched != "" {
+	if matched := matchDeterministicProject(s.paths.Root, cfg, body); matched != "" {
 		if naming != nil {
 			naming.Project = false
 			if !naming.Slug && !naming.MatchIdeas {

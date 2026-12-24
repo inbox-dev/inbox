@@ -45,7 +45,7 @@ type classificationJob struct {
 
 var (
 	classificationJobs sync.Map
-	preRouteTimeout    = 15 * time.Second
+	preRouteTimeout    = 25 * time.Second
 )
 
 // nameTask resolves pre-start project routing and asynchronous slug naming.

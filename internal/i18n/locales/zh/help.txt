@@ -14,6 +14,8 @@ inbox [--workspace PATH] COMMAND
   subtask spawn|wait|list        显式派发、等待并自动归档 Inbox 子任务
   reply ID [TEXT]                继续任务或变更状态
   close ID                       排队关闭并归档指定任务
+  pin list|upsert|remove         管理根目录 pins.md 长期置顶锚点
+  idea list|upsert|retire        管理 projects/ideas.md 随手念头池
   plugin list|enable|disable|maintenance|recall|update|<id> <tool>
   service plan|install|uninstall  后台服务
   update [--check] [--notes] [--skip-clients] [--no-restart]  升级 Inbox 及已安装插件

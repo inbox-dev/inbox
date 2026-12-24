@@ -114,6 +114,10 @@ func dispatchCommand(p workspace.Paths, args []string, in io.Reader, out, errOut
 		return reply(p, args[1:], in, out)
 	case "close":
 		return closeCommand(p, args[1:], out)
+	case "pin":
+		return pinCommand(p, args[1:], out)
+	case "idea":
+		return ideaCommand(p, args[1:], out)
 	case "service":
 		return serviceCommand(p, args[1:], out)
 	case "update":

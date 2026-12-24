@@ -107,7 +107,9 @@ func ComposeForConfig(cfg settings.Config) []byte {
 		b.WriteString(i18n.T(lang, "template.compose.commands.goal") + "\n")
 	}
 	b.WriteString(i18n.T(lang, "template.compose.commands.swarm") + "\n")
-	b.WriteString(i18n.T(lang, "template.compose.commands.plan") + "\n\n")
+	b.WriteString(i18n.T(lang, "template.compose.commands.plan") + "\n")
+	b.WriteString(i18n.T(lang, "template.compose.commands.pin") + "\n")
+	b.WriteString(i18n.T(lang, "template.compose.commands.idea") + "\n\n")
 	b.WriteString("## " + i18n.T(lang, "template.compose.heading.task") + "\n")
 	return []byte(b.String())
 }

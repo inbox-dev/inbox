@@ -73,17 +73,9 @@ func buildCommandsTableHeaders() map[string]bool {
 func buildCommandsTableRows() map[string]bool {
 	m := map[string]bool{}
 	keys := []string{
-		"receipt.commands.active",
-		"receipt.commands.closed",
-		"receipt.commands.later",
-		"receipt.commands.running",
-		"receipt.commands.slash.compact",
-		"receipt.commands.slash.goal",
-		"receipt.commands.slash.plan",
-		"receipt.commands.slash.swarm",
-		"template.compose.commands.goal",
-		"template.compose.commands.plan",
-		"template.compose.commands.swarm",
+		"receipt.commands.active", "receipt.commands.closed", "receipt.commands.later", "receipt.commands.running",
+		"receipt.commands.slash.compact", "receipt.commands.slash.goal", "receipt.commands.slash.plan", "receipt.commands.slash.swarm",
+		"template.compose.commands.goal", "template.compose.commands.idea", "template.compose.commands.pin", "template.compose.commands.plan", "template.compose.commands.swarm",
 	}
 	for _, key := range keys {
 		for _, val := range i18n.AllValues(key) {

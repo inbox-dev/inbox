@@ -238,6 +238,8 @@
   "settings.change.unattended": "开启后，排队任务将在下次扫描时启动；关闭后不再启动新轮次，运行中的轮次继续完成。",
   "template.compose.commands.goal": "| `goal` | 彻底完成目标，适合复杂或长跑任务 |",
   "template.compose.commands.header": "| 顶部 `command` | 说明 |\n|---|---|",
+  "template.compose.commands.idea": "| `idea` | 提炼并存入随手念头池 |",
+  "template.compose.commands.pin": "| `pin` | 整理并置顶为长期锚点（支持附件/增删改） |",
   "template.compose.commands.plan": "| `plan` | 先出方案，确认后再动手 |",
   "template.compose.commands.swarm": "| `swarm` | 多代理并行协作 |",
   "template.compose.comment": "<!-- 在下方 ## 任务 写任务内容（如需指令可填在顶部 command:），保存后自动派发。project 默认自动归类，engine / model / effort 继承自 config.json。 -->",

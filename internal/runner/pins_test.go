@@ -12,9 +12,42 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inbox-dev/inbox/internal/executor"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
+
+func TestPinAndIdeaBuiltInWorkflowRouting(t *testing.T) {
+	// NativeSlashCommands=true (e.g. agy) and false (e.g. codex) must BOTH expand
+	// /pin and /idea into Inbox's built-in fixed workflows rather than forwarding raw.
+	for _, native := range []bool{true, false} {
+		caps := executor.Capabilities{NativeSlashCommands: native}
+		routedPin, slashPin, allowSwarm, err := routePromptSlashCommand(t.TempDir(), "/pin /tmp/2027-plan.xlsx 整理为团队目标", caps, "zh")
+		if err != nil || slashPin != "/pin" || allowSwarm {
+			t.Fatalf("native=%v /pin route failed: slash=%q swarm=%v err=%v", native, slashPin, allowSwarm, err)
+		}
+		for _, want := range []string{"Standing Pin Workflow", "pin upsert", "pin remove", "/tmp/2027-plan.xlsx"} {
+			if !strings.Contains(routedPin, want) {
+				t.Fatalf("native=%v /pin workflow missing %q:\n%s", native, want, routedPin)
+			}
+		}
+
+		routedIdea, slashIdea, _, err := routePromptSlashCommand(t.TempDir(), "/idea 以后给 JForce 补重试", caps, "zh")
+		if err != nil || slashIdea != "/idea" {
+			t.Fatalf("native=%v /idea route failed: slash=%q err=%v", native, slashIdea, err)
+		}
+		for _, want := range []string{"Trigger Idea Workflow", "idea upsert", "以后给 JForce 补重试"} {
+			if !strings.Contains(routedIdea, want) {
+				t.Fatalf("native=%v /idea workflow missing %q:\n%s", native, want, routedIdea)
+			}
+		}
+	}
+
+	// Frontmatter `command: pin` on a receipt combines with reply body as `pin: <note>`.
+	if got := workspace.CombineCommandAndBody("pin", "仅限 justco 项目组"); got != "pin: 仅限 justco 项目组" {
+		t.Fatalf("CombineCommandAndBody(pin, note) = %q, want %q", got, "pin: 仅限 justco 项目组")
+	}
+}
 
 func TestParseReplyCommandPinVariants(t *testing.T) {
 	cases := []struct {

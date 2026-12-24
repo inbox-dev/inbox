@@ -238,6 +238,8 @@
   "settings.change.unattended": "When enabled, queued tasks start on the next scan; when disabled, no new rounds start while running rounds finish.",
   "template.compose.commands.goal": "| `goal` | Run in goal mode until fully done |",
   "template.compose.commands.header": "| Frontmatter `command` | Action |\n|---|---|",
+  "template.compose.commands.idea": "| `idea` | Capture & distill into trigger ideas |",
+  "template.compose.commands.pin": "| `pin` | Distill & pin a standing anchor (docs/edits/remove) |",
   "template.compose.commands.plan": "| `plan` | Produce an implementation plan first |",
   "template.compose.commands.swarm": "| `swarm` | Coordinate parallel workers |",
   "template.compose.comment": "<!-- Write your task under ## Task (and an optional command in frontmatter command:), then save to dispatch. project auto-classifies by default; engine, model, and effort default to config.json. -->",

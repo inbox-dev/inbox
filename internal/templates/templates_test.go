@@ -95,7 +95,7 @@ func TestComposeMatchesFreshInputAndHasNoTaskBody(t *testing.T) {
 		if strings.Contains(body, "| `goal` |") || strings.Contains(body, "`/goal`") {
 			t.Fatalf("%s: default codex compose template should hide goal:\n%s", language, body)
 		}
-		if !strings.Contains(body, "| `swarm` |") || !strings.Contains(body, "| `plan` |") || strings.Contains(body, "`/swarm`") || strings.Contains(body, "`/plan`") {
+		if !strings.Contains(body, "| `swarm` |") || !strings.Contains(body, "| `plan` |") || !strings.Contains(body, "| `pin` |") || !strings.Contains(body, "| `idea` |") || strings.Contains(body, "`/swarm`") || strings.Contains(body, "`/plan`") {
 			t.Fatalf("%s: compose template missing bare command names:\n%s", language, body)
 		}
 		if !strings.Contains(body, "|---|---|") || strings.Contains(body, "<details>") || strings.Contains(body, "<table>") {

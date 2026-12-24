@@ -70,6 +70,12 @@ func routePromptSlashCommand(wsRoot, userText string, caps executor.Capabilities
 	if !ok {
 		return userText, "", false, nil
 	}
+	switch name {
+	case "pin":
+		return formatPinWorkflowPrompt(args), "/pin", false, nil
+	case "idea":
+		return formatIdeaWorkflowPrompt(args), "/idea", false, nil
+	}
 	if caps.NativeSlashCommands {
 		return userText, "/" + name, name == "swarm", nil
 	}

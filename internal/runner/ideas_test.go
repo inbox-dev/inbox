@@ -205,7 +205,7 @@ func TestPreStartIdeaMatchingAndRoundOneOnlyInjection(t *testing.T) {
 	}
 
 	// Classification prompt includes active ideas and anti-project-only rule.
-	prompt := buildClassificationPrompt(p, cfg, []string{"j-ai"}, false, false, true, "帮我配印度市场 JForce 销售池")
+	prompt := buildClassificationPrompt(p, cfg, []string{"j-ai"}, false, false, true, "j-ai", "帮我配印度市场 JForce 销售池")
 	for _, want := range []string{"matched_ideas", "sales-offboarding-fallback", "NEVER match merely because the project name is the same"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("classification prompt missing %q:\n%s", want, prompt)

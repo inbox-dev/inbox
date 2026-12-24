@@ -27,6 +27,9 @@ func applyResolvedNaming(paths workspace.Paths, taskPath string, cfg settings.Co
 	if meta.Naming.MatchIdeas && meta.Round == 0 {
 		meta.MatchedIdeas = applyMatchedIdeas(paths, chosen.MatchedIdeas)
 	}
+	if meta.Round == 0 && meta.Schedule == "" && !meta.IsSubtask() {
+		meta.MatchedPins = applyMatchedPins(paths, meta.Project, chosen.MatchedPins)
+	}
 	meta.Naming = nil
 	if projectUpdated {
 		meta.ReceiptProject = activeProjectKey(meta.Project)
@@ -122,6 +125,9 @@ func (s *Service) syncTaskProject(cfg settings.Config, t workspace.Task, taskPat
 		return false, nil
 	}
 	if active != nil {
+		if meta.Schedule == "" && !meta.IsSubtask() {
+			meta.MatchedPins = reconcilePinsForProjectSwitch(s.paths, meta.MatchedPins, target)
+		}
 		if active.state != nil && active.state.answer != "" {
 			if meta.Pending == "" {
 				meta.Pending = active.state.answer
@@ -136,6 +142,9 @@ func (s *Service) syncTaskProject(cfg settings.Config, t workspace.Task, taskPat
 		s.interrupt(t.ID)
 		slog.Info("task project switched during run", "task", t.ID, "project", newKey)
 		return true, s.setStatus(taskPath, cfg, "running", i18n.Tf(cfg.Language, "runner.project.switched", newKey))
+	}
+	if meta.Schedule == "" && !meta.IsSubtask() {
+		meta.MatchedPins = reconcilePinsForProjectSwitch(s.paths, meta.MatchedPins, target)
 	}
 	if err := workspace.WriteMeta(taskPath, *meta); err != nil {
 		return false, err

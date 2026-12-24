@@ -40,8 +40,8 @@ func (s *Service) handleReply(ctx context.Context, cfg settings.Config, t worksp
 		}
 		s.stopSubtasks(t.Path, cfg, true)
 		return s.setStatus(t.Path, cfg, "closed", i18n.T(cfg.Language, "runner.status.closed"))
-	case cmdKeep:
-		return s.handleKeepReply(ctx, cfg, t, meta, active, priorPending)
+	case cmdKeep, cmdPin:
+		return s.handleKeepOrPinReply(ctx, cfg, t, meta, active, priorPending, cmd == cmdPin)
 	case cmdLater:
 		if active != nil {
 			s.interrupt(t.ID)
@@ -219,7 +219,7 @@ func saveDirectDraft(task string, cfg settings.Config, meta *workspace.Meta, rec
 	_, draft := workspace.SplitAnswer(receipt)
 	draft = cleanAnswer(draft)
 	cmd := parseReplyCommand(draft)
-	if draft == "" || draft == meta.LastAnswer || cmd == cmdLater || cmd == cmdClose || cmd == cmdKeep || cmd == cmdStop || cmd == cmdCompact || cmd == cmdModel || cmd == cmdEffort {
+	if draft == "" || draft == meta.LastAnswer || cmd == cmdLater || cmd == cmdClose || cmd == cmdKeep || cmd == cmdPin || cmd == cmdStop || cmd == cmdCompact || cmd == cmdModel || cmd == cmdEffort {
 		return nil
 	}
 	saved, copiedSources, err := copyAttachmentsWithCleanup(filepath.Dir(filepath.Dir(task)), filepath.Join(task, "receipt.md"), task, draft)

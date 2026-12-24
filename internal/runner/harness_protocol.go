@@ -85,8 +85,11 @@ func taskBindingBlock(root, task, goal, parent, _ string) string {
 
 func taskStartBlock(root, task, goal, parent, lang string, resume bool) string {
 	base := taskBindingBlock(root, task, goal, parent, lang)
+	if pinned := pinnedAnchorsBlock(root, task, resume); pinned != "" {
+		base += "\n\n" + pinned
+	}
 	if related := relatedIdeasBlock(root, task, resume); related != "" {
-		return base + "\n\n" + related
+		base += "\n\n" + related
 	}
 	return base
 }

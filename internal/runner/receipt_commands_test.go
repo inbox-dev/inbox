@@ -25,8 +25,8 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 		absent []string
 	}{
 		{"running", "en", "codex", "| Reply | Action |", []string{"command: \"\"", "| Frontmatter `command` | Action |", "|---|---|", "| `stop` |", "| `next: <text>` |", "| `swarm` |", "| `plan` |", "| `compact` |", "## Reply"}, []string{"| `goal` |", "`/goal`", "`/model", "## Command\n", "## Commands\n", "<details>", "<table>", "<thead>"}},
-		{"review", "en", "agy", "| Reply | Action |", []string{"command: \"\"", "| Frontmatter `command` | Action |", "|---|---|", "| `goal` |", "| `swarm` |", "| `plan` |", "| `compact` |", "| `later` |", "| `keep` |", "| `close` |", "## Reply"}, []string{"`/goal`", "`/model", "## Command\n", "## Commands\n", "<details>", "<table>", "<thead>"}},
-		{"later", "zh", "agy", "| 下方回复 | 说明 |", []string{"command: \"\"", "| 顶部 `command` | 说明 |", "|---|---|", "| `goal` |", "| `now` |", "| `keep` |", "| `close` |", "## 回复"}, []string{"`/goal`", "`/model", "## 命令\n", "## 可用命令\n", "<details>", "<table>", "<thead>"}},
+		{"review", "en", "agy", "| Reply | Action |", []string{"command: \"\"", "| Frontmatter `command` | Action |", "|---|---|", "| `goal` |", "| `swarm` |", "| `plan` |", "| `compact` |", "| `later` |", "| `idea` |", "| `pin` |", "| `close` |", "## Reply"}, []string{"`/goal`", "`/model", "## Command\n", "## Commands\n", "<details>", "<table>", "<thead>"}},
+		{"later", "zh", "agy", "| 下方回复 | 说明 |", []string{"command: \"\"", "| 顶部 `command` | 说明 |", "|---|---|", "| `goal` |", "| `now` |", "| `idea` |", "| `pin` |", "| `close` |", "## 回复"}, []string{"`/goal`", "`/model", "## 命令\n", "## 可用命令\n", "<details>", "<table>", "<thead>"}},
 		{"closed", "zh", "agy", "| 下方回复 | 说明 |", []string{"command: \"\"", "|---|---|", "| `restore` |", "## 回复"}, []string{"| 顶部 `command` |", "| `goal` |", "| `swarm` |", "`/model", "## 命令\n", "## 可用命令\n", "<details>", "<table>", "<thead>"}},
 	}
 
@@ -82,6 +82,11 @@ func TestSessionReceiptRendersStateAwareCommandsWithoutDuplication(t *testing.T)
 	upgradedContiguous := sessionReceipt(legacyContiguousHTML, task, cfg, workspace.Meta{Engine: "agy", Model: "gemini-4-neon"})
 	if strings.Contains(upgradedContiguous, "<details>") || strings.Contains(upgradedContiguous, "<table>") || strings.Count(upgradedContiguous, "| 下方回复 | 说明 |") != 1 {
 		t.Fatalf("legacy contiguous HTML receipt did not upgrade cleanly:\n%s", upgradedContiguous)
+	}
+	legacyKeepTable := "---\nstatus: \"needs-you\"\n---\n## 摘要\n\n完成。\n\n| 下方回复 | 说明 |\n|---|---|\n| `later` | 移入暂缓区 |\n| `keep` | 提炼留存为触发记忆 |\n| `close` | 关闭并归档 |\n\n## 回复\n"
+	upgradedKeep := sessionReceipt(legacyKeepTable, task, cfg, workspace.Meta{Engine: "agy", Model: "gemini-4-neon"})
+	if strings.Contains(upgradedKeep, "| `keep` |") || !strings.Contains(upgradedKeep, "| `idea` |") || !strings.Contains(upgradedKeep, "| `pin` |") || strings.Count(upgradedKeep, "| 下方回复 | 说明 |") != 1 {
+		t.Fatalf("legacy keep Markdown table did not upgrade cleanly:\n%s", upgradedKeep)
 	}
 }
 

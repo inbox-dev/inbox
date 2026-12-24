@@ -52,7 +52,7 @@ func (s *Service) SubmitReply(id string, req SubmitReplyRequest) (SubmitReplyRes
 func (s *Service) PerformAction(id string, req ActionRequest) (SubmitReplyResponse, error) {
 	action := strings.TrimSpace(req.Action)
 	switch action {
-	case "stop", "later", "now", "close", "keep", "restore":
+	case "stop", "later", "now", "close", "keep", "idea", "pin", "restore":
 	default:
 		return SubmitReplyResponse{}, fmt.Errorf("%w: unsupported action %q", ErrInvalidInput, action)
 	}

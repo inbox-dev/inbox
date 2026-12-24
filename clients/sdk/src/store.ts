@@ -23,7 +23,7 @@ export const PROTOCOL_VERSION = 1;
 export const DEFAULT_PROJECT = '_general';
 const taskID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const projectNamePattern = /^[a-zA-Z0-9_-]{1,80}$/;
-const VALID_ACTIONS: readonly string[] = ['close', 'keep', 'later', 'now', 'restore', 'stop'];
+const VALID_ACTIONS: readonly string[] = ['close', 'idea', 'keep', 'later', 'now', 'pin', 'restore', 'stop'];
 const absent = (error: unknown): boolean => {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
   return code === 'ENOENT' || code === 'ENOTDIR';

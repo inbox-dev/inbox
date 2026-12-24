@@ -287,6 +287,9 @@ func clipMetaSlices(m *Meta) {
 	if m.MatchedIdeas != nil {
 		m.MatchedIdeas = m.MatchedIdeas[:len(m.MatchedIdeas):len(m.MatchedIdeas)]
 	}
+	if m.MatchedPins != nil {
+		m.MatchedPins = m.MatchedPins[:len(m.MatchedPins):len(m.MatchedPins)]
+	}
 	if m.Artifacts != nil {
 		m.Artifacts = m.Artifacts[:len(m.Artifacts):len(m.Artifacts)]
 	}

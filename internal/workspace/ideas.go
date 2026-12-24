@@ -37,8 +37,9 @@ type IdeaCard struct {
 	RetiredAt    string `json:"retired_at,omitempty"`
 }
 
-// PendingKeep tracks asynchronous trigger-card extraction after a `keep` command closes a task.
+// PendingKeep tracks asynchronous trigger-card or pin extraction after an `idea`/`keep`/`pin` command closes a task.
 type PendingKeep struct {
+	Kind      string    `json:"kind,omitempty"` // "" | "idea" | "pin"
 	Note      string    `json:"note,omitempty"`
 	Requested string    `json:"requested,omitempty"`
 	Status    string    `json:"status,omitempty"` // "pending" | "done" | "failed"

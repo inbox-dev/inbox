@@ -94,6 +94,9 @@ func buildCommandsTableRows() map[string]bool {
 			}
 		}
 	}
+	for _, legacy := range []string{"| `keep` | 提炼留存为触发记忆 |", "| `keep` | Save trigger idea |"} {
+		m[legacy] = true
+	}
 	return m
 }
 

@@ -87,6 +87,17 @@ func classifierSupported(cfg settings.Config) bool {
 	return ok
 }
 
+func hasPreStartMemory(paths workspace.Paths, cfg settings.Config, rawProject, body string) bool {
+	if workspace.HasActiveIdeas(paths) {
+		return true
+	}
+	known := strings.TrimSpace(rawProject)
+	if isAutoProject(cfg, known) {
+		known = matchDeterministicProject(paths.Root, cfg, body)
+	}
+	return workspace.HasSemanticPins(paths, known)
+}
+
 func planIntakeNaming(workspaceRoot string, cfg settings.Config, fm map[string]string, body, source, title, explicitSlug, parent string, compose, hasIdeas bool) (string, string, *workspace.PendingNaming) {
 	clean := workspace.Document(fm, strings.TrimSpace(body)+"\n")
 	needSlug := explicitSlug == "" && (compose || isAnonymousQueueTitle(title) || workspace.NewID(title) == "task")
@@ -142,6 +153,12 @@ func (s *Service) dispatchCreatedTask(ctx context.Context, cfg settings.Config, 
 		s.kickPreRouteClassification(ctx, cfg, taskPath)
 		return nil
 	}
+	if meta.Round == 0 && meta.Schedule == "" && !meta.IsSubtask() && len(meta.MatchedPins) == 0 && strings.TrimSpace(meta.Project) != "" {
+		if pins := applyMatchedPins(s.paths, meta.Project, nil); len(pins) > 0 {
+			meta.MatchedPins = pins
+			_ = workspace.WriteMeta(taskPath, meta)
+		}
+	}
 	if meta.IsSubtask() && !s.canStartSubtask(cfg) {
 		slog.Info("subtask queued for concurrency slot", "task", filepath.Base(taskPath), "parent", parent, "active_subtasks", s.activeSubtaskCount(), "limit", cfg.EffectiveSubtaskMaxConcurrent())
 		return nil
@@ -166,6 +183,9 @@ func (s *Service) handlePreRouteTimeout(task workspace.Task, meta *workspace.Met
 	}
 	slog.Warn("pre-route classification unavailable; falling back to workspace root", "task", task.ID, "failed", failed)
 	meta.Naming.RouteReleased = true
+	if meta.Round == 0 && meta.Schedule == "" && !meta.IsSubtask() && len(meta.MatchedPins) == 0 && strings.TrimSpace(meta.Project) != "" {
+		meta.MatchedPins = applyMatchedPins(s.paths, meta.Project, nil)
+	}
 	return workspace.WriteMeta(task.Path, *meta)
 }
 

@@ -54,6 +54,27 @@ func TestSessionReceiptReplacesStaleInfoAndPreservesReply(t *testing.T) {
 	if !strings.HasSuffix(idleGot, "## Reply\n\n") {
 		t.Fatalf("idle receipt should leave a blank line below the reply heading:\n%q", idleGot)
 	}
+
+	// High-context / long-round sessions show a compact hint only when idle and open.
+	normalMeta := workspace.Meta{Engine: "agy", ContextTokens: 90_000, Round: 3}
+	if got := sessionReceipt(idleInput, t.TempDir(), cfg, normalMeta); strings.Contains(got, "command: compact") {
+		t.Fatalf("normal context should not show compact hint:\n%s", got)
+	}
+	highMeta := workspace.Meta{Engine: "agy", ContextTokens: 240_000, Round: 6}
+	if got := sessionReceipt(idleInput, t.TempDir(), cfg, highMeta); !strings.Contains(got, "Context window: 240K (high context") {
+		t.Fatalf("high token context should show compact hint:\n%s", got)
+	}
+	highRoundMeta := workspace.Meta{Engine: "agy", ContextTokens: 80_000, Round: 16}
+	if got := sessionReceipt(idleInput, t.TempDir(), cfg, highRoundMeta); !strings.Contains(got, "Context window: 80K (high context") {
+		t.Fatalf("high round count should show compact hint:\n%s", got)
+	}
+	if got := sessionReceipt(runningInput, t.TempDir(), cfg, highMeta); strings.Contains(got, "command: compact") {
+		t.Fatalf("running receipt should not show compact hint:\n%s", got)
+	}
+	closedInput := workspace.Receipt("closed", "en", "Done")
+	if got := sessionReceipt(closedInput, t.TempDir(), cfg, highMeta); strings.Contains(got, "command: compact") {
+		t.Fatalf("closed receipt should not show compact hint:\n%s", got)
+	}
 }
 
 func TestQuotaOnlyCurrentSessionAndRound(t *testing.T) {

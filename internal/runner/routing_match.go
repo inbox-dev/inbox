@@ -3,6 +3,7 @@ package runner
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -17,16 +18,81 @@ var genericProjectTokens = map[string]bool{
 	"users": true,
 }
 
+var internalWorkspacePathRE = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_-])(?:\.inbox|attachments|attach|scratch)[/\\][^\s)\]>'"` + "`" + `]*`)
+
 // matchDeterministicProject performs L1 zero-latency project routing from task text.
 // Returns a project name only when a single registered project matches unambiguously.
-func matchDeterministicProject(cfg settings.Config, text string) string {
+func matchDeterministicProject(workspaceRoot string, cfg settings.Config, text string) string {
 	if len(cfg.Projects) == 0 || strings.TrimSpace(text) == "" {
 		return ""
 	}
-	if matched := matchProjectByMentionedPath(cfg.Projects, text); matched != "" {
+	if matched := matchProjectByMentionedPath(workspaceRoot, cfg.Projects, text); matched != "" {
 		return matched
 	}
-	return matchProjectByToken(cfg.Projects, text)
+	return matchProjectByToken(workspaceRoot, cfg.Projects, stripWorkspaceAndInternalPaths(workspaceRoot, text))
+}
+
+func isWorkspaceDir(dir, workspaceRoot string) bool {
+	return workspaceRoot != "" && dir == filepath.Clean(workspaceRoot)
+}
+
+func stripWorkspaceAndInternalPaths(workspaceRoot, text string) string {
+	cleaned := text
+	if ws := strings.TrimSpace(workspaceRoot); ws != "" {
+		wsClean := filepath.Clean(ws)
+		candidates := []string{wsClean}
+		if slash := filepath.ToSlash(wsClean); slash != wsClean {
+			candidates = append(candidates, slash)
+		}
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			homeClean := filepath.Clean(home)
+			if strings.HasPrefix(wsClean, homeClean+string(filepath.Separator)) {
+				tilde := "~" + strings.TrimPrefix(wsClean, homeClean)
+				candidates = append(candidates, tilde)
+				if tildeSlash := filepath.ToSlash(tilde); tildeSlash != tilde {
+					candidates = append(candidates, tildeSlash)
+				}
+			}
+		}
+		for _, cand := range candidates {
+			cleaned = stripPathPrefixOccurrences(cleaned, cand)
+		}
+	}
+	cleaned = internalWorkspacePathRE.ReplaceAllStringFunc(cleaned, func(m string) string {
+		if len(m) > 0 && (m[0] == '(' || m[0] == '[' || m[0] == '<' || m[0] == '\'' || m[0] == '"' || m[0] == '`') {
+			return m[:1]
+		}
+		return " "
+	})
+	return cleaned
+}
+
+func stripPathPrefixOccurrences(text, prefix string) string {
+	if prefix == "" || !strings.Contains(text, prefix) {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	for i := 0; i < len(text); {
+		idx := strings.Index(text[i:], prefix)
+		if idx < 0 {
+			b.WriteString(text[i:])
+			break
+		}
+		pos := i + idx
+		end := pos + len(prefix)
+		if end < len(text) && isASCIIWordRune(rune(text[end])) {
+			b.WriteString(text[i:end])
+			i = end
+			continue
+		}
+		b.WriteString(text[i:pos])
+		if end < len(text) && (text[end] == '/' || text[end] == '\\') {
+			end++
+		}
+		i = end
+	}
+	return b.String()
 }
 
 func isHomeOrRootDir(dir, home string) bool {
@@ -36,7 +102,7 @@ func isHomeOrRootDir(dir, home string) bool {
 	return home != "" && dir == home
 }
 
-func matchProjectByMentionedPath(projects map[string]string, text string) string {
+func matchProjectByMentionedPath(workspaceRoot string, projects map[string]string, text string) string {
 	home, _ := os.UserHomeDir()
 	if home != "" {
 		home = filepath.Clean(home)
@@ -45,7 +111,7 @@ func matchProjectByMentionedPath(projects map[string]string, text string) string
 	var hits []string
 	for _, name := range names {
 		dir := filepath.Clean(projects[name])
-		if isHomeOrRootDir(dir, home) {
+		if isHomeOrRootDir(dir, home) || isWorkspaceDir(dir, workspaceRoot) {
 			continue
 		}
 		if containsPathMention(text, dir) {
@@ -91,7 +157,7 @@ func containsPathMention(text, candidate string) bool {
 	return false
 }
 
-func matchProjectByToken(projects map[string]string, text string) string {
+func matchProjectByToken(workspaceRoot string, projects map[string]string, text string) string {
 	home, _ := os.UserHomeDir()
 	homeBase := ""
 	if home != "" {
@@ -103,7 +169,7 @@ func matchProjectByToken(projects map[string]string, text string) string {
 	var hits []string
 	for _, name := range names {
 		dir := filepath.Clean(projects[name])
-		if isHomeOrRootDir(dir, home) {
+		if isHomeOrRootDir(dir, home) || isWorkspaceDir(dir, workspaceRoot) {
 			continue
 		}
 		tokens := candidateTokens(name, dir, homeBase)

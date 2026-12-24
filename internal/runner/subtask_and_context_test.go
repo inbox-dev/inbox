@@ -265,7 +265,20 @@ func TestSessionReceiptContextWindowAndSubtaskLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Without known window capacity (e.g. agy): show dedicated context window line + round + steps, no warning callout.
+	// Without known window capacity (e.g. agy): show dedicated context window line without noisy round/steps or warning banners.
+	agyNormalMeta := workspace.Meta{
+		Engine:        "agy",
+		Model:         "gemini-4-neon",
+		Effort:        "xhigh",
+		Round:         4,
+		Steps:         32,
+		ContextTokens: 96000,
+	}
+	agyNormalDoc := sessionReceipt(workspace.Receipt("review", "zh", "已完成。"), parentDir, cfg, agyNormalMeta)
+	if !strings.Contains(agyNormalDoc, "- 上下文窗口：96K\n") || strings.Contains(agyNormalDoc, "command: compact") {
+		t.Fatalf("unexpected normal agy context window line:\n%s", agyNormalDoc)
+	}
+
 	agyMeta := workspace.Meta{
 		Engine:        "agy",
 		Model:         "gemini-4-neon",
@@ -279,7 +292,7 @@ func TestSessionReceiptContextWindowAndSubtaskLinks(t *testing.T) {
 	if strings.Contains(agyDoc, "长会话提醒") || strings.Contains(agyDoc, "⚠️") {
 		t.Fatalf("unexpected nagging warning in receipt:\n%s", agyDoc)
 	}
-	if !strings.Contains(agyDoc, "- 上下文窗口：452K\n") || strings.Contains(agyDoc, "第 11 轮") || strings.Contains(agyDoc, "271 步") {
+	if !strings.Contains(agyDoc, "- 上下文窗口：452K（上下文较长，建议顶部填 command: compact 压缩，或新开任务承接）\n") || strings.Contains(agyDoc, "第 11 轮") || strings.Contains(agyDoc, "271 步") {
 		t.Fatalf("unexpected context window line:\n%s", agyDoc)
 	}
 	wantZHSubtasks := "- 子任务（1）：\n  1. [audit-batch-1](/.inbox/tasks/audit-batch-1/receipt.md) (`closed` · `gemini-4-hydrogen/medium`)\n- 子任务汇总：input 120K · cache 2.5M · output 18K\n"

@@ -2,16 +2,13 @@ package runner
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/inbox-dev/inbox/internal/executor"
 	"github.com/inbox-dev/inbox/internal/i18n"
 	"github.com/inbox-dev/inbox/internal/settings"
 	"github.com/inbox-dev/inbox/internal/workspace"
@@ -166,62 +163,4 @@ func (s *Service) commitExtractedIdea(taskPath string, meta workspace.Meta, card
 	}
 	slog.Info("trigger idea saved", "task", filepath.Base(taskPath), "card", res.Card.ID, "project", res.Card.Project, "updated", res.Updated, "expired", len(res.Expired), "evicted", len(res.Evicted))
 	return nil
-}
-
-func runClassifierPrompt(parent context.Context, paths workspace.Paths, cfg settings.Config, prompt string) ([]byte, error) {
-	engine, ok := cfg.Engines[cfg.DefaultExecutor]
-	if !ok {
-		return nil, fmt.Errorf("default executor %q is not configured", cfg.DefaultExecutor)
-	}
-	command := engine.Command
-	if command == "" {
-		command = cfg.DefaultExecutor
-	}
-	binary, err := exec.LookPath(command)
-	if err != nil {
-		return nil, fmt.Errorf("classification command: %w", err)
-	}
-	adapter, ok := executors.Get(cfg.DefaultExecutor)
-	if !ok {
-		return nil, fmt.Errorf("classification executor %q is not supported", cfg.DefaultExecutor)
-	}
-	classifier, ok := adapter.(executor.Classifier)
-	if !ok {
-		return nil, fmt.Errorf("classification executor %q is not supported", cfg.DefaultExecutor)
-	}
-	ctx, cancel := context.WithTimeout(parent, classifierCallTimeout)
-	defer cancel()
-	spec, err := classifier.BuildClassificationCommand(cfg.ResolveClassifierConfig(), prompt, paths.State())
-	if err != nil {
-		return nil, err
-	}
-	if spec.OutputPath != "" {
-		defer func() { _ = os.Remove(spec.OutputPath) }()
-	}
-	cmd := exec.CommandContext(ctx, binary, spec.Args...)
-	configureCommand(cmd)
-	cmd.Cancel = func() error { stopCommand(cmd); return nil }
-	cmd.WaitDelay = 2 * time.Second
-	cmd.Dir = paths.Root
-	cmd.Env = cleanInboxEnv(os.Environ())
-	if spec.Stdin != "" {
-		cmd.Stdin = strings.NewReader(spec.Stdin)
-	}
-	output, err := cmd.Output()
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, fmt.Errorf("classification call: %w", err)
-	}
-	if spec.OutputPath != "" {
-		output, err = os.ReadFile(spec.OutputPath)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if spec.UnwrapOutput != nil {
-		output = spec.UnwrapOutput(output)
-	}
-	return output, nil
 }

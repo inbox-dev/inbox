@@ -140,9 +140,13 @@ func TestParseStreamLineQuotaTransientAndResumeHint(t *testing.T) {
 		"authentication failed or timed out",
 		"dial tcp: lookup example.com: no such host",
 		"connect: network is unreachable",
+		`invalid model selection (--model "gemini-4-neon" --effort "xhigh"): --effort is not supported for model "gemini-4-neon"`,
 	} {
 		if !IsTransientStartupError(transient) {
 			t.Fatalf("expected transient startup error for %q", transient)
+		}
+		if !e.IsTransient(errors.New(transient)) {
+			t.Fatalf("expected IsTransient=true for %q", transient)
 		}
 	}
 	for _, nonTransient := range []string{"401 UNAUTHENTICATED", "please sign in"} {

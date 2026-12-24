@@ -267,7 +267,13 @@ func (Executor) ResumeHint(command, projectDir, sessionID string) string {
 
 var transient = regexp.MustCompile(`(?i)\bEOF\b|TLS|\b429\b|\b503\b|timeout|timed out|connection refused|connection reset|reset by peer`)
 
-func (Executor) IsTransient(err error) bool { return err != nil && transient.MatchString(err.Error()) }
+func (Executor) IsTransient(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return transient.MatchString(msg) || IsTransientStartupError(msg)
+}
 
 // UsageCommand identifies the local CLI probe that returns quota data.
 func UsageCommand() []string { return []string{"usage", "--json"} }

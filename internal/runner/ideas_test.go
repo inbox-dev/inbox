@@ -199,7 +199,7 @@ func TestPreStartIdeaMatchingAndRoundOneOnlyInjection(t *testing.T) {
 
 	// Even when project is explicitly pinned and slug is explicit, HasActiveIdeas triggers pre-start matching.
 	fm := map[string]string{"project": "j-ai", "slug": "configure-in-pool"}
-	_, _, naming := planIntakeNaming(cfg, fm, "帮我配印度市场 JForce 销售池", filepath.Join(p.Root, "new.md"), "configure-in-pool", "configure-in-pool", "", true, workspace.HasActiveIdeas(p))
+	_, _, naming := planIntakeNaming(p.Root, cfg, fm, "帮我配印度市场 JForce 销售池", filepath.Join(p.Root, "new.md"), "configure-in-pool", "configure-in-pool", "", true, workspace.HasActiveIdeas(p))
 	if naming == nil || !naming.MatchIdeas || !naming.BlocksStart() {
 		t.Fatalf("expected pre-start idea matching to block start, got %+v", naming)
 	}

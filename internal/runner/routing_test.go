@@ -33,30 +33,30 @@ func TestMatchDeterministicProjectAndTemporaryPath(t *testing.T) {
 	}
 
 	// Path mention with nested projects picks deepest.
-	if got := matchDeterministicProject(cfg, "Inspect "+filepath.Join(childDir, "README.md")); got != "billing-api" {
+	if got := matchDeterministicProject(ws, cfg, "Inspect "+filepath.Join(childDir, "README.md")); got != "billing-api" {
 		t.Fatalf("nested path match: got %q, want billing-api", got)
 	}
 	// Unique token match.
-	if got := matchDeterministicProject(cfg, "Fix bug in billing-api email flow"); got != "billing-api" {
+	if got := matchDeterministicProject(ws, cfg, "Fix bug in billing-api email flow"); got != "billing-api" {
 		t.Fatalf("token match: got %q, want billing-api", got)
 	}
 	// CJK-adjacent and hyphen-stripped compact token match.
 	cfg.Projects["j-ai"] = filepath.Join(parentDir, "j-ai")
 	cfg.Projects["j-ai-feedback"] = filepath.Join(parentDir, "j-ai-feedback")
-	if got := matchDeterministicProject(cfg, "最近j-ai的CI变严格了"); got != "j-ai" {
+	if got := matchDeterministicProject(ws, cfg, "最近j-ai的CI变严格了"); got != "j-ai" {
 		t.Fatalf("CJK-adjacent match: got %q, want j-ai", got)
 	}
-	if got := matchDeterministicProject(cfg, "最近JAI的CI变严格了"); got != "j-ai" {
+	if got := matchDeterministicProject(ws, cfg, "最近JAI的CI变严格了"); got != "j-ai" {
 		t.Fatalf("compact hyphenless match: got %q, want j-ai", got)
 	}
-	if got := matchDeterministicProject(cfg, "排查j-ai-feedback工单同步"); got != "j-ai-feedback" {
+	if got := matchDeterministicProject(ws, cfg, "排查j-ai-feedback工单同步"); got != "j-ai-feedback" {
 		t.Fatalf("hyphenated sibling match: got %q, want j-ai-feedback", got)
 	}
-	if got := matchDeterministicProject(cfg, "Inspect ajai metrics"); got != "" {
+	if got := matchDeterministicProject(ws, cfg, "Inspect ajai metrics"); got != "" {
 		t.Fatalf("partial ASCII substring must not match, got %q", got)
 	}
 	// Ambiguous token match returns empty to defer to L2 classifier.
-	if got := matchDeterministicProject(cfg, "Compare billing-api and inbox routing"); got != "" {
+	if got := matchDeterministicProject(ws, cfg, "Compare billing-api and inbox routing"); got != "" {
 		t.Fatalf("ambiguous match should return empty, got %q", got)
 	}
 
@@ -99,18 +99,95 @@ func TestMatchDeterministicProjectIgnoresHomeDirAndUsernameTokens(t *testing.T) 
 	// Pasting a local path under $HOME (e.g. Downloads) must never L1-match
 	// a project pointing at $HOME or sharing the OS username / "users" segment.
 	body := "[" + downloadsFile + "](vscode://file" + filepath.ToSlash(downloadsFile) + ")\nTranslate these Vietnam emails to bilingual HTML"
-	if got := matchDeterministicProject(cfg, body); got != "" {
+	if got := matchDeterministicProject("", cfg, body); got != "" {
 		t.Fatalf("Downloads path under $HOME should defer to L2, got %q", got)
 	}
 
 	// Explicit mention of a real project token still matches unambiguously.
-	if got := matchDeterministicProject(cfg, "Review "+downloadsFile+" for j-ai"); got != "j-ai" {
+	if got := matchDeterministicProject("", cfg, "Review "+downloadsFile+" for j-ai"); got != "j-ai" {
 		t.Fatalf("explicit project token alongside Downloads path: got %q, want j-ai", got)
 	}
 
 	// Explicit mention of a real project path still matches unambiguously.
-	if got := matchDeterministicProject(cfg, "Inspect "+filepath.Join(jaiDir, "README.md")); got != "j-ai" {
+	if got := matchDeterministicProject("", cfg, "Inspect "+filepath.Join(jaiDir, "README.md")); got != "j-ai" {
 		t.Fatalf("explicit project path under $HOME: got %q, want j-ai", got)
+	}
+}
+
+func TestMatchDeterministicProjectIgnoresWorkspaceAndAttachmentPaths(t *testing.T) {
+	fakeHome := filepath.Join(t.TempDir(), "alice")
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
+
+	wsRoot := filepath.Join(fakeHome, "inbox")
+	inboxRepo := filepath.Join(fakeHome, "pro", "inbox")
+	jaiRepo := filepath.Join(fakeHome, "pro", "j-ai")
+	kbRepo := filepath.Join(fakeHome, "pro", "kb-portal")
+	for _, d := range []string{wsRoot, inboxRepo, jaiRepo, kbRepo} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := settings.Defaults()
+	cfg.Projects = map[string]string{
+		"inbox":     inboxRepo,
+		"j-ai":      jaiRepo,
+		"kb-portal": kbRepo,
+	}
+
+	// Pasted long text / image links in new.md (.inbox/queue/.attachments/...) must not hijack to "inbox".
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "pasted text attachment defers to L2",
+			body: "[pasted-text.txt](.inbox/queue/.attachments/4e2b1a57-pasted-text.txt)\n看下这个报错是什么原因呢",
+			want: "",
+		},
+		{
+			name: "pasted screenshot defers to L2",
+			body: "![image.png](.inbox/queue/.attachments/d93b23fc-image.png)\ndev的kb portal报错了",
+			want: "",
+		},
+		{
+			name: "cross-task link under workspace root defers to L2",
+			body: "[" + filepath.Join(wsRoot, "doing", "daily-review-20261222.md") + "](vscode://file" + filepath.ToSlash(filepath.Join(wsRoot, "doing", "daily-review-20261222.md")) + ")\n帮我修一下里面的问题",
+			want: "",
+		},
+		{
+			name: "tilde workspace link defers to L2",
+			body: "~/inbox/done/vietnam-emails.md 看下这个邮件",
+			want: "",
+		},
+		{
+			name: "workspace root in terminal resume snippet defers to L2",
+			body: "cd '" + wsRoot + "' && 'agy' --conversation 'abc-123'\n帮我排查一下",
+			want: "",
+		},
+		{
+			name: "pasted attachment with explicit other project token matches that project",
+			body: "[pasted-text.txt](.inbox/queue/.attachments/4e2b1a57-pasted-text.txt)\n排查 j-ai 回调冲突",
+			want: "j-ai",
+		},
+		{
+			name: "real inbox repo path still matches inbox",
+			body: "修复 " + filepath.Join(inboxRepo, "internal", "runner", "routing.go"),
+			want: "inbox",
+		},
+		{
+			name: "explicit prose mention of inbox still matches inbox",
+			body: "把 inbox 的插件快捷键优化一下",
+			want: "inbox",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := matchDeterministicProject(wsRoot, cfg, tc.body); got != tc.want {
+				t.Fatalf("got %q, want %q for body %q", got, tc.want, tc.body)
+			}
+		})
 	}
 }
 
@@ -351,7 +428,7 @@ func TestPlanIntakeNamingUsesLLMByDefaultAndFallsBackWithoutClassifier(t *testin
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fm := map[string]string{"project": "inbox"}
-			gotTitle, _, naming := planIntakeNaming(tc.cfg, fm, tc.body, tc.source, tc.title, tc.explicitSlug, "", tc.compose, false)
+			gotTitle, _, naming := planIntakeNaming("/ws", tc.cfg, fm, tc.body, tc.source, tc.title, tc.explicitSlug, "", tc.compose, false)
 			if tc.wantNeedSlug {
 				if naming == nil || !naming.Slug {
 					t.Fatalf("expected PendingNaming.Slug=true, got %+v", naming)

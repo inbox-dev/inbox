@@ -87,7 +87,7 @@ func newSessionArtifactScope(taskDir, wsRoot string, meta *workspace.Meta, round
 	}
 	cutoff := time.Time{}
 	if !roundStart.IsZero() {
-		cutoff = roundStart.Add(-diskScanMtimeSlack)
+		cutoff = roundStart.Add(-roundArtifactMtimeSlack)
 	}
 	return &sessionArtifactScope{
 		taskDir:  taskDir,
@@ -129,16 +129,6 @@ func (s *sessionArtifactScope) allowTarget(target string) bool {
 		}
 	}
 	return false
-}
-
-func (s *sessionArtifactScope) bindEntryLinks(entry artifactEntry) {
-	for _, l := range entry.links {
-		if localPath, ok := resolveArtifactLocalPath(l, s.taskDir, s.wsRoot); ok {
-			if rel, isProjArt := projectArtifactRelPath(localPath, s.wsRoot); isProjArt {
-				s.bindRel(rel)
-			}
-		}
-	}
 }
 
 func (s *sessionArtifactScope) bindRel(rel string) {

@@ -13,10 +13,7 @@ import (
 	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
-const (
-	maxDiskScannedArtifacts = 12
-	diskScanMtimeSlack      = 2 * time.Second
-)
+const roundArtifactMtimeSlack = 2 * time.Second
 
 var (
 	bareURLRE          = regexp.MustCompile(`https?://[^\s<>()\[\]"']+`)
@@ -162,10 +159,6 @@ func collectRoundArtifacts(explicit []artifactEntry, summaryBody, taskDir, wsRoo
 			text:  "- [" + filepath.Base(rel) + "](" + target + ")",
 			links: []string{target},
 		})
-	}
-	for _, entry := range scanRoundDiskArtifacts(wsRoot, meta.Project, roundStart) {
-		scope.bindEntryLinks(entry)
-		addEntry(entry)
 	}
 	out, _ = sortArtifactEntriesNewestFirst(out, taskDir, wsRoot)
 	return out

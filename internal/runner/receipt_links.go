@@ -1,16 +1,11 @@
 package runner
 
 import (
-	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
-	"time"
-
-	"github.com/inbox-dev/inbox/internal/workspace"
 )
 
 var (
@@ -272,64 +267,4 @@ func encodeMarkdownLinkPath(slashPath string) string {
 		}
 	}
 	return b.String()
-}
-
-func scanRoundDiskArtifacts(wsRoot, project string, roundStart time.Time) []artifactEntry {
-	if roundStart.IsZero() || wsRoot == "" {
-		return nil
-	}
-	projKey := activeProjectKey(project)
-	if projKey == "" || projKey == workspace.DefaultProjectDir {
-		return nil
-	}
-	cutoff := roundStart.Add(-diskScanMtimeSlack)
-	dirs := []string{filepath.Join(wsRoot, "projects", projKey, "artifacts")}
-	type diskHit struct {
-		path    string
-		modTime time.Time
-	}
-	var hits []diskHit
-	for _, root := range dirs {
-		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
-			}
-			if d.IsDir() {
-				if p != root && strings.HasPrefix(d.Name(), ".") {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if strings.HasPrefix(d.Name(), ".") {
-				return nil
-			}
-			info, statErr := d.Info()
-			if statErr == nil && !info.ModTime().Before(cutoff) {
-				hits = append(hits, diskHit{path: p, modTime: info.ModTime()})
-			}
-			return nil
-		})
-	}
-	sort.Slice(hits, func(i, j int) bool {
-		if hits[i].modTime.Equal(hits[j].modTime) {
-			return hits[i].path < hits[j].path
-		}
-		return hits[i].modTime.After(hits[j].modTime)
-	})
-	if len(hits) > maxDiskScannedArtifacts {
-		hits = hits[:maxDiskScannedArtifacts]
-	}
-	out := make([]artifactEntry, 0, len(hits))
-	for _, h := range hits {
-		rel, err := filepath.Rel(filepath.Clean(wsRoot), filepath.Clean(h.path))
-		if err != nil {
-			continue
-		}
-		target := "/" + encodeMarkdownLinkPath(filepath.ToSlash(rel))
-		out = append(out, artifactEntry{
-			text:  "- [" + filepath.Base(h.path) + "](" + target + ")",
-			links: []string{target},
-		})
-	}
-	return out
 }

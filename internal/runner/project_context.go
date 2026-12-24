@@ -16,18 +16,22 @@ const (
 	maxProjectReadBytes    = 4096
 )
 
-func buildClassificationPrompt(paths workspace.Paths, cfg settings.Config, projects []string, needSlug, needProject, needIdeas bool, taskText string) string {
+func buildClassificationPrompt(paths workspace.Paths, cfg settings.Config, projects []string, needSlug, needProject, needIdeas bool, knownProject, taskText string) string {
 	excerpt := taskText[:min(len(taskText), 4000)]
-	ideasCatalog := ""
+	ideasCatalog, pinsCatalog := "", ""
 	if needIdeas {
 		ideasCatalog, _ = buildIdeasMatchCatalog(paths)
+		pinsCatalog, _ = buildPinsMatchCatalog(paths, knownProject)
+	}
+	keys := []string{"slug", "project"}
+	if ideasCatalog != "" {
+		keys = append(keys, "matched_ideas")
+	}
+	if pinsCatalog != "" {
+		keys = append(keys, "matched_pins")
 	}
 	var b strings.Builder
-	if ideasCatalog != "" {
-		b.WriteString("Name, route, and match deferred ideas for this task. Return only one JSON object with keys slug, project, and matched_ideas. ")
-	} else {
-		b.WriteString("Name and route this task. Return only one JSON object with keys slug and project. ")
-	}
+	fmt.Fprintf(&b, "Name, route, and match memory for this task. Return only one JSON object with keys: %s. ", strings.Join(keys, ", "))
 	fmt.Fprintf(&b, "slug must be 2 to 4 lowercase English words separated by hyphens. project must be one of %q, or \"\" (empty string) when the task is a general question or does not belong to any listed project. ", projects)
 	if needProject && len(projects) > 0 {
 		b.WriteString("Match the task to the single best project using both project names and descriptions below. ")
@@ -35,12 +39,18 @@ func buildClassificationPrompt(paths workspace.Paths, cfg settings.Config, proje
 	if ideasCatalog != "" {
 		b.WriteString("matched_ideas must be a JSON array of 0 to 2 idea ids whose trigger condition or deferred design is genuinely relevant to this task's problem, workflow, or goal (match semantically even when phrased differently); default to [] when unrelated and NEVER match merely because the project name is the same. ")
 	}
+	if pinsCatalog != "" {
+		b.WriteString("matched_pins must be a JSON array of 0 to 2 standing pin ids whose long-term goal, domain, or personal principle is genuinely relevant to this task for alignment or course-correction; default to [] when unrelated and NEVER match a domain-scoped pin to an unrelated domain. ")
+	}
 	fmt.Fprintf(&b, "Do not call tools or read files. Need slug: %t. Need project: %t.", needSlug, needProject)
 	if needProject && len(projects) > 0 {
 		b.WriteString("\nRegistered projects:\n" + buildProjectCatalog(paths, cfg, projects))
 	}
 	if ideasCatalog != "" {
 		b.WriteString("\nActive deferred ideas (id | project | when | what):\n" + ideasCatalog)
+	}
+	if pinsCatalog != "" {
+		b.WriteString("\nActive standing pins (id | scope | when | what):\n" + pinsCatalog)
 	}
 	b.WriteString("\nTask:\n<<<\n" + excerpt + "\n>>>")
 	return b.String()

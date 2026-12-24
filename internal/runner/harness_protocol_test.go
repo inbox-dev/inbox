@@ -163,7 +163,7 @@ func main(){
 	cfg.Engines["agy"] = engine
 
 	raw := "---\neffort: \"high\"\nengine: \"agy\"\nmodel: \"gemini-4-neon\"\nproject: \"auto\"\n---\n查一下测试环境成本\n"
-	got, err := classifyOnce(context.Background(), p, cfg, raw, true, true, false)
+	got, err := classifyOnce(context.Background(), p, cfg, raw, true, true, false, "")
 	if err != nil || got.Slug != "check-cost-spike" || got.Project != "design" {
 		t.Fatalf("classifyOnce: %+v, err=%v", got, err)
 	}

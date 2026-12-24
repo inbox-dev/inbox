@@ -18,9 +18,11 @@ const maxKeepAttempts = 5
 
 type ideaExtractionJob struct {
 	taskPath string
+	isPin    bool
 	cancel   context.CancelFunc
 	done     chan struct{}
 	card     workspace.IdeaCard
+	pin      workspace.PinCard
 	err      error
 }
 
@@ -52,11 +54,21 @@ func ideaExtractionsPending(root string) int {
 	return n
 }
 
-func (s *Service) handleKeepReply(ctx context.Context, cfg settings.Config, t workspace.Task, meta *workspace.Meta, active *process, priorPending string) error {
-	note, _ := extractKeepReply(meta.LastAnswer)
+func (s *Service) handleKeepOrPinReply(ctx context.Context, cfg settings.Config, t workspace.Task, meta *workspace.Meta, active *process, priorPending string, isPin bool) error {
+	var note string
+	kind := "idea"
+	statusMsg := i18n.T(cfg.Language, "runner.status.kept")
+	if isPin {
+		note, _ = extractPinReply(meta.LastAnswer)
+		kind = "pin"
+		statusMsg = i18n.T(cfg.Language, "runner.status.pinned")
+	} else {
+		note, _ = extractKeepReply(meta.LastAnswer)
+	}
 	meta.Pending = priorPending
 	meta.QueuedReplies = nil
 	meta.Keep = &workspace.PendingKeep{
+		Kind:      kind,
 		Note:      note,
 		Requested: time.Now().Format(time.RFC3339),
 		Status:    "pending",
@@ -68,7 +80,7 @@ func (s *Service) handleKeepReply(ctx context.Context, cfg settings.Config, t wo
 		s.interrupt(t.ID)
 	}
 	s.stopSubtasks(t.Path, cfg, true)
-	if err := s.setStatus(t.Path, cfg, "closed", i18n.T(cfg.Language, "runner.status.kept")); err != nil {
+	if err := s.setStatus(t.Path, cfg, "closed", statusMsg); err != nil {
 		return err
 	}
 	fresh, err := workspace.ReadMeta(t.Path)
@@ -92,7 +104,11 @@ func (s *Service) processPendingKeep(ctx context.Context, cfg settings.Config, t
 	if meta.Keep == nil || meta.Keep.Status != "pending" {
 		return nil
 	}
+	isPin := meta.Keep.Kind == "pin"
 	if !classifierSupported(cfg) {
+		if isPin {
+			return s.commitExtractedPin(taskPath, meta, buildFallbackPinCard(taskPath, cfg, meta))
+		}
 		return s.commitExtractedIdea(taskPath, meta, buildFallbackIdeaCard(taskPath, meta))
 	}
 	if running, ok := ideaJobs.Load(taskPath); ok {
@@ -102,13 +118,17 @@ func (s *Service) processPendingKeep(ctx context.Context, cfg settings.Config, t
 		return nil
 	}
 	jobCtx, cancel := context.WithCancel(ctx)
-	job := &ideaExtractionJob{taskPath: taskPath, cancel: cancel, done: make(chan struct{})}
+	job := &ideaExtractionJob{taskPath: taskPath, isPin: isPin, cancel: cancel, done: make(chan struct{})}
 	if _, loaded := ideaJobs.LoadOrStore(taskPath, job); loaded {
 		cancel()
 		return nil
 	}
 	go func() {
-		job.card, job.err = extractIdeaOnce(jobCtx, s.paths, cfg, taskPath, meta)
+		if isPin {
+			job.pin, job.err = extractPinOnce(jobCtx, s.paths, cfg, taskPath, meta)
+		} else {
+			job.card, job.err = extractIdeaOnce(jobCtx, s.paths, cfg, taskPath, meta)
+		}
 		cancel()
 		close(job.done)
 		s.signalWake()
@@ -122,6 +142,9 @@ func (s *Service) pollIdeaExtractionJob(taskPath string, meta workspace.Meta, jo
 		ideaJobs.Delete(taskPath)
 		if job.err != nil {
 			return s.recordIdeaExtractionFailure(taskPath, meta, job.err)
+		}
+		if job.isPin {
+			return s.commitExtractedPin(taskPath, meta, job.pin)
 		}
 		return s.commitExtractedIdea(taskPath, meta, job.card)
 	default:
@@ -162,5 +185,22 @@ func (s *Service) commitExtractedIdea(taskPath string, meta workspace.Meta, card
 		return err
 	}
 	slog.Info("trigger idea saved", "task", filepath.Base(taskPath), "card", res.Card.ID, "project", res.Card.Project, "updated", res.Updated, "expired", len(res.Expired), "evicted", len(res.Evicted))
+	return nil
+}
+func (s *Service) commitExtractedPin(taskPath string, meta workspace.Meta, card workspace.PinCard) error {
+	pinsFileMu.Lock()
+	saved, updated, err := workspace.UpsertPin(s.paths, card, time.Now())
+	pinsFileMu.Unlock()
+	if err != nil {
+		return s.recordIdeaExtractionFailure(taskPath, meta, err)
+	}
+	meta.Keep.Status = "done"
+	meta.Keep.CardID = saved.ID
+	meta.Keep.Error = ""
+	meta.Keep.RetryAt = time.Time{}
+	if err := workspace.WriteMeta(taskPath, meta); err != nil {
+		return err
+	}
+	slog.Info("standing pin saved", "task", filepath.Base(taskPath), "pin", saved.ID, "scope", strings.Join(saved.Scope, ","), "updated", updated)
 	return nil
 }

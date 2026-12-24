@@ -59,9 +59,9 @@ export function statusBucket(status: string): string {
 
 export function availableTaskActions(status: TaskStatus): TaskAction[] {
   if (status === 'running') return ['stop'];
-  if (status === 'later') return ['now', 'keep', 'close'];
+  if (status === 'later') return ['now', 'idea', 'pin', 'close'];
   if (status === 'closed') return ['restore'];
-  return ['close', 'later', 'keep'];
+  return ['close', 'later', 'idea', 'pin'];
 }
 
 export function extractTaskIdFromPath(filePath: string, workspaceRoot?: string): string | undefined {

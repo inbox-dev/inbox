@@ -325,8 +325,8 @@ func writeProjectIndex(p Paths, style, project string, items []projectTaskItem, 
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", project)
-	fmt.Fprintf(&b, "> Auto-generated project index · Active: %d · Archived: %d · Artifacts: %d · Knowledge: %d\n\n",
-		len(active), len(archived), assets.artifactCount, assets.knowledgeCount)
+	fmt.Fprintf(&b, "> Auto-generated project index · Active: %d · Archived: %d · Artifacts: %d · Knowledge: %d\n\n%s",
+		len(active), len(archived), assets.artifactCount, assets.knowledgeCount, renderProjectPinsSection(p, project))
 
 	if len(active) > 0 {
 		b.WriteString("## Active\n\n")
@@ -380,7 +380,7 @@ func writeRootProjectsIndex(p Paths, style string, projects []string, byProject 
 	sortItemsDesc(allArchived)
 	var b strings.Builder
 	b.WriteString("# Projects\n\n")
-	b.WriteString("> Auto-generated review & governance view. Write new requests freely in `new.md`; Inbox organizes tasks and assets here automatically. Scheduled task reports: [SCHEDULES.md](SCHEDULES.md).\n\n")
+	b.WriteString("> Auto-generated review & governance view. Write new requests freely in `new.md`; Inbox organizes tasks and assets here automatically. Scheduled task reports: [SCHEDULES.md](SCHEDULES.md)." + renderRootPinsBanner(p) + "\n\n")
 
 	if len(projects) == 0 {
 		b.WriteString("_No projects yet._\n")

@@ -571,16 +571,16 @@ test('keyboard-first commands: switchTask, openReceiptLink, focusReply in visual
   await state.commands.get('inbox.switchTask')!();
   expect(h.openedInCol1.at(-1)?.uri.fsPath).toBe(fx.newMd);
 
-  // 6) quickAction executes English-only `keep` on alpha and auto-advances to gamma!
+  // 6) quickAction executes English-only `idea` on alpha and auto-advances to gamma!
   h.group1.activeTab = tabAlpha;
   h.tabGroups.activeTabGroup = h.group1;
   h.openedInCol1.length = 0;
-  state.quickPickQueue.push((items: any[]) => items.find((i) => i.action === 'keep'));
+  state.quickPickQueue.push((items: any[]) => items.find((i) => i.action === 'idea'));
   await state.commands.get('inbox.quickAction')!();
   const alphaQueueDir = path.join(fx.workspace, '.inbox', 'tasks', 'alpha', '.run', 'reply-inbox');
   const queued = fs.readdirSync(alphaQueueDir);
   expect(queued).toHaveLength(1);
-  expect(fs.readFileSync(path.join(alphaQueueDir, queued[0]!), 'utf8')).toBe('keep');
+  expect(fs.readFileSync(path.join(alphaQueueDir, queued[0]!), 'utf8')).toBe('idea');
   expect(h.openedInCol1.at(-1)?.uri.fsPath).toBe(receiptG);
 
   // 7) openHub shows shortcut hints, surfaces mismatch align at #1, and runs inline actions/task switch directly

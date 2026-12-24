@@ -28,7 +28,7 @@ const apiHelpText = `inbox api — Client Interface v1 JSON commands
   api progress TASK_ID [--tail N]
   api submit [--id NAME] [--project NAME] [--goal NAME] [--parent ID] [--engine NAME] [--model NAME] [--effort LEVEL] [--plugin NAME] [TEXT]
   api reply TASK_ID [--expected-version SHA256] [TEXT]
-  api action TASK_ID [--expected-version SHA256] stop|later|now|close|restore
+  api action TASK_ID [--expected-version SHA256] stop|later|now|idea|pin|close|restore
   api attach [--task TASK_ID] [--name FILENAME] [--file PATH]
   api resolve-link --href HREF [--source PATH]
   api search [--project NAME] QUERY
@@ -177,7 +177,7 @@ func apiReplyCommand(svc *api.Service, args []string, in io.Reader, out io.Write
 
 func apiActionCommand(svc *api.Service, args []string, out io.Writer) error {
 	if len(args) < 2 {
-		return errors.New("api action TASK_ID [--expected-version SHA256] stop|later|now|close|restore")
+		return errors.New("api action TASK_ID [--expected-version SHA256] stop|later|now|idea|pin|close|restore")
 	}
 	taskID := args[0]
 	fs := flag.NewFlagSet("api action", flag.ContinueOnError)
@@ -186,7 +186,7 @@ func apiActionCommand(svc *api.Service, args []string, out io.Writer) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("api action TASK_ID [--expected-version SHA256] stop|later|now|close|restore")
+		return errors.New("api action TASK_ID [--expected-version SHA256] stop|later|now|idea|pin|close|restore")
 	}
 	res, err := svc.PerformAction(taskID, api.ActionRequest{Action: fs.Arg(0), ExpectedVersion: *expected})
 	return emitAPIResult(out, res, err)

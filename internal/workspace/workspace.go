@@ -400,6 +400,7 @@ type Meta struct {
 	Steps               int             `json:"steps,omitempty"`
 	Keep                *PendingKeep    `json:"keep,omitempty"`
 	MatchedIdeas        []string        `json:"matched_ideas,omitempty"`
+	MatchedPins         []string        `json:"matched_pins,omitempty"`
 	Artifacts           []string        `json:"artifacts,omitempty"`
 	ActiveSlash         string          `json:"active_slash,omitempty"`
 	ExpandedCommands    []string        `json:"expanded_commands,omitempty"`
@@ -415,27 +416,6 @@ func (m *Meta) ResetSession() {
 	m.ContextTokens, m.ContextWindow, m.Steps = 0, 0, 0
 	m.Quota, m.QuotaAt, m.Usage = nil, "", nil
 	m.ActiveSlash, m.ExpandedCommands = "", nil
-}
-
-// AgyStartRetry schedules automatic re-dispatch after a zero-step transient startup failure.
-type AgyStartRetry struct {
-	Attempt int       `json:"attempt"`
-	RetryAt time.Time `json:"retry_at"`
-	Reason  string    `json:"reason,omitempty"`
-	Answer  string    `json:"answer,omitempty"`
-	Resume  bool      `json:"resume,omitempty"`
-}
-
-type ExecutionRun struct {
-	RoundID             string          `json:"round_id"`
-	Engine              string          `json:"engine,omitempty"`
-	Started             string          `json:"started,omitempty"`
-	SessionID           string          `json:"session_id,omitempty"`
-	SessionConfirmed    bool            `json:"session_confirmed,omitempty"`
-	ExecutionStartedAt  string          `json:"execution_started_at,omitempty"`
-	ExecutionStartEvent string          `json:"execution_start_event,omitempty"`
-	AgyQuota            json.RawMessage `json:"agy_quota,omitempty"`
-	QuotaAt             string          `json:"quota_at,omitempty"`
 }
 
 func ReadMeta(task string) (Meta, error) {

@@ -135,6 +135,8 @@ func CombineCommandAndBody(command, body string) string {
 			return "next: " + text
 		case (lower == "keep" || lower == "idea") && rest == "" && text != "":
 			return "keep: " + text
+		case lower == "pin" && rest == "" && text != "":
+			return "pin: " + text
 		case knownSlashCommandNames[lower]:
 			cmd = "/" + cmd
 		}

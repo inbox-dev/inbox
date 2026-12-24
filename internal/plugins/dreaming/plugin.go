@@ -34,7 +34,7 @@ func (Plugin) ID() string        { return ID }
 func (Plugin) Aliases() []string { return []string{LegacyAlias} }
 
 func (Plugin) Tools() []string {
-	return []string{"status", "collect", "audit-artifacts", "archive-artifacts", "validate", "commit", "prompts"}
+	return []string{"status", "collect", "audit-artifacts", "archive-artifacts", "ideas", "pins", "validate", "commit", "prompts"}
 }
 
 func (Plugin) Descriptor(language string, config settings.PluginConfig) plugin.Descriptor {
@@ -139,7 +139,7 @@ func (Plugin) RunAction(p workspace.Paths, c settings.Config, action, query stri
 
 func (Plugin) RunTool(p workspace.Paths, cfg settings.Config, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("dreaming tool required: status|collect|audit-artifacts|archive-artifacts|ideas|validate|commit|prompts")
+		return errors.New("dreaming tool required: status|collect|audit-artifacts|archive-artifacts|ideas|pins|validate|commit|prompts")
 	}
 	opts := DefaultOptions()
 	switch args[0] {
@@ -252,8 +252,8 @@ func (Plugin) RunTool(p workspace.Paths, cfg settings.Config, args []string, out
 		}
 		return encodeJSON(out, res)
 
-	case "ideas":
-		return runIdeasTool(p, args[1:], out)
+	case "ideas", "pins":
+		return runMemoryTool(p, args[0], args[1:], out)
 
 	case "validate":
 		fs := flag.NewFlagSet("validate", flag.ContinueOnError)

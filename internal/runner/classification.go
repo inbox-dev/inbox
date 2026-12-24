@@ -24,6 +24,7 @@ type classification struct {
 	Slug         string   `json:"slug"`
 	Project      string   `json:"project"`
 	MatchedIdeas []string `json:"matched_ideas,omitempty"`
+	MatchedPins  []string `json:"matched_pins,omitempty"`
 }
 
 type classificationRecord struct {
@@ -62,7 +63,7 @@ func (s *Service) nameTask(ctx context.Context, cfg settings.Config, task worksp
 	fields, body := workspace.ReadDocument(string(data))
 	body = commentsRE.ReplaceAllString(body, "")
 	raw := workspace.Document(fields, strings.TrimSpace(body)+"\n")
-	chosen, ready, err := s.classifyIntake(ctx, cfg, source, raw, meta.Naming.Slug, meta.Naming.Project, meta.Naming.MatchIdeas)
+	chosen, ready, err := s.classifyIntake(ctx, cfg, source, raw, meta.Naming.Slug, meta.Naming.Project, meta.Naming.MatchIdeas, knownProjectForClassification(meta))
 	if err != nil {
 		return err
 	}
@@ -73,11 +74,11 @@ func (s *Service) nameTask(ctx context.Context, cfg settings.Config, task worksp
 		return err
 	}
 	_ = os.Remove(filepath.Join(s.paths.State(), "intake-classification", classificationKey(source, raw)+".json"))
-	slog.Info("background naming applied", "task", task.ID, "title", meta.Title, "project", meta.Project, "matched_ideas", len(meta.MatchedIdeas))
+	slog.Info("background naming applied", "task", task.ID, "title", meta.Title, "project", meta.Project, "matched_ideas", len(meta.MatchedIdeas), "matched_pins", len(meta.MatchedPins))
 	return nil
 }
 
-func (s *Service) classifyIntake(ctx context.Context, cfg settings.Config, source, raw string, needSlug, needProject, needIdeas bool) (classification, bool, error) {
+func (s *Service) classifyIntake(ctx context.Context, cfg settings.Config, source, raw string, needSlug, needProject, needIdeas bool, knownProject string) (classification, bool, error) {
 	key := classificationKey(source, raw)
 	path := filepath.Join(s.paths.State(), "intake-classification", key+".json")
 	classificationJobs.Range(func(jobKey, value any) bool {
@@ -152,7 +153,7 @@ func (s *Service) classifyIntake(ctx context.Context, cfg settings.Config, sourc
 		return classification{}, false, nil
 	}
 	go func() {
-		job.result, job.err = classifyOnce(jobCtx, s.paths, cfg, namingText(source, raw), needSlug, needProject, needIdeas)
+		job.result, job.err = classifyOnce(jobCtx, s.paths, cfg, namingText(source, raw), needSlug, needProject, needIdeas, knownProject)
 		cancel()
 		close(job.done)
 		s.signalWake()
@@ -301,10 +302,10 @@ func validateClassification(value classification, cfg settings.Config, needSlug,
 	return nil
 }
 
-func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Config, raw string, needSlug, needProject, needIdeas bool) (classification, error) {
+func classifyOnce(parent context.Context, paths workspace.Paths, cfg settings.Config, raw string, needSlug, needProject, needIdeas bool, knownProject string) (classification, error) {
 	projects := sortedProjectNames(cfg.Projects)
 	taskText := cleanRequestForPrompt([]byte(raw))
-	prompt := buildClassificationPrompt(paths, cfg, projects, needSlug, needProject, needIdeas, taskText)
+	prompt := buildClassificationPrompt(paths, cfg, projects, needSlug, needProject, needIdeas, knownProject, taskText)
 	output, err := runClassifierPrompt(parent, paths, cfg, prompt)
 	if err != nil {
 		return classification{}, err
@@ -322,10 +323,8 @@ func parseClassification(output []byte, cfg settings.Config, needSlug, needProje
 		if json.NewDecoder(bytes.NewReader(output[i:])).Decode(&rawMap) != nil || len(rawMap) == 0 {
 			continue
 		}
-		if !needSlug && !needProject && needIdeas {
-			if _, ok := rawMap["matched_ideas"]; !ok {
-				continue
-			}
+		if !needSlug && !needProject && needIdeas && !hasMemoryResultKey(rawMap) {
+			continue
 		}
 		var result classification
 		if json.NewDecoder(bytes.NewReader(output[i:])).Decode(&result) == nil {

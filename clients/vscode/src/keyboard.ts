@@ -25,7 +25,7 @@ import { type OpenLinkExternalHandler, openLinkBeside } from './links.ts';
 import { pasteContext } from './paste.ts';
 import type { VsCodeApi, VsQuickPickItem, VsTextDocument } from './vscode-types.ts';
 
-const TRIAGE_AUTO_ADVANCE_ACTIONS = new Set<TaskAction>(['close', 'later', 'keep']);
+const TRIAGE_AUTO_ADVANCE_ACTIONS = new Set<TaskAction>(['close', 'later', 'keep', 'idea', 'pin']);
 
 interface TaskPickOption extends VsQuickPickItem {
   switchItem?: TaskSwitchItem;
@@ -134,7 +134,10 @@ function actionMeta(language: string, action: TaskAction): { icon: string; desc:
     case 'later':
       return { icon: '$(clock)', desc: label(language, 'quickActionLaterDesc') };
     case 'keep':
-      return { icon: '$(bookmark)', desc: label(language, 'quickActionKeepDesc') };
+    case 'idea':
+      return { icon: '$(lightbulb)', desc: label(language, 'quickActionIdeaDesc') };
+    case 'pin':
+      return { icon: '$(pin)', desc: label(language, 'quickActionPinDesc') };
     case 'stop':
       return { icon: '$(debug-stop)', desc: label(language, 'quickActionStopDesc') };
     case 'now':

@@ -54,12 +54,12 @@ test('extractReceiptLinks ranks current artifacts above earlier <details> artifa
   ]);
 });
 
-test('availableTaskActions returns English-only actions per status and performAction supports keep', () => {
-  expect(availableTaskActions('needs-you')).toEqual(['close', 'later', 'keep']);
-  expect(availableTaskActions('your-todo')).toEqual(['close', 'later', 'keep']);
-  expect(availableTaskActions('review')).toEqual(['close', 'later', 'keep']);
+test('availableTaskActions returns English-only actions per status and performAction supports idea, pin, and legacy keep', () => {
+  expect(availableTaskActions('needs-you')).toEqual(['close', 'later', 'idea', 'pin']);
+  expect(availableTaskActions('your-todo')).toEqual(['close', 'later', 'idea', 'pin']);
+  expect(availableTaskActions('review')).toEqual(['close', 'later', 'idea', 'pin']);
   expect(availableTaskActions('running')).toEqual(['stop']);
-  expect(availableTaskActions('later')).toEqual(['now', 'keep', 'close']);
+  expect(availableTaskActions('later')).toEqual(['now', 'idea', 'pin', 'close']);
   expect(availableTaskActions('closed')).toEqual(['restore']);
 
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-sdk-kb-')));
@@ -74,10 +74,12 @@ test('availableTaskActions returns English-only actions per status and performAc
 
   const store = new TaskStore([root], root);
   const task = store.tasks[0]!;
-  const res = performAction(task, 'keep');
-  expect(res.state).toBe('queued');
-  const queuedFile = path.join(taskDir, '.run', 'reply-inbox', `${res.id}.md`);
-  expect(fs.readFileSync(queuedFile, 'utf8')).toBe('keep');
+  for (const action of ['idea', 'pin', 'keep'] as const) {
+    const res = performAction(task, action);
+    expect(res.state).toBe('queued');
+    const queuedFile = path.join(taskDir, '.run', 'reply-inbox', `${res.id}.md`);
+    expect(fs.readFileSync(queuedFile, 'utf8')).toBe(action);
+  }
   expect(() => performAction(task, '存底')).toThrow();
 });
 

@@ -61,6 +61,7 @@ const (
 	cmdStop    replyCommand = "stop"
 	cmdClose   replyCommand = "close"
 	cmdKeep    replyCommand = "keep"
+	cmdPin     replyCommand = "pin"
 	cmdLater   replyCommand = "later"
 	cmdNow     replyCommand = "now"
 	cmdRestore replyCommand = "restore"
@@ -89,6 +90,8 @@ func parseReplyCommand(raw string) replyCommand {
 		return cmdClose
 	case "keep", "idea", "/keep", "/idea":
 		return cmdKeep
+	case "pin", "/pin":
+		return cmdPin
 	case "later", "/later":
 		return cmdLater
 	case "now", "/now":
@@ -102,6 +105,8 @@ func parseReplyCommand(raw string) replyCommand {
 		switch name {
 		case "keep", "idea":
 			return cmdKeep
+		case "pin":
+			return cmdPin
 		case "compact":
 			if args == "" {
 				return cmdCompact
@@ -118,6 +123,9 @@ func parseReplyCommand(raw string) replyCommand {
 	}
 	if _, ok := extractKeepReply(raw); ok {
 		return cmdKeep
+	}
+	if _, ok := extractPinReply(raw); ok {
+		return cmdPin
 	}
 	if _, ok := extractQueuedReply(raw); ok {
 		return cmdQueue

@@ -41,12 +41,12 @@ func main(){args:=os.Args[1:]; for i,a:=range args {if a=="-o" && i+1<len(args) 
 	engine := cfg.Engines["codex"]
 	engine.Command = binary
 	cfg.Engines["codex"] = engine
-	value, err := classifyOnce(context.Background(), p, cfg, "请审查新的设计", true, true, false)
+	value, err := classifyOnce(context.Background(), p, cfg, "请审查新的设计", true, true, false, "")
 	if err != nil || value.Slug != "review-new-design" || value.Project != "design" {
 		t.Fatalf("classification: %+v, %v", value, err)
 	}
 	t.Setenv("INBOX_FAKE_CLASSIFY", "bad")
-	if _, err := classifyOnce(context.Background(), p, cfg, "请审查新的设计", true, true, false); err == nil || !strings.Contains(err.Error(), "configured project") {
+	if _, err := classifyOnce(context.Background(), p, cfg, "请审查新的设计", true, true, false, ""); err == nil || !strings.Contains(err.Error(), "configured project") {
 		t.Fatalf("expected unknown project rejection, got %v", err)
 	}
 	parsed, err := parseClassification([]byte("example: {}\n{\"slug\":\"review-new-design\",\"project\":\"design\"}"), cfg, true, true, false)
@@ -72,14 +72,14 @@ func TestClassificationFailureKeepsSourceAndSchedulesRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := instance(p)
-	if _, ready, err := s.classifyIntake(context.Background(), cfg, source, clean, true, false, false); ready || err != nil {
+	if _, ready, err := s.classifyIntake(context.Background(), cfg, source, clean, true, false, false, ""); ready || err != nil {
 		t.Fatalf("first classification should queue: ready=%v err=%v", ready, err)
 	}
 	key := classificationKey(source, clean)
 	path := filepath.Join(p.State(), "intake-classification", key+".json")
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		if _, _, err := s.classifyIntake(context.Background(), cfg, source, clean, true, false, false); err != nil {
+		if _, _, err := s.classifyIntake(context.Background(), cfg, source, clean, true, false, false, ""); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(path)

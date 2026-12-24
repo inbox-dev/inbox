@@ -70,14 +70,15 @@ func TestBuildReceiptFromFinalReplyExtractsDeliverablesAndSanitizes(t *testing.T
 	extDir := t.TempDir()
 	taskDir := filepath.Join(ws, ".inbox", "tasks", "task-1")
 	scratchFile := filepath.Join(taskDir, "scratch", "trace.md")
-	diskArtifact := filepath.Join(ws, "projects", "alpha", "artifacts", "new-spec.md")
+	linkedShellArtifact := filepath.Join(ws, "projects", "alpha", "artifacts", "new-spec.md")
+	concurrentArtifact := filepath.Join(ws, "projects", "alpha", "artifacts", "other-task-output.md")
 	knowledgeRef := filepath.Join(ws, "projects", "alpha", "knowledge", "README.md")
 	attachFile := filepath.Join(taskDir, "attachments", "input.png")
 	extSource := filepath.Join(extDir, "src", "main.go")
 	extDoc := filepath.Join(extDir, "docs", "guide.md")
 
 	roundStart := time.Now().Add(-10 * time.Second)
-	for _, f := range []string{scratchFile, diskArtifact, knowledgeRef, attachFile, extSource, extDoc} {
+	for _, f := range []string{scratchFile, linkedShellArtifact, concurrentArtifact, knowledgeRef, attachFile, extSource, extDoc} {
 		if err := os.MkdirAll(filepath.Dir(f), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +95,7 @@ func TestBuildReceiptFromFinalReplyExtractsDeliverablesAndSanitizes(t *testing.T
 	rawReply := strings.Join([]string{
 		"## 摘要",
 		"",
-		"已排查完成，核心改动见 [PR #99](https://github.com/org/repo/pull/99) 和 [main.go](file://" + filepath.ToSlash(extSource) + "#L12)。",
+		"已排查完成，核心改动见 [PR #99](https://github.com/org/repo/pull/99) 和 [main.go](file://" + filepath.ToSlash(extSource) + "#L12)，产物见 [new-spec.md](file://" + filepath.ToSlash(linkedShellArtifact) + ")。",
 		"参考了 [README](file://" + filepath.ToSlash(knowledgeRef) + ") 与输入图 [input](attachments/input.png)。",
 		"详细链路见 [trace.md](file://" + filepath.ToSlash(scratchFile) + ")，同事文档见 [guide.md](file://" + filepath.ToSlash(extDoc) + ")，示例 `https://ignored.example.com/code`。",
 		"",
@@ -124,10 +125,13 @@ func TestBuildReceiptFromFinalReplyExtractsDeliverablesAndSanitizes(t *testing.T
 			t.Fatalf("missing expected artifact %q in:\n%s", want, sec.bodyString)
 		}
 	}
-	for _, unwanted := range []string{"trace.md", "main.go", "knowledge/README.md", "attachments/input.png", "ignored.example.com"} {
+	for _, unwanted := range []string{"other-task-output.md", "trace.md", "main.go", "knowledge/README.md", "attachments/input.png", "ignored.example.com"} {
 		if strings.Contains(sec.bodyString, unwanted) {
 			t.Fatalf("unexpected non-deliverable %q leaked into ## 产物:\n%s", unwanted, sec.bodyString)
 		}
+	}
+	if len(meta.Artifacts) != 1 || meta.Artifacts[0] != "projects/alpha/artifacts/new-spec.md" {
+		t.Fatalf("expected only linked same-round artifact bound to session, got %#v", meta.Artifacts)
 	}
 
 	// Plain answer with no deliverables omits ## 产物 completely.
@@ -203,6 +207,46 @@ func TestSessionBoundArtifactsExcludeReadOnlyRefsAndScratch(t *testing.T) {
 		if strings.Contains(sec.bodyString, unwanted) {
 			t.Fatalf("unexpected non-session artifact %q leaked into ## 产物:\n%s", unwanted, sec.bodyString)
 		}
+	}
+}
+
+func TestBuildReceiptIgnoresConcurrentProjectArtifacts(t *testing.T) {
+	ws := t.TempDir()
+	taskDir := filepath.Join(ws, ".inbox", "tasks", "task-daypass")
+	siblingTop := filepath.Join(ws, "projects", "j-ai", "artifacts", "security-plan.md")
+	siblingNested := filepath.Join(ws, "projects", "j-ai", "artifacts", "sim-pdf", "01_report.pdf")
+	for _, f := range []string{siblingTop, siblingNested} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("from sibling task\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := settings.Defaults()
+	cfg.Language = "zh"
+	meta := workspace.Meta{
+		Project:      "j-ai",
+		RoundStarted: time.Now().Add(-10 * time.Second).Format(time.RFC3339Nano),
+	}
+
+	rawReply := "已提交修复 MR [!1047](https://gitlab.example.com/org/j-ai/-/merge_requests/1047)。"
+	built := string(buildReceiptFromFinalReply(taskDir, ws, cfg, &meta, rawReply, "your-todo"))
+	sec := findArtifactsSection(built)
+	if !sec.found {
+		t.Fatalf("expected ## 产物 section:\n%s", built)
+	}
+	if !strings.Contains(sec.bodyString, "[!1047](https://gitlab.example.com/org/j-ai/-/merge_requests/1047)") {
+		t.Fatalf("missing task MR in ## 产物:\n%s", sec.bodyString)
+	}
+	for _, unwanted := range []string{"security-plan.md", "01_report.pdf"} {
+		if strings.Contains(sec.bodyString, unwanted) {
+			t.Fatalf("concurrent sibling artifact %q leaked into ## 产物:\n%s", unwanted, sec.bodyString)
+		}
+	}
+	if len(meta.Artifacts) != 0 {
+		t.Fatalf("concurrent sibling artifacts must not be bound to session meta.Artifacts, got %#v", meta.Artifacts)
 	}
 }
 

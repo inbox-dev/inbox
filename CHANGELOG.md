@@ -2,6 +2,22 @@
 
 All notable changes to Inbox are documented in this file.
 
+## [0.1.8](https://github.com/inbox-dev/inbox/compare/v0.1.7...v0.1.8) (2026-12-24)
+
+
+### Features
+
+* **workspace,runner,dreaming,clients:** split trigger ideas and standing pins with scope isolation ([#75](https://github.com/inbox-dev/inbox/issues/75)) ([8b5471a](https://github.com/inbox-dev/inbox/commit/8b5471a434e069db0b3199380c70ebf49a707ffd))
+
+
+### Bug Fixes
+
+* **runner,agy,templates,dreaming:** harden L1 routing, classifier isolation, transient retries, and long-context hints ([#74](https://github.com/inbox-dev/inbox/issues/74)) ([cde7568](https://github.com/inbox-dev/inbox/commit/cde7568a2148250a9078b592afa31746f0bdfbfe))
+* **runner,i18n:** keep receipt context window line plain numeric ([#78](https://github.com/inbox-dev/inbox/issues/78)) ([d538112](https://github.com/inbox-dev/inbox/commit/d538112e73a9460163ce192917b72ee53f7667a9))
+* **runner:** skip home dir and username tokens in L1 project routing ([#73](https://github.com/inbox-dev/inbox/issues/73)) ([9eeb9df](https://github.com/inbox-dev/inbox/commit/9eeb9df9ef56038bad7294d871cd3adb862299b5))
+* **runner:** stop scanning project artifacts directory by mtime on receipt extraction ([#80](https://github.com/inbox-dev/inbox/issues/80)) ([61b0d95](https://github.com/inbox-dev/inbox/commit/61b0d95c6d7bb7aec15f4942adafbabbde74aeab))
+* **templates,runner,workspace:** render plain Markdown command tables without details wrapper ([#72](https://github.com/inbox-dev/inbox/issues/72)) ([7328f98](https://github.com/inbox-dev/inbox/commit/7328f98770e70fa1419a4a091636f6cff032a9d8))
+
 ## [0.1.7](https://github.com/inbox-dev/inbox/compare/v0.1.6...v0.1.7) (2026-12-23)
 
 

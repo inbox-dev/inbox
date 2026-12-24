@@ -148,7 +148,6 @@
   "receipt.heading.reply": "回复",
   "receipt.heading.session": "会话",
   "receipt.session.agent_model": "模型",
-  "receipt.session.context_high_hint": "（上下文较长，建议顶部填 command: compact 压缩，或新开任务承接）",
   "receipt.session.context_window": "上下文窗口：%s",
   "receipt.session.conversation": "对话：%s",
   "receipt.session.id_label": "会话 ID",

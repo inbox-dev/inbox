@@ -72,6 +72,48 @@ func TestMatchDeterministicProjectAndTemporaryPath(t *testing.T) {
 	}
 }
 
+func TestMatchDeterministicProjectIgnoresHomeDirAndUsernameTokens(t *testing.T) {
+	fakeHome := filepath.Join(t.TempDir(), "alice")
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
+
+	downloadsFile := filepath.Join(fakeHome, "Downloads", "vietnam-emails", "thread.eml")
+	jaiDir := filepath.Join(fakeHome, "pro", "j-ai")
+	aliasDir := filepath.Join(fakeHome, "pro", "alice")
+	usersDir := filepath.Join(fakeHome, "pro", "users")
+	for _, d := range []string{filepath.Dir(downloadsFile), jaiDir, aliasDir, usersDir} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := settings.Defaults()
+	cfg.Projects = map[string]string{
+		"home":  fakeHome,
+		"mac":   fakeHome,
+		"j-ai":  jaiDir,
+		"alice": aliasDir,
+		"users": usersDir,
+	}
+
+	// Pasting a local path under $HOME (e.g. Downloads) must never L1-match
+	// a project pointing at $HOME or sharing the OS username / "users" segment.
+	body := "[" + downloadsFile + "](vscode://file" + filepath.ToSlash(downloadsFile) + ")\nTranslate these Vietnam emails to bilingual HTML"
+	if got := matchDeterministicProject(cfg, body); got != "" {
+		t.Fatalf("Downloads path under $HOME should defer to L2, got %q", got)
+	}
+
+	// Explicit mention of a real project token still matches unambiguously.
+	if got := matchDeterministicProject(cfg, "Review "+downloadsFile+" for j-ai"); got != "j-ai" {
+		t.Fatalf("explicit project token alongside Downloads path: got %q, want j-ai", got)
+	}
+
+	// Explicit mention of a real project path still matches unambiguously.
+	if got := matchDeterministicProject(cfg, "Inspect "+filepath.Join(jaiDir, "README.md")); got != "j-ai" {
+		t.Fatalf("explicit project path under $HOME: got %q, want j-ai", got)
+	}
+}
+
 func TestPreStartRoutingWaitsAndDispatchesInTargetCWD(t *testing.T) {
 	p, _ := setup(t)
 	cfg, err := settings.Load(p)

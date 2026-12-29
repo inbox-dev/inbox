@@ -330,3 +330,57 @@ func TestCleanInboxEnvStripsRoundAndSessionIDs(t *testing.T) {
 		t.Fatalf("cleanInboxEnv dropped non-inbox vars: %v", cleaned)
 	}
 }
+
+func TestSyncManagedAgentsMDRespectsExistingBoundaryAndRefreshesContract(t *testing.T) {
+	p := workspace.New(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Defaults()
+	contractPath := filepath.Join(p.Root, "settings", "contract.md")
+	if err := os.WriteFile(contractPath, []byte("# Contract\n\n## Surfaces\n\nRead-only summary ($100).\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	agentsPath := filepath.Join(p.Root, "AGENTS.md")
+
+	// Startup sync (createIfMissing=false) must not create AGENTS.md if absent.
+	if err := syncManagedAgentsMD(p, cfg, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(agentsPath); !os.IsNotExist(err) {
+		t.Fatalf("expected AGENTS.md to stay absent, err=%v", err)
+	}
+
+	// Startup sync must not modify an unmanaged AGENTS.md.
+	if err := os.WriteFile(agentsPath, []byte("# User Notes\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncManagedAgentsMD(p, cfg, false); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(agentsPath)
+	if string(raw) != "# User Notes\n" {
+		t.Fatalf("unmanaged AGENTS.md was modified: %q", string(raw))
+	}
+
+	// When an Inbox-managed block exists, startup sync refreshes it verbatim
+	// (including literal '$' characters) while preserving user prose outside markers.
+	initial := "# User Notes\n\n" + managedAgentsStart + "\nold contract\n" + managedAgentsEnd + "\n"
+	if err := os.WriteFile(agentsPath, []byte(initial), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncManagedAgentsMD(p, cfg, false); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := os.ReadFile(agentsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(updated)
+	if !strings.HasPrefix(text, "# User Notes\n\n") {
+		t.Fatalf("user prose outside managed markers was lost: %q", text)
+	}
+	if !strings.Contains(text, "## Surfaces") || !strings.Contains(text, "($100)") {
+		t.Fatalf("managed block was not refreshed with updated contract: %q", text)
+	}
+}

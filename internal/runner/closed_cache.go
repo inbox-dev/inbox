@@ -71,6 +71,9 @@ func (s *Service) resetCacheOnConfigChange(cfg settings.Config) {
 	c.configKey = key
 	clear(c.closed)
 	c.hasViewSync = false
+	if err := syncManagedAgentsMD(s.paths, cfg, false); err != nil {
+		slog.Warn("managed AGENTS.md sync failed", "error", err)
+	}
 }
 
 func statPathStamp(path string) (pathStamp, error) {

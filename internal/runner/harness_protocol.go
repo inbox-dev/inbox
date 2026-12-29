@@ -128,6 +128,42 @@ func quoteHookArg(s, goos string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
+// syncManagedAgentsMD refreshes the Inbox-managed protocol block inside
+// <workspace>/AGENTS.md without disturbing user edits outside the markers.
+// When createIfMissing is false, it only updates an existing AGENTS.md that
+// already carries an Inbox-managed block (avoiding creating AGENTS.md for
+// non-agy workspaces).
+func syncManagedAgentsMD(p workspace.Paths, cfg settings.Config, createIfMissing bool) error {
+	agentsPath := filepath.Join(p.Root, "AGENTS.md")
+	existing, err := os.ReadFile(agentsPath)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if !createIfMissing {
+			return nil
+		}
+	}
+	hasManagedBlock := managedAgentsBlockRE.Match(existing)
+	if !createIfMissing && !hasManagedBlock {
+		return nil
+	}
+	managed := managedAgentsStart + "\n" + staticInboxProtocol(p, cfg) + managedAgentsEnd + "\n"
+	var nextAgents string
+	switch {
+	case len(existing) == 0:
+		nextAgents = managed
+	case hasManagedBlock:
+		nextAgents = managedAgentsBlockRE.ReplaceAllLiteralString(string(existing), managed)
+	default:
+		nextAgents = strings.TrimRight(string(existing), "\n") + "\n\n" + managed
+	}
+	if string(existing) != nextAgents {
+		return workspace.AtomicWrite(agentsPath, []byte(nextAgents), 0644)
+	}
+	return nil
+}
+
 // ensureAgyHarnessFiles synchronizes the workspace's managed AGENTS.md (loaded
 // into agy's system rules via --add-dir for cross-task prefix caching) and
 // .agents/hooks.json (SessionStart task binding + Stop receipt format gate).
@@ -138,24 +174,8 @@ func ensureAgyHarnessFiles(p workspace.Paths, cfg settings.Config) (bool, error)
 		return false, nil
 	}
 	// 1. Sync managed block in <workspace>/AGENTS.md without disturbing user edits.
-	agentsPath := filepath.Join(p.Root, "AGENTS.md")
-	managed := managedAgentsStart + "\n" + staticInboxProtocol(p, cfg) + managedAgentsEnd + "\n"
-	existing, err := os.ReadFile(agentsPath)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := syncManagedAgentsMD(p, cfg, true); err != nil {
 		return false, err
-	}
-	var nextAgents string
-	if len(existing) == 0 {
-		nextAgents = managed
-	} else if managedAgentsBlockRE.Match(existing) {
-		nextAgents = managedAgentsBlockRE.ReplaceAllString(string(existing), managed)
-	} else {
-		nextAgents = strings.TrimRight(string(existing), "\n") + "\n\n" + managed
-	}
-	if string(existing) != nextAgents {
-		if err := workspace.AtomicWrite(agentsPath, []byte(nextAgents), 0644); err != nil {
-			return false, err
-		}
 	}
 
 	// 2. Sync <workspace>/.agents/hooks.json preserving any non-Inbox hook entries.

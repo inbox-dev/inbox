@@ -2,6 +2,13 @@
 
 All notable changes to Inbox are documented in this file.
 
+## [0.1.9](https://github.com/inbox-dev/inbox/compare/v0.1.8...v0.1.9) (2026-12-29)
+
+
+### Features
+
+* **templates,runner:** sync upgraded output-surface contract to managed AGENTS.md on startup ([#87](https://github.com/inbox-dev/inbox/issues/87)) ([ef2314e](https://github.com/inbox-dev/inbox/commit/ef2314ea303280dd8d7e34c8165a1094f1655129))
+
 ## [0.1.8](https://github.com/inbox-dev/inbox/compare/v0.1.7...v0.1.8) (2026-12-24)
 
 

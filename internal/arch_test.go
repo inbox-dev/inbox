@@ -209,7 +209,7 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/daemon.go":              436,
 		"internal/runner/handoff.go":             351,
 		"internal/runner/intake.go":              399,
-		"internal/runner/lifecycle.go":           583,
+		"internal/runner/lifecycle.go":           565,
 		"internal/workspace/projects.go":         580,
 		"internal/workspace/workspace.go":        444,
 	}
@@ -236,7 +236,6 @@ func TestArchFileAndFunctionSizeRatchet(t *testing.T) {
 		"internal/runner/daemon.go:RunWithOptions":                     99,
 		"internal/runner/intake.go:createNamed":                        99,
 		"internal/runner/intake.go:intakeSource":                       89,
-		"internal/runner/lifecycle.go:setStatus":                       82,
 		"internal/runner/lifecycle.go:task":                            118,
 		"internal/runner/model_sync.go:syncTaskModel":                  122,
 		"internal/runner/process_recovery.go:adoptProcess":             111,

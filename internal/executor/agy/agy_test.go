@@ -111,7 +111,7 @@ func TestParseStreamLineQuotaTransientAndResumeHint(t *testing.T) {
 			t.Fatalf("parse %s: %v", line, err)
 		}
 	}
-	if state.SessionID != "conv-1" || state.ExecutionStartedAt == "" || state.ExecutionStartEvent != "step_update" {
+	if state.SessionID != "conv-1" || !state.SessionConfirmed || state.ExecutionStartedAt == "" || state.ExecutionStartEvent != "step_update" {
 		t.Fatalf("unexpected execution state: %+v", state)
 	}
 	if !state.Completed || !state.AgyTurnComplete || state.AgyRawStatus != "SUCCESS" || state.FinalMessage != "Completed" {
@@ -254,5 +254,61 @@ func TestParseStreamLineRecordsWrittenPathsOnly(t *testing.T) {
 	}
 	if len(state.WrittenPaths) != 2 || state.WrittenPaths[0] != "/ws/projects/a/artifacts/prd.md" || state.WrittenPaths[1] != "/ws/projects/a/artifacts/design.md" {
 		t.Fatalf("unexpected written paths: %#v", state.WrittenPaths)
+	}
+}
+
+func TestFormatStartupErrorCompactLocalizedLabels(t *testing.T) {
+	cases := []struct {
+		raw    string
+		wantZH string
+		wantEN string
+	}{
+		{
+			raw:    `error: Eligibility check failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": Service Unavailable`,
+			wantZH: "服务暂不可用 (503)",
+			wantEN: "service unavailable (503)",
+		},
+		{
+			raw:    `error: Eligibility check failed: https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist: Service Unavailabl…`,
+			wantZH: "服务暂不可用 (503)",
+			wantEN: "service unavailable (503)",
+		},
+		{
+			raw:    `Eligibility check failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchUserInfo": EOF`,
+			wantZH: "连接中断 (EOF)",
+			wantEN: "connection closed (EOF)",
+		},
+		{
+			raw:    `Post "https://example.invalid/v1": TLS handshake timeout`,
+			wantZH: "连接超时",
+			wantEN: "connection timed out",
+		},
+		{
+			raw:    `invalid model selection (--model "x" --effort "xhigh"): --effort is not supported for model "x"`,
+			wantZH: "模型配置加载波动",
+			wantEN: "model catalog hiccup",
+		},
+		{
+			raw:    `dial tcp: lookup example.com: no such host`,
+			wantZH: "网络连接失败",
+			wantEN: "network connection error",
+		},
+		{
+			raw:    "",
+			wantZH: "网络连接失败",
+			wantEN: "network connection error",
+		},
+	}
+	for _, tc := range cases {
+		if got := FormatStartupError(tc.raw, "zh"); got != tc.wantZH {
+			t.Errorf("FormatStartupError(%q, zh) = %q, want %q", tc.raw, got, tc.wantZH)
+		}
+		if got := FormatStartupError(tc.raw, "en"); got != tc.wantEN {
+			t.Errorf("FormatStartupError(%q, en) = %q, want %q", tc.raw, got, tc.wantEN)
+		}
+	}
+	fallback := FormatStartupError(`error: https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist unexpected glitch`, "en")
+	if strings.Contains(fallback, "https://") || !strings.Contains(fallback, "unexpected glitch") {
+		t.Fatalf("expected URL stripped from fallback label, got %q", fallback)
 	}
 }

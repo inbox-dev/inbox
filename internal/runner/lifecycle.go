@@ -421,16 +421,10 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 		if err != nil {
 			return err
 		}
-		source := current
 		if status == "running" && workspace.Status(string(current)) != "running" {
 			head, _ := workspace.SplitAnswer(string(current))
 			if err := workspace.AtomicWrite(previous, []byte(head+replyHeading+"\n"), 0600); err != nil {
 				return err
-			}
-		}
-		if status != "running" && workspace.Status(string(current)) == "running" {
-			if old, err := os.ReadFile(previous); err == nil {
-				source = old
 			}
 		}
 		now := time.Now()
@@ -438,19 +432,7 @@ func (s *Service) setStatus(task string, cfg settings.Config, status, conclusion
 		if status == "running" {
 			next = workspace.Receipt(status, cfg.Language, conclusion)
 		} else {
-			head, _ := workspace.SplitAnswer(string(source))
-			fields, body := workspace.ReadDocument(head)
-			if fields == nil {
-				fields = map[string]string{}
-			}
-			fields["command"], fields["status"], fields["updated"] = "", status, workspace.FormatTimestamp(now)
-			if strings.TrimSpace(body) == "" {
-				body = "## " + i18n.T(cfg.Language, "receipt.heading.conclusion") + "\n"
-			}
-			note := i18n.T(cfg.Language, "receipt.status_prefix") + conclusion
-			body = upsertStatusNote(body, note)
-			body = strings.TrimRight(body, "\n") + "\n\n" + replyHeading + "\n"
-			next = workspace.Document(fields, body)
+			next = renderNonRunningStatusReceipt(status, conclusion, current, previous, replyHeading, cfg.Language, meta.RoundObjective, now)
 		}
 		next = sessionReceipt(next, task, cfg, meta)
 		syncReceiptMetaFields(&meta, cfg)

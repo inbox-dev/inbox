@@ -44,6 +44,10 @@ type eventState struct {
 
 func (state *eventState) updateTurn(turn executor.TurnState) {
 	state.session = turn.SessionID
+	if turn.ExecutionStartedAt != "" && state.executionStartedAt == "" {
+		state.executionStartedAt, state.executionStartEvent = turn.ExecutionStartedAt, turn.ExecutionStartEvent
+		state.executionSession = turn.SessionID
+	}
 	state.completed, state.failed, state.final = turn.Completed, turn.FailedReason, turn.FinalMessage
 	state.usage = turn.Usage
 	if turn.ContextTokens > 0 {

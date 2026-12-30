@@ -75,6 +75,15 @@ func applyExitStateToMeta(meta *workspace.Meta, task, engine string, state *even
 	if state.session != "" && meta.Engine == engine {
 		meta.SessionID = state.session
 	}
+	if state.executionStartedAt != "" && meta.ExecutionStartedAt == "" {
+		meta.ExecutionStartedAt, meta.ExecutionStartEvent, meta.ExecutionSessionID = state.executionStartedAt, state.executionStartEvent, state.executionSession
+		if run := currentExecutionRun(meta); run != nil && run.ExecutionStartedAt == "" {
+			run.ExecutionStartedAt, run.ExecutionStartEvent, run.SessionConfirmed = state.executionStartedAt, state.executionStartEvent, true
+			if state.executionSession != "" {
+				run.SessionID = state.executionSession
+			}
+		}
+	}
 	if len(state.usage) > 0 {
 		meta.Usage = state.usage
 	}

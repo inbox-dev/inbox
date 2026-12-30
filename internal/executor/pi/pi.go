@@ -72,6 +72,9 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 	kind := executor.JSONString(event["type"])
 	if kind == "session" {
 		state.SessionID = executor.JSONString(event["id"])
+		if state.SessionID != "" {
+			state.SessionConfirmed = true
+		}
 	}
 	if kind == "agent_settled" || kind == "agent_end" {
 		state.Completed = true

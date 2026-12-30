@@ -84,7 +84,7 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 			id = executor.JSONString(event["session_id"])
 		}
 		if id != "" {
-			state.SessionID = id
+			state.SessionID, state.SessionConfirmed = id, true
 		}
 	}
 	switch kind {

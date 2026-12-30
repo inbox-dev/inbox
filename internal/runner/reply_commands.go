@@ -30,11 +30,7 @@ func summarizeObjective(request []byte, answer string) string {
 func buildInitialRunningConclusion(lang, objective string, queued []string, retry *workspace.AgyStartRetry) string {
 	notice := i18n.T(lang, "runner.status.running")
 	if retry != nil {
-		reason := retry.Reason
-		if reason == "" {
-			reason = "EOF"
-		}
-		notice = i18n.Tf(lang, "runner.status.startup_retry", reason, retry.Attempt, len(agyStartRetryDelays))
+		notice = buildStartupRetryDispatchNotice(lang, retry)
 	}
 	return renderRunningConclusion(lang, notice, objective, queued)
 }
@@ -284,7 +280,7 @@ func (s *Service) handleQueuedReply(cfg settings.Config, t workspace.Task, meta 
 	if err := workspace.WriteMeta(t.Path, *meta); err != nil {
 		return err
 	}
-	conclusion := renderRunningConclusion(cfg.Language, i18n.T(cfg.Language, "runner.status.running"), meta.RoundObjective, meta.QueuedReplies)
+	conclusion := renderRunningConclusion(cfg.Language, buildRunningNoticeForMeta(cfg.Language, meta.AgyStartRetry), meta.RoundObjective, meta.QueuedReplies)
 	if err := s.writeRunningReceiptConclusion(t.Path, cfg, *meta, conclusion); err != nil {
 		return err
 	}

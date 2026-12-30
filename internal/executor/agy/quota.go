@@ -15,6 +15,12 @@ import (
 var (
 	authErrRE         = regexp.MustCompile(`(?i)\b(?:401|403|UNAUTHENTICATED|PERMISSION_DENIED|FAILED_PRECONDITION)\b|sign in`)
 	transientNetErrRE = regexp.MustCompile(`(?i)\b(?:EOF|TLS handshake timeout|context deadline exceeded)\b|connection refused|reset by peer|i/o timeout|service unavailable|authentication failed or timed out|no such host|network is unreachable|invalid model selection[^\n]*--effort is not supported`)
+	serviceUnavailRE  = regexp.MustCompile(`(?i)service unavailab|\b503\b`)
+	eofErrRE          = regexp.MustCompile(`(?i)\bEOF\b`)
+	timeoutErrRE      = regexp.MustCompile(`(?i)timeout|timed out|context deadline exceeded`)
+	modelCatalogErrRE = regexp.MustCompile(`(?i)invalid model selection[^\n]*--effort is not supported`)
+	networkConnErrRE  = regexp.MustCompile(`(?i)connection refused|reset by peer|no such host|network is unreachable`)
+	startupErrURLRE   = regexp.MustCompile(`https?://\S+`)
 )
 
 // IsTransientStartupError classifies zero-step network startup errors that are
@@ -34,6 +40,34 @@ func ShortenError(msg string) string {
 	msg = strings.ReplaceAll(msg, `"`, "")
 	msg = strings.ReplaceAll(msg, "failed to send message: send failed; already reported to the user: ", "")
 	return strings.TrimSpace(strings.Join(strings.Fields(msg), " "))
+}
+
+// FormatStartupError translates verbose transient startup errors into a short,
+// localized label suitable for receipt status lines (full details stay in progress.log).
+func FormatStartupError(msg, lang string) string {
+	switch {
+	case serviceUnavailRE.MatchString(msg):
+		return i18n.T(lang, "runner.startup_err.service_unavailable")
+	case eofErrRE.MatchString(msg):
+		return i18n.T(lang, "runner.startup_err.eof")
+	case timeoutErrRE.MatchString(msg):
+		return i18n.T(lang, "runner.startup_err.timeout")
+	case modelCatalogErrRE.MatchString(msg):
+		return i18n.T(lang, "runner.startup_err.model_catalog")
+	case networkConnErrRE.MatchString(msg):
+		return i18n.T(lang, "runner.startup_err.network")
+	}
+	cleaned := ShortenError(startupErrURLRE.ReplaceAllString(msg, ""))
+	cleaned = strings.TrimLeft(cleaned, ":; -")
+	cleaned = strings.TrimRight(cleaned, ":; -")
+	if cleaned == "" {
+		return i18n.T(lang, "runner.startup_err.network")
+	}
+	r := []rune(cleaned)
+	if len(r) > 60 {
+		return string(r[:60]) + "…"
+	}
+	return cleaned
 }
 
 // UsageTotalTokens extracts total token count from an agy usage payload.

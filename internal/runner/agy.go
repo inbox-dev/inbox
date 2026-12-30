@@ -110,7 +110,7 @@ func (s *Service) finishAgy(cfg settings.Config, task, engine, draft string, met
 		combinedErr := strings.TrimSpace(stderrTail + "\n" + state.failed + "\n" + fmt.Sprint(waitErr))
 		if zeroStep && attempt < len(agyStartRetryDelays) && isAgyTransientStartupError(combinedErr) {
 			delay := agyStartRetryDelays[attempt]
-			short := truncateRunes(shortenAgyError(errSummary), 120)
+			short := truncateRunes(shortenAgyError(errSummary), 240)
 			meta.AgyStartRetry = &workspace.AgyStartRetry{
 				Attempt: attempt + 1,
 				RetryAt: time.Now().Add(delay),
@@ -119,6 +119,7 @@ func (s *Service) finishAgy(cfg settings.Config, task, engine, draft string, met
 				Resume:  state.resume,
 			}
 			_ = workspace.WriteMeta(task, meta)
+			s.writeStartupRetryScheduledReceipt(task, cfg, meta, combinedErr, delay, attempt+1)
 			slog.Warn("agy startup retry scheduled", "task", filepath.Base(task), "attempt", attempt+1, "delay", delay, "error", truncateRunes(errSummary, 200))
 			_ = writeProgressLog(task, []string{fmt.Sprintf("agy startup retry scheduled (%s), retry in %ds (%d/%d)", compactOneLine(shortenAgyError(errSummary)), int(delay.Seconds()), attempt+1, len(agyStartRetryDelays))})
 			return true

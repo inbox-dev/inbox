@@ -91,6 +91,9 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 	switch kind {
 	case "thread.started":
 		state.SessionID = executor.JSONString(event["thread_id"])
+		if state.SessionID != "" {
+			state.SessionConfirmed = true
+		}
 	case "turn.started":
 		if state.SessionID != "" {
 			state.ExecutionStartedAt = time.Now().Format(time.RFC3339)

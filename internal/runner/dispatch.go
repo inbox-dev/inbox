@@ -40,10 +40,15 @@ type eventState struct {
 	expandedCommands    []string
 	answer              string
 	resume              bool
+	startupRetry        bool
 }
 
 func (state *eventState) updateTurn(turn executor.TurnState) {
 	state.session = turn.SessionID
+	if turn.ExecutionStartedAt != "" && state.executionStartedAt == "" {
+		state.executionStartedAt, state.executionStartEvent = turn.ExecutionStartedAt, turn.ExecutionStartEvent
+		state.executionSession = turn.SessionID
+	}
 	state.completed, state.failed, state.final = turn.Completed, turn.FailedReason, turn.FinalMessage
 	state.usage = turn.Usage
 	if turn.ContextTokens > 0 {
@@ -286,7 +291,7 @@ func (s *Service) startWithOptions(parent context.Context, cfg settings.Config, 
 		return err
 	}
 	quotaCtx, cancelQuota := context.WithCancel(context.Background())
-	state := &eventState{session: t.meta.SessionID, roundID: started, answer: answer, resume: t.resume}
+	state := &eventState{session: t.meta.SessionID, roundID: started, answer: answer, resume: t.resume, startupRetry: retry != nil}
 	if t.resume {
 		state.expectedSession = t.meta.SessionID
 	}

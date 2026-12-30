@@ -86,6 +86,9 @@ func (Executor) ParseStreamLine(line []byte, state *executor.TurnState) error {
 		}
 		if id != "" {
 			state.SessionID = id
+			if kind == "init" {
+				state.SessionConfirmed = true
+			}
 		}
 	}
 	if kind == "init" {

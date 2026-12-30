@@ -66,6 +66,7 @@ type StepUsageTotals struct {
 
 type TurnState struct {
 	SessionID           string
+	SessionConfirmed    bool
 	Language            string
 	ExecutionStartedAt  string
 	ExecutionStartEvent string

@@ -107,11 +107,11 @@ func applyStreamStartToMeta(meta *workspace.Meta, turn executor.TurnState, needS
 	return changed, connectedAttempt
 }
 
-func (s *Service) syncStreamStartState(task, roundID string, cfg settings.Config, turn executor.TurnState, replaying bool, synced *streamStartSync) {
+func (s *Service) syncStreamStartState(task, roundID string, startupRetry bool, cfg settings.Config, turn executor.TurnState, replaying bool, synced *streamStartSync) {
 	if replaying {
 		return
 	}
-	needSession := turn.SessionConfirmed && !synced.sessionConfirmed
+	needSession := startupRetry && turn.SessionConfirmed && !synced.sessionConfirmed
 	needExec := turn.ExecutionStartedAt != "" && !synced.executionStarted
 	if !needSession && !needExec {
 		return

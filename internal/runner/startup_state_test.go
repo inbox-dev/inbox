@@ -112,7 +112,7 @@ func TestStartupRetryThreeStageReceiptAndMetadataLifecycle(t *testing.T) {
 	// Stage 3a: init confirms session -> transitions receipt ONCE to connected running notice
 	// while keeping AgyStartRetry.Attempt intact until real execution starts.
 	var synced streamStartSync
-	svc.syncStreamStartState(taskDir, roundID, cfg, executor.TurnState{
+	svc.syncStreamStartState(taskDir, roundID, true, cfg, executor.TurnState{
 		SessionID:        "conv-42",
 		SessionConfirmed: true,
 	}, false, &synced)
@@ -138,7 +138,7 @@ func TestStartupRetryThreeStageReceiptAndMetadataLifecycle(t *testing.T) {
 	if err := os.Chtimes(receiptPath, past, past); err != nil {
 		t.Fatal(err)
 	}
-	svc.syncStreamStartState(taskDir, roundID, cfg, executor.TurnState{
+	svc.syncStreamStartState(taskDir, roundID, true, cfg, executor.TurnState{
 		SessionID:           "conv-42",
 		SessionConfirmed:    true,
 		ExecutionStartedAt:  "2026-12-30T16:33:10Z",
@@ -237,7 +237,7 @@ func TestNormalRoundPersistsExecutionStartWithoutRewritingReceipt(t *testing.T) 
 	}
 
 	var synced streamStartSync
-	svc.syncStreamStartState(taskDir, roundID, cfg, executor.TurnState{
+	svc.syncStreamStartState(taskDir, roundID, false, cfg, executor.TurnState{
 		SessionID:           "th-1",
 		SessionConfirmed:    true,
 		ExecutionStartedAt:  "2026-12-30T16:40:02Z",

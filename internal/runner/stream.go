@@ -55,7 +55,7 @@ func (s *Service) drain(task, engine string, pipe *os.File, state *eventState, r
 					state.mu.Lock()
 					state.updateTurn(turn)
 					state.mu.Unlock()
-					s.syncStreamStartState(task, state.roundID, cfg, turn, replaying, &startSync)
+					s.syncStreamStartState(task, state.roundID, state.startupRetry, cfg, turn, replaying, &startSync)
 					entries, _ := extractProgressEvents(engine, trimmed, turn, progState)
 					if !replaying && len(entries) > 0 {
 						if err := writeProgressLog(task, entries); err != nil {

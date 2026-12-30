@@ -21,7 +21,7 @@ func (s *Service) adoptProcess(ctx context.Context, cfg settings.Config, task wo
 	if roundID == "" {
 		roundID = meta.Started
 	}
-	state := &eventState{session: meta.SessionID, roundID: roundID}
+	state := &eventState{session: meta.SessionID, roundID: roundID, startupRetry: meta.AgyStartRetry != nil && !meta.AgyStartRetry.Connected}
 	if meta.RoundStarted == meta.RoundID && meta.RoundID != "" {
 		state.executionSession = meta.ExecutionSessionID
 		state.executionStartedAt = meta.ExecutionStartedAt
